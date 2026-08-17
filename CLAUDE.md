@@ -105,7 +105,8 @@ Isay bhi Figma-level design polish ke sath banana hai, baaki screens jaisa hi.
 - [x] UNet trained
 - [x] Weight-estimation approach finalized (hybrid)
 - [x] Phase 0 — Project scaffolding (Flutter frontend/ + Provider, Node backend/, Python ml_service/, git + GitHub remote, folder structure)
-- [ ] Backend setup
+- [x] Phase 1 — Backend foundation (User/MealLog/FoodNutrition schemas, JWT+bcrypt auth API with signup/login/forgot-password/reset-password, input validation, rate-limiting)
+- [ ] Backend setup (Phase 2 — ML inference API integration still pending)
 - [ ] Frontend screens (Flutter)
 - [ ] Frontend-backend integration
 - [ ] Testing

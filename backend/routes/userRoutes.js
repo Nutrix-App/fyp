@@ -1,0 +1,25 @@
+const express = require('express');
+const { body } = require('express-validator');
+const { getMe, updateSetup } = require('../controllers/userController');
+const validateRequest = require('../middleware/validateRequest');
+const protect = require('../middleware/authMiddleware');
+
+const router = express.Router();
+
+router.get('/me', protect, getMe);
+
+router.put(
+  '/setup',
+  protect,
+  [
+    body('gender').optional().isIn(['male', 'female', 'other']),
+    body('age').optional().isInt({ min: 1, max: 120 }),
+    body('height').optional().isFloat({ min: 1 }),
+    body('weight').optional().isFloat({ min: 1 }),
+    body('goal').optional().isIn(['lose_weight', 'maintain_weight', 'gain_weight']),
+  ],
+  validateRequest,
+  updateSetup
+);
+
+module.exports = router;

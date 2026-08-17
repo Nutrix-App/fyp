@@ -75,7 +75,7 @@ Model files [path bata do] se load hongi.
 
 **Claude Code Prompt (per screen, example Home ke liye):**
 ```
-CLAUDE.md padho — Design Quality Bar section zaroor dekho. design/11_home_dashboard.png
+CLAUDE.md padho — Design Quality Bar section zaroor dekho. "design/Main Dashboard.png"
 dekho, yeh Home Dashboard screen hai (base version, final polish nahi).
 Isay Flutter mein banao — overall layout/flow same rakho jo image mein hai, lekin
 significantly polish karo: consistent spacing, proper visual hierarchy, smooth
@@ -83,8 +83,30 @@ loading/empty/error states, thoda better micro-interactions/animations. Provider
 use karo state management ke liye (data models alag rakho). Abhi dummy/static data
 use karo, API integration Phase 4 mein hogi.
 ```
-(Yehi pattern har screen ke liye repeat karo: onboarding, signup, login,
-setup screens, home, history, camera, profile)
+(Yehi pattern har screen ke liye repeat karo, actual filename `design/` folder se:
+
+| Screen | Filename |
+|---|---|
+| Splash | `Splash Screen.png` |
+| Onboarding (3 screens) | `Onboarding1.png`, `Onboarding2.png`, `Onboarding3.png` |
+| Signup | `Sign Up Screen.png` |
+| Login | `Login Screen.png` |
+| Forgot Password | `Forgot Password Screen.png` |
+| Setup — Identity | `Setup_ Identity.png` |
+| Setup — Stats | `Setup_ Stats.png` |
+| Setup — Goal | `Setup_ Goal.png` |
+| Setup — Health Profile | `Setup_ Health Profile.png`, `Setup_ Health Profile (1).png` |
+| Home Dashboard | `Main Dashboard.png` |
+| History | `Calorie History.png` |
+| Camera (Log) | `Live AI Camera Viewfinder.png` |
+| NutriBot (placeholder) | `NutriBot Chat.png` |
+| Profile & Settings | `Profile & Settings.png` |
+| Reminders (settings) | `Reminders.png` |
+| Account & Security (settings) | `Account and Secuirity.png` |
+| Change Email (settings) | `Change Email.png` |
+| Stats Edit (settings) | `Stats Edit.png` |
+
+Filenames mein spaces hain, so quotes mein likhna: `"design/Setup_ Health Profile.png"`)
 
 **Important:** Result screen (jab photo analyze ho) Figma mein nahi hai — pehle
 iska structure discuss karo, phir banao.
