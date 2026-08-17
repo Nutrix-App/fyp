@@ -1,0 +1,39 @@
+# --- Secrets ---
+.env
+.env.local
+*.env.local
+
+# --- Node (backend) ---
+backend/node_modules/
+backend/npm-debug.log*
+backend/coverage/
+
+# --- Python (ml_service) ---
+ml_service/venv/
+ml_service/__pycache__/
+**/__pycache__/
+*.pyc
+ml_service/*.egg-info/
+
+# --- Trained model weights (too large for git) ---
+*.pth
+*.pt
+
+# --- Flutter (frontend) ---
+frontend/.dart_tool/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/.pub-cache/
+frontend/.pub/
+frontend/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/ios/Flutter/ephemeral/
+frontend/ios/Pods/
+frontend/*.iml
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
