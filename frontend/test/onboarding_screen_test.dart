@@ -27,16 +27,16 @@ void main() {
     expect(find.text('Get Started'), findsOneWidget);
   });
 
-  testWidgets('Skip navigates straight to Signup placeholder', (tester) async {
+  testWidgets('Skip navigates straight to Signup screen', (tester) async {
     await tester.pumpWidget(wrap());
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Signup — coming next'), findsOneWidget);
+    expect(find.text('Create an Account'), findsOneWidget);
   });
 
-  testWidgets('Get Started on last page navigates to Signup placeholder', (
+  testWidgets('Get Started on last page navigates to Signup screen', (
     tester,
   ) async {
     await tester.pumpWidget(wrap());
@@ -49,6 +49,6 @@ void main() {
     await tester.tap(find.text('Get Started'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Signup — coming next'), findsOneWidget);
+    expect(find.text('Create an Account'), findsOneWidget);
   });
 }
