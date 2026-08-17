@@ -51,11 +51,23 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 
 ```
 Image → EfficientNet (dish label) → UNet (food segmentation mask)
-      → Plate detected? 
-            YES → precise area (cm²) via plate-scale → weight
-            NO  → area-ratio → small/medium/large → standard-table lookup
+      → Plate detected (Hough Circle)?
+            YES → area_ratio = food_pixels / plate_pixels  ("plate_calibrated")
+            NO  → area_ratio = food_pixels / total_image_pixels  ("estimated")
+      → get_portion_grams(dish, area_ratio) → small/medium/large → standard-table lookup
       → grams × calories_per_100g (from researched reference table) → result
 ```
+
+**Phase 2 mein confirm hui implementation details (ml_service/):**
+- Classification input: 224x224 (EfficientNet-B0). Segmentation input: 256x256 (UNet).
+  Dono ImageNet mean/std normalization use karte hain (pretrained backbones ke sath standard).
+- Plate-detect hone par bhi weight **discrete small/medium/large table se hi aati hai** —
+  farq sirf itna hai ke ratio poori image ki bajaye plate-ke-andar (plate-relative) nikalti
+  hai, jo zyada accurate hai (background/table exclude ho jata hai). Koi physical cm²→grams
+  formula nahi hai — real plate diameter (cm) currently unused hai isi wajah se.
+- `get_portion_grams()` ke thresholds (0.15/0.30) abhi generic hain, dono paths
+  (plate-relative aur whole-image ratio) same thresholds share karte hain — real
+  test-images se tune karne honge (already flagged in reference_data.py, Phase 5 kaam hai).
 
 Reference weight/calorie table research-based hai (Pakistani/South-Asian nutrition
 sources se), exact-measured dataset nahi — yeh disclosed limitation hai, documented
@@ -106,7 +118,8 @@ Isay bhi Figma-level design polish ke sath banana hai, baaki screens jaisa hi.
 - [x] Weight-estimation approach finalized (hybrid)
 - [x] Phase 0 — Project scaffolding (Flutter frontend/ + Provider, Node backend/, Python ml_service/, git + GitHub remote, folder structure)
 - [x] Phase 1 — Backend foundation (User/MealLog/FoodNutrition schemas, JWT+bcrypt auth API with signup/login/forgot-password/reset-password, input validation, rate-limiting)
-- [ ] Backend setup (Phase 2 — ML inference API integration still pending)
+- [x] Phase 2 — ML inference API (`POST /analyze` in ml_service/: EfficientNet-B0 classify -> UNet segment -> Hough-circle plate detect -> portion lookup -> nutrition calc)
+- [ ] Backend setup (Node backend still needs to call ml_service's /analyze endpoint — that's Phase 4)
 - [ ] Frontend screens (Flutter)
 - [ ] Frontend-backend integration
 - [ ] Testing
