@@ -109,6 +109,6 @@ void main() {
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Login — coming next'), findsOneWidget);
+    expect(find.text('Welcome Back'), findsOneWidget);
   });
 }
