@@ -72,13 +72,13 @@ void main() {
     expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
   });
 
-  testWidgets('Forgot Password link navigates to the placeholder screen', (tester) async {
+  testWidgets('Forgot Password link navigates to the Forgot Password screen', (tester) async {
     await pumpTall(tester);
 
     await tester.tap(find.text('Forgot Password?'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Forgot Password — coming next'), findsOneWidget);
+    expect(find.text('Reset Password'), findsOneWidget);
   });
 
   testWidgets('Sign up link navigates to the Signup screen', (tester) async {
