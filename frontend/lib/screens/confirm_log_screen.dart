@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../models/analysis_result.dart';
@@ -10,11 +12,15 @@ import '../theme/app_text_styles.dart';
 /// real API call. "Confirm & Log" doesn't hit the backend yet (Phase 4
 /// wires POST /api/meals or similar) — it just confirms locally.
 class ConfirmLogScreen extends StatefulWidget {
-  const ConfirmLogScreen({super.key, this.initialResult});
+  const ConfirmLogScreen({super.key, this.initialResult, this.imageBytes});
 
   /// Defaults to the dummy Chicken Biryani result if not provided (e.g.
-  /// when opened directly from the Log placeholder for preview purposes).
+  /// when opened directly for preview/testing purposes).
   final AnalysisResult? initialResult;
+
+  /// The photo captured on the previous (real) capture step, if any.
+  /// Falls back to a placeholder banner when null.
+  final Uint8List? imageBytes;
 
   @override
   State<ConfirmLogScreen> createState() => _ConfirmLogScreenState();
@@ -101,18 +107,23 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
             height: 200,
             child: Stack(
               children: [
-                Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                if (widget.imageBytes != null)
+                  Positioned.fill(
+                    child: Image.memory(widget.imageBytes!, fit: BoxFit.cover),
+                  )
+                else
+                  Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                      ),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.restaurant_rounded, color: AppColors.primary, size: 64),
                     ),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.restaurant_rounded, color: AppColors.primary, size: 64),
-                  ),
-                ),
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.all(12),

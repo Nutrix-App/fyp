@@ -39,6 +39,7 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 | Weight Estimation | Hybrid: Plate-detection (Hough Circle, precise) + Standard-table fallback (area-ratio based) |
 | Auth | JWT + bcrypt |
 | Image hosting | Cloudinary (TBD — confirm in Phase 1) |
+| Camera/Image Capture | `image_picker` package — single-shot capture/gallery-pick, cross-platform incl. web. NOT the `camera` package (no live preview needed, see rejected-approaches note) |
 
 ## Explicitly REJECTED Approaches (Don't Suggest These Again)
 
@@ -46,6 +47,10 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 - ❌ ARCore/ARKit spatial scanning — reject kiya, phone-hardware dependent tha
 - ❌ Depth Anything V2 + coin calibration — reject kiya, unreliable/arbitrary calibration nikla
 - ❌ Live real-time video AI overlay — hamara pipeline static photo capture → backend analyze karta hai (2-3 sec), live-frame detection NAHI hai. Figma ke "Live AI Camera Viewfinder" screen ka UI concept rakhna hai, lekin "live detection" wala real-time overlay backend se match nahi karta — Capture → Analyzing → Result flow use hoga.
+  **Ban chuka hai:** `log_screen.dart` (capture, scan-frame visual, koi live dish-label/kcal overlay nahi) →
+  `analyzing_screen.dart` (simulated 2.5s delay) → `confirm_log_screen.dart` (captured photo asli hoti hai,
+  analysis data abhi bhi dummy). Camera access `image_picker` package se hai (single-shot capture/pick,
+  `camera` package ka live-preview jaanbojh kar avoid kiya — hamari pipeline ko uski zaroorat nahi).
 
 ## Weight/Calorie Estimation — Kaise Kaam Karta Hai
 

@@ -1,8 +1,16 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nutrix/screens/confirm_log_screen.dart';
 import 'package:nutrix/theme/app_colors.dart';
+
+// Minimal valid 1x1 PNG so Image.memory can actually decode it in tests.
+final Uint8List _fakeImageBytes = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+);
 
 void main() {
   Widget wrap() => const MaterialApp(home: ConfirmLogScreen());
@@ -30,6 +38,25 @@ void main() {
     expect(find.text('60g'), findsOneWidget); // carbs
     expect(find.text('18g'), findsOneWidget); // fats
     expect(find.text('Confirm & Log'), findsOneWidget);
+  });
+
+  testWidgets('shows the captured photo instead of the placeholder when provided', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(home: ConfirmLogScreen(imageBytes: _fakeImageBytes)));
+    await tester.pump();
+
+    // The banner shows the photo; the fallback gradient+icon banner (which
+    // would ALSO use restaurant_rounded, same as the "1 Spoon" portion
+    // label) is skipped, so only the portion-label icon remains — one, not
+    // two — confirming the placeholder branch didn't render.
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byIcon(Icons.restaurant_rounded), findsOneWidget);
   });
 
   testWidgets('tapping a meal type chip changes the selection', (tester) async {
