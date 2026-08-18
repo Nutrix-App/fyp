@@ -93,4 +93,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Personal AI Dietitian • Online'), findsOneWidget);
   });
+
+  testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {
+    await pumpTall(tester);
+
+    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
+  });
 }

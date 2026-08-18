@@ -23,7 +23,7 @@ void main() {
     await tester.pumpWidget(wrap());
   }
 
-  testWidgets('shows dish name, meal type chips, portion, macros, and CTA', (tester) async {
+  testWidgets('shows dish name, meal type chips, weight, macros, and CTA', (tester) async {
     await pumpTall(tester);
 
     expect(find.text('Chicken Biryani'), findsOneWidget);
@@ -32,9 +32,10 @@ void main() {
     expect(find.text('Lunch'), findsOneWidget);
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('Snack'), findsOneWidget);
-    expect(find.text('1 Katori (Medium)'), findsOneWidget);
+    expect(find.text('Estimated Weight'), findsOneWidget);
+    expect(find.text('300g'), findsOneWidget);
     expect(find.text('495 kcal'), findsOneWidget);
-    expect(find.text('27g'), findsOneWidget); // protein at medium portion
+    expect(find.text('27g'), findsOneWidget); // protein
     expect(find.text('60g'), findsOneWidget); // carbs
     expect(find.text('18g'), findsOneWidget); // fats
     expect(find.text('Confirm & Log'), findsOneWidget);
@@ -52,11 +53,10 @@ void main() {
     await tester.pump();
 
     // The banner shows the photo; the fallback gradient+icon banner (which
-    // would ALSO use restaurant_rounded, same as the "1 Spoon" portion
-    // label) is skipped, so only the portion-label icon remains — one, not
-    // two — confirming the placeholder branch didn't render.
+    // uses restaurant_rounded) is skipped, so no restaurant_rounded icon
+    // should render anywhere on screen.
     expect(find.byType(Image), findsOneWidget);
-    expect(find.byIcon(Icons.restaurant_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.restaurant_rounded), findsNothing);
   });
 
   testWidgets('tapping a meal type chip changes the selection', (tester) async {
@@ -77,18 +77,6 @@ void main() {
 
     expect(chipColor('Breakfast'), AppColors.primary);
     expect(chipColor('Dinner'), AppColors.surface);
-  });
-
-  testWidgets('dragging the portion slider to max switches to Plate and updates nutrients', (
-    tester,
-  ) async {
-    await pumpTall(tester);
-
-    await tester.drag(find.byType(Slider), const Offset(400, 0));
-    await tester.pump();
-
-    expect(find.text('1 Plate (Large)'), findsOneWidget);
-    expect(find.text('743 kcal'), findsOneWidget); // 742.5 rounds to 743
   });
 
   testWidgets('editing calories via the pencil icon overrides the total', (tester) async {

@@ -95,7 +95,6 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Form(
             key: _formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

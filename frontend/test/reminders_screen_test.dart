@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/reminders_screen.dart';
+import 'package:nutrix/widgets/initials_avatar.dart';
 
 void main() {
   Widget wrapPushed() => MultiProvider(
@@ -73,6 +74,15 @@ void main() {
     await pumpAndOpen(tester);
 
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open'), findsOneWidget);
+  });
+
+  testWidgets('top-bar avatar pops back to Profile', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.byType(InitialsAvatar));
     await tester.pumpAndSettle();
 
     expect(find.text('Open'), findsOneWidget);

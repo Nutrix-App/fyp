@@ -33,18 +33,45 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   final _statsFormKey = GlobalKey<FormState>();
 
   final _ageController = TextEditingController();
-  final _heightController = TextEditingController();
+  final _heightCmController = TextEditingController();
+  final _feetController = TextEditingController();
+  final _inchesController = TextEditingController();
   final _weightController = TextEditingController();
 
   String? _gender;
   String? _goal;
   bool _showGenderError = false;
   bool _showGoalError = false;
+  bool _useImperialHeight = false;
+  bool _useImperialWeight = false;
+
+  static const _cmPerInch = 2.54;
+  static const _kgPerLb = 0.45359237;
+
+  /// Height in cm, converted from whichever unit is currently active.
+  /// This is what gets sent to the backend (User.js's `height` field is
+  /// always cm) regardless of what the user typed it in as.
+  double get _heightCm {
+    if (!_useImperialHeight) {
+      return double.tryParse(_heightCmController.text.trim()) ?? 0;
+    }
+    final feet = double.tryParse(_feetController.text.trim()) ?? 0;
+    final inches = double.tryParse(_inchesController.text.trim()) ?? 0;
+    return (feet * 12 + inches) * _cmPerInch;
+  }
+
+  /// Weight in kg, converted from whichever unit is currently active.
+  double get _weightKg {
+    final raw = double.tryParse(_weightController.text.trim()) ?? 0;
+    return _useImperialWeight ? raw * _kgPerLb : raw;
+  }
 
   @override
   void dispose() {
     _ageController.dispose();
-    _heightController.dispose();
+    _heightCmController.dispose();
+    _feetController.dispose();
+    _inchesController.dispose();
     _weightController.dispose();
     super.dispose();
   }
@@ -57,11 +84,27 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return null;
   }
 
-  String? _validateHeight(String? value) {
+  String? _validateHeightCm(String? value) {
     if (value == null || value.trim().isEmpty) return 'Height is required';
     final height = double.tryParse(value.trim());
     if (height == null) return 'Enter a valid number';
     if (height < 1) return 'Enter a valid height';
+    return null;
+  }
+
+  String? _validateFeet(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Required';
+    final feet = double.tryParse(value.trim());
+    if (feet == null) return 'Invalid';
+    if (feet < 0) return 'Invalid';
+    return null;
+  }
+
+  String? _validateInches(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Required';
+    final inches = double.tryParse(value.trim());
+    if (inches == null) return 'Invalid';
+    if (inches < 0 || inches >= 12) return '0-11.9';
     return null;
   }
 
@@ -71,6 +114,41 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     if (weight == null) return 'Enter a valid number';
     if (weight < 1) return 'Enter a valid weight';
     return null;
+  }
+
+  void _toggleHeightUnit(bool imperial) {
+    if (imperial == _useImperialHeight) return;
+    setState(() {
+      if (imperial) {
+        final cm = double.tryParse(_heightCmController.text.trim());
+        if (cm != null) {
+          final totalInches = cm / _cmPerInch;
+          final feet = (totalInches / 12).floor();
+          final inches = totalInches - feet * 12;
+          _feetController.text = feet.toString();
+          _inchesController.text = inches.toStringAsFixed(1);
+        }
+      } else {
+        final feet = double.tryParse(_feetController.text.trim()) ?? 0;
+        final inches = double.tryParse(_inchesController.text.trim()) ?? 0;
+        if (_feetController.text.trim().isNotEmpty || _inchesController.text.trim().isNotEmpty) {
+          _heightCmController.text = ((feet * 12 + inches) * _cmPerInch).toStringAsFixed(1);
+        }
+      }
+      _useImperialHeight = imperial;
+    });
+  }
+
+  void _toggleWeightUnit(bool imperial) {
+    if (imperial == _useImperialWeight) return;
+    setState(() {
+      final raw = double.tryParse(_weightController.text.trim());
+      if (raw != null) {
+        final converted = imperial ? raw / _kgPerLb : raw * _kgPerLb;
+        _weightController.text = converted.toStringAsFixed(1);
+      }
+      _useImperialWeight = imperial;
+    });
   }
 
   void _onIdentityNext() {
@@ -99,14 +177,16 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
+              // Whatever unit the user typed in, these are already converted
+              // to the canonical cm/kg User.js expects.
               'Backend integration comes in Phase 4. Collected values:',
               style: AppTextStyles.body,
             ),
             const SizedBox(height: 12),
             Text('Gender: $_gender'),
             Text('Age: ${_ageController.text}'),
-            Text('Height: ${_heightController.text} cm'),
-            Text('Weight: ${_weightController.text} kg'),
+            Text('Height: ${_heightCm.toStringAsFixed(1)} cm'),
+            Text('Weight: ${_weightKg.toStringAsFixed(1)} kg'),
             Text('Goal: $_goal'),
           ],
         ),
@@ -187,7 +267,6 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   Widget _buildIdentityStep() {
     return Form(
       key: _identityFormKey,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         key: const ValueKey('identity-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,7 +363,6 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   Widget _buildStatsStep() {
     return Form(
       key: _statsFormKey,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         key: const ValueKey('stats-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,18 +374,83 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             style: AppTextStyles.body,
           ),
           const SizedBox(height: 24),
-          AppTextField(
-            label: 'Height (cm)',
-            hint: 'e.g. 175',
-            controller: _heightController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textInputAction: TextInputAction.next,
-            validator: _validateHeight,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'HEIGHT',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              _UnitToggle(
+                leftLabel: 'CM',
+                rightLabel: 'FT/IN',
+                isRightSelected: _useImperialHeight,
+                onChanged: _toggleHeightUnit,
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          if (!_useImperialHeight)
+            AppTextField(
+              hint: 'e.g. 175',
+              controller: _heightCmController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              validator: _validateHeightCm,
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: AppTextField(
+                    hint: 'Feet',
+                    controller: _feetController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: TextInputAction.next,
+                    validator: _validateFeet,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AppTextField(
+                    hint: 'Inches',
+                    controller: _inchesController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: TextInputAction.next,
+                    validator: _validateInches,
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'WEIGHT',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              _UnitToggle(
+                leftLabel: 'KG',
+                rightLabel: 'LB',
+                isRightSelected: _useImperialWeight,
+                onChanged: _toggleWeightUnit,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           AppTextField(
-            label: 'Weight (kg)',
-            hint: 'e.g. 70',
+            hint: _useImperialWeight ? 'e.g. 154' : 'e.g. 70',
             controller: _weightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
@@ -387,6 +530,61 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           child: const Text('Complete Setup'),
         ),
       ],
+    );
+  }
+}
+
+/// Compact pill toggle for switching a field's input unit (cm/ft-in, kg/lb).
+class _UnitToggle extends StatelessWidget {
+  const _UnitToggle({
+    required this.leftLabel,
+    required this.rightLabel,
+    required this.isRightSelected,
+    required this.onChanged,
+  });
+
+  final String leftLabel;
+  final String rightLabel;
+  final bool isRightSelected;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _segment(leftLabel, !isRightSelected, () => onChanged(false)),
+          _segment(rightLabel, isRightSelected, () => onChanged(true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _segment(String label, bool selected, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/nutribot_screen.dart';
+import 'package:nutrix/widgets/initials_avatar.dart';
 
 void main() {
   Widget wrap() => MultiProvider(
@@ -90,5 +91,14 @@ void main() {
     await tester.tap(find.byIcon(Icons.mic_none_rounded));
     await tester.pump();
     expect(find.textContaining('coming soon'), findsOneWidget);
+  });
+
+  testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {
+    await pumpTall(tester);
+
+    await tester.tap(find.byType(InitialsAvatar));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
   });
 }

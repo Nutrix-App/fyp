@@ -49,6 +49,23 @@ void main() {
     expect(find.text('Please confirm your password'), findsOneWidget);
   });
 
+  testWidgets('typing in one field does not show errors on other untouched fields', (
+    tester,
+  ) async {
+    await pumpTall(tester);
+
+    // Type into just the email field, without touching name/password/
+    // confirm-password. Only email's own validation should ever fire —
+    // a Form-level autovalidateMode bug used to re-validate every field
+    // on every keystroke anywhere in the form.
+    await tester.enterText(find.byType(TextFormField).at(1), 'x');
+    await tester.pump();
+
+    expect(find.text('Full name is required'), findsNothing);
+    expect(find.text('Password is required'), findsNothing);
+    expect(find.text('Please confirm your password'), findsNothing);
+  });
+
   testWidgets('invalid email shows format error', (tester) async {
     await pumpTall(tester);
     await fillForm(tester, email: 'not-an-email');

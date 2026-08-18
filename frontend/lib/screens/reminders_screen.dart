@@ -67,7 +67,11 @@ class RemindersScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  InitialsAvatar(name: profile.name),
+                  InkWell(
+                    onTap: () => Navigator.of(context).pop(),
+                    customBorder: const CircleBorder(),
+                    child: InitialsAvatar(name: profile.name),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),

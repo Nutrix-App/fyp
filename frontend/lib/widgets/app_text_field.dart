@@ -6,7 +6,7 @@ import '../theme/app_colors.dart';
 class AppTextField extends StatelessWidget {
   const AppTextField({
     super.key,
-    required this.label,
+    this.label,
     required this.hint,
     required this.controller,
     this.obscureText = false,
@@ -14,9 +14,10 @@ class AppTextField extends StatelessWidget {
     this.validator,
     this.suffixIcon,
     this.textInputAction = TextInputAction.next,
+    this.autovalidateMode = AutovalidateMode.onUserInteraction,
   });
 
-  final String label;
+  final String? label;
   final String hint;
   final TextEditingController controller;
   final bool obscureText;
@@ -25,26 +26,35 @@ class AppTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final TextInputAction textInputAction;
 
+  /// Defaults to per-field validation on interaction. Deliberately set on
+  /// each field (not on the wrapping Form) — Form-level autovalidateMode
+  /// re-validates every registered field on every keystroke anywhere in the
+  /// form, which shows errors on untouched fields too.
+  final AutovalidateMode autovalidateMode;
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+        if (label != null) ...[
+          Text(
+            label!,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ],
         TextFormField(
           controller: controller,
           obscureText: obscureText,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
           validator: validator,
+          autovalidateMode: autovalidateMode,
           style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
           decoration: InputDecoration(
             hintText: hint,

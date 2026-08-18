@@ -22,6 +22,13 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   late double _weightKg;
   late double _targetWeightKg;
 
+  bool _heightImperial = false;
+  bool _weightImperial = false;
+  bool _targetWeightImperial = false;
+
+  static const _cmPerInch = 2.54;
+  static const _kgPerLb = 0.45359237;
+
   @override
   void initState() {
     super.initState();
@@ -29,6 +36,21 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     _heightCm = profile.heightCm;
     _weightKg = profile.weightKg;
     _targetWeightKg = profile.targetWeightKg;
+  }
+
+  String _formatNumber(double value) =>
+      value % 1 == 0 ? value.round().toString() : value.toStringAsFixed(1);
+
+  /// e.g. 175cm -> "5' 9"".
+  String _heightImperialDisplay(double cm) {
+    final totalInches = cm / _cmPerInch;
+    var feet = (totalInches / 12).floor();
+    var inches = (totalInches - feet * 12).round();
+    if (inches == 12) {
+      inches = 0;
+      feet += 1;
+    }
+    return "$feet' $inches\"";
   }
 
   void _push(BuildContext context, Widget screen) {
@@ -39,12 +61,6 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
-    );
-  }
-
-  void _unitComingSoon(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Imperial units coming soon')),
     );
   }
 
@@ -79,6 +95,78 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
       setState(() => onSaved(newValue));
     }
   }
+
+  Future<void> _editHeight() async {
+    if (!_heightImperial) {
+      await _editValue(
+        title: 'Height (cm)',
+        currentValue: _heightCm,
+        onSaved: (v) => _heightCm = v,
+      );
+      return;
+    }
+
+    final totalInches = _heightCm / _cmPerInch;
+    final feetController = TextEditingController(text: (totalInches / 12).floor().toString());
+    final inchesController = TextEditingController(
+      text: (totalInches - (totalInches / 12).floor() * 12).toStringAsFixed(1),
+    );
+    final newCm = await showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Height (ft/in)'),
+        content: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: feetController,
+                keyboardType: TextInputType.number,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Feet'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: inchesController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Inches'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              final feet = double.tryParse(feetController.text.trim()) ?? 0;
+              final inches = double.tryParse(inchesController.text.trim()) ?? 0;
+              Navigator.of(context).pop((feet * 12 + inches) * _cmPerInch);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (newCm != null && newCm > 0) {
+      setState(() => _heightCm = newCm);
+    }
+  }
+
+  Future<void> _editWeight() => _editValue(
+    title: _weightImperial ? 'Current Weight (lb)' : 'Current Weight (kg)',
+    currentValue: _weightImperial ? _weightKg / _kgPerLb : _weightKg,
+    onSaved: (v) => _weightKg = _weightImperial ? v * _kgPerLb : v,
+  );
+
+  Future<void> _editTargetWeight() => _editValue(
+    title: _targetWeightImperial ? 'Target Weight (lb)' : 'Target Weight (kg)',
+    currentValue: _targetWeightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
+    onSaved: (v) => _targetWeightKg = _targetWeightImperial ? v * _kgPerLb : v,
+  );
 
   void _save(BuildContext context) {
     context.read<ProfileProvider>().updateStats(
@@ -152,44 +240,41 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
               const SizedBox(height: 20),
               _StatEditCard(
                 label: 'Height',
-                value: _heightCm,
-                unit: 'cm',
+                displayValue: _heightImperial
+                    ? _heightImperialDisplay(_heightCm)
+                    : _formatNumber(_heightCm),
+                unit: _heightImperial ? '' : 'cm',
                 primaryUnitLabel: 'cm',
                 secondaryUnitLabel: 'ft/in',
-                onTapValue: () => _editValue(
-                  title: 'Height (cm)',
-                  currentValue: _heightCm,
-                  onSaved: (v) => _heightCm = v,
-                ),
-                onTapSecondaryUnit: () => _unitComingSoon(context),
+                isImperial: _heightImperial,
+                onTapValue: _editHeight,
+                onToggleUnit: (imperial) => setState(() => _heightImperial = imperial),
               ),
               const SizedBox(height: 16),
               _StatEditCard(
                 label: 'Current Weight',
-                value: _weightKg,
-                unit: 'kg',
+                displayValue: _formatNumber(
+                  _weightImperial ? _weightKg / _kgPerLb : _weightKg,
+                ),
+                unit: _weightImperial ? 'lbs' : 'kg',
                 primaryUnitLabel: 'kg',
                 secondaryUnitLabel: 'lbs',
-                onTapValue: () => _editValue(
-                  title: 'Current Weight (kg)',
-                  currentValue: _weightKg,
-                  onSaved: (v) => _weightKg = v,
-                ),
-                onTapSecondaryUnit: () => _unitComingSoon(context),
+                isImperial: _weightImperial,
+                onTapValue: _editWeight,
+                onToggleUnit: (imperial) => setState(() => _weightImperial = imperial),
               ),
               const SizedBox(height: 16),
               _StatEditCard(
                 label: 'Target Weight',
-                value: _targetWeightKg,
-                unit: 'kg',
+                displayValue: _formatNumber(
+                  _targetWeightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
+                ),
+                unit: _targetWeightImperial ? 'lbs' : 'kg',
                 primaryUnitLabel: 'kg',
                 secondaryUnitLabel: 'lbs',
-                onTapValue: () => _editValue(
-                  title: 'Target Weight (kg)',
-                  currentValue: _targetWeightKg,
-                  onSaved: (v) => _targetWeightKg = v,
-                ),
-                onTapSecondaryUnit: () => _unitComingSoon(context),
+                isImperial: _targetWeightImperial,
+                onTapValue: _editTargetWeight,
+                onToggleUnit: (imperial) => setState(() => _targetWeightImperial = imperial),
               ),
               const SizedBox(height: 20),
               Container(
@@ -235,21 +320,23 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
 class _StatEditCard extends StatelessWidget {
   const _StatEditCard({
     required this.label,
-    required this.value,
+    required this.displayValue,
     required this.unit,
     required this.primaryUnitLabel,
     required this.secondaryUnitLabel,
+    required this.isImperial,
     required this.onTapValue,
-    required this.onTapSecondaryUnit,
+    required this.onToggleUnit,
   });
 
   final String label;
-  final double value;
+  final String displayValue;
   final String unit;
   final String primaryUnitLabel;
   final String secondaryUnitLabel;
+  final bool isImperial;
   final VoidCallback onTapValue;
-  final VoidCallback onTapSecondaryUnit;
+  final ValueChanged<bool> onToggleUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -289,35 +376,15 @@ class _StatEditCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Text(
-                        primaryUnitLabel,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                    _UnitSegment(
+                      label: primaryUnitLabel,
+                      selected: !isImperial,
+                      onTap: () => onToggleUnit(false),
                     ),
-                    InkWell(
-                      onTap: onTapSecondaryUnit,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                        child: Text(
-                          secondaryUnitLabel,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                    _UnitSegment(
+                      label: secondaryUnitLabel,
+                      selected: isImperial,
+                      onTap: () => onToggleUnit(true),
                     ),
                   ],
                 ),
@@ -332,7 +399,7 @@ class _StatEditCard extends StatelessWidget {
               textBaseline: TextBaseline.alphabetic,
               children: [
                 Text(
-                  value % 1 == 0 ? value.round().toString() : value.toString(),
+                  displayValue,
                   style: const TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.w800,
@@ -340,13 +407,45 @@ class _StatEditCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(unit, style: const TextStyle(fontSize: 16, color: AppColors.textSecondary)),
+                if (unit.isNotEmpty)
+                  Text(unit, style: const TextStyle(fontSize: 16, color: AppColors.textSecondary)),
                 const Spacer(),
                 const Icon(Icons.edit_rounded, color: AppColors.textMuted, size: 18),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _UnitSegment extends StatelessWidget {
+  const _UnitSegment({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : AppColors.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
     );
   }

@@ -85,8 +85,10 @@ void main() {
 
     expect(find.text('Step 2 of 3'), findsOneWidget);
     expect(find.text('What are your current stats?'), findsOneWidget);
-    expect(find.text('Height (cm)'), findsOneWidget);
-    expect(find.text('Weight (kg)'), findsOneWidget);
+    expect(find.text('HEIGHT'), findsOneWidget);
+    expect(find.text('WEIGHT'), findsOneWidget);
+    expect(find.text('CM'), findsOneWidget);
+    expect(find.text('KG'), findsOneWidget);
   });
 
   testWidgets('stats step blocks Next when empty', (tester) async {
@@ -98,6 +100,32 @@ void main() {
 
     expect(find.text('Height is required'), findsOneWidget);
     expect(find.text('Weight is required'), findsOneWidget);
+  });
+
+  testWidgets('height unit toggle switches to feet/inches and converts the value', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '175');
+    await tester.tap(find.text('FT/IN'));
+    await tester.pump();
+
+    expect(find.text('CM'), findsOneWidget); // toggle still shows both segments
+    expect(find.text('5'), findsOneWidget); // 175cm -> 5 ft
+    expect(find.text('8.9'), findsOneWidget); // remaining inches
+  });
+
+  testWidgets('weight unit toggle switches to lb and converts the value', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(1), '70');
+    await tester.tap(find.text('LB'));
+    await tester.pump();
+
+    expect(find.text('154.3'), findsOneWidget); // 70kg -> ~154.3 lb
   });
 
   testWidgets('valid stats advances to goal step', (tester) async {
@@ -135,8 +163,8 @@ void main() {
     expect(find.text('Setup Complete (Demo)'), findsOneWidget);
     expect(find.text('Gender: male'), findsOneWidget);
     expect(find.text('Age: 25'), findsOneWidget);
-    expect(find.text('Height: 175 cm'), findsOneWidget);
-    expect(find.text('Weight: 70 kg'), findsOneWidget);
+    expect(find.text('Height: 175.0 cm'), findsOneWidget);
+    expect(find.text('Weight: 70.0 kg'), findsOneWidget);
     expect(find.text('Goal: maintain_weight'), findsOneWidget);
   });
 

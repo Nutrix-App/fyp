@@ -155,7 +155,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget _buildEmailStep() {
     return Form(
       key: _emailFormKey,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         key: const ValueKey('email-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,7 +224,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget _buildResetStep() {
     return Form(
       key: _resetFormKey,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         key: const ValueKey('reset-step'),
         crossAxisAlignment: CrossAxisAlignment.start,

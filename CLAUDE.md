@@ -123,7 +123,7 @@ hardcoded-dummy hi rehta aur misleading tha:
 [Photo/background] [Back button]
 [Dish Name]  [XX% Match]           [Edit icon]
 MEAL TYPE: [Breakfast] [Lunch] [Dinner] [Snack]  (chip-select)
-Visual Portion: [1 Spoon —●— 1 Katori — 1 Plate] slider   (XXX label)
+Estimated Weight: XXXg
 Total Nutrients Estimated: XXX kcal [edit]
   PROTEIN Xg | CARBS Xg | FATS Xg
 [Confirm & Log button]
@@ -139,10 +139,18 @@ Total Nutrients Estimated: XXX kcal [edit]
   chips isi enum ki values (lowercase keys) set karte hain locally —
   backend call Phase 4 mein hoga.
 - **Ingredients** — REMOVE ho gaya, poori tarah. Feature scope se bahar hai.
+- **"Visual Portion" slider (Spoon/Katori/Plate)** — REMOVE ho gaya, poori
+  tarah (2026-08-18 testing pass mein bug report hui thi). Yeh feature kabhi
+  explicitly decide nahi hua tha, aur `/analyze` response ka shape
+  (`weight_grams` — ek single number, koi discrete portion-size enum nahi)
+  se match nahi karta tha; slider bhi UX-buggy tha. Ab iski jagah seedha
+  `AnalysisResult.weightGrams` (backend se aayega, Phase 4) ek plain
+  "Estimated Weight: XXXg" row mein dikhta hai — koi manual override nahi.
+  `models/analysis_result.dart` ka `dummyAnalysisResult` (single constant,
+  ab `PortionSize` enum/`biryaniPortionPresets` map nahi) preview ke liye
+  use hota hai jab screen bina real result ke khulti hai.
 
-"Visual Portion" slider abhi bhi sirf ek dummy dish (Chicken Biryani) ke
-portion presets use karta hai — real backend integration (Phase 4) mein
-`/analyze` response se aayega. "Confirm & Log" backend call abhi nahi karta.
+"Confirm & Log" backend call abhi nahi karta (Phase 4 kaam hai).
 
 ## Open Items (Still Need Deciding)
 
@@ -150,9 +158,15 @@ portion presets use karta hai — real backend integration (Phase 4) mein
 - [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
 - [ ] Profile & Settings screens abhi Provider-backed dummy data pe hain. Theme toggle
       **UI-only hai** (state save hoti hai, lekin app ka actual dark theme nahi banaya
-      abhi — sirf light `AppTheme` hai). cm/kg → ft-in/lbs unit toggles bhi visual-only
-      hain ("coming soon"), Setup Stats screen ke established precedent ke mutabiq.
-      Phase 4 mein backend + (agar chahiye) real dark-theme/unit-conversion decide karna hai.
+      abhi — sirf light `AppTheme` hai). Phase 4 mein backend + (agar chahiye) real
+      dark-theme decide karna hai.
+- [x] User Setup — Stats step (`user_setup_screen.dart`) aur Profile → Edit Stats
+      (`stats_edit_screen.dart`) — dono ka cm/ft-in aur kg/lb unit toggle ab **real
+      hai** (2026-08-18 bug-fix pass) — dono units mein input le sakte hain, canonical
+      cm/kg mein hamesha convert hota hai (User.js schema isi format ki expect karta
+      hai). Pehle "coming soon" visual-only tha, ab nahi. Dono screens same
+      cm/inch aur kg/lb conversion constants use karte hain, alag-alag UI pattern ke
+      sath (Setup Stats: always-visible text fields; Edit Stats: tap-to-edit dialog).
 - [ ] Figma ke Profile-related screens mein email inconsistent tha (`Profile & Settings.png`
       mein "scheeza.wellness@email.com", `Account and Secuirity.png`/`Change Email.png` mein
       "alex.design@example.com") — dummy data mein pehla wala consistently use kiya hai

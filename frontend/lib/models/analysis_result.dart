@@ -40,58 +40,20 @@ const Map<String, String> dishDisplayNames = {
   'chicken_roast': 'Chicken Roast',
 };
 
-enum PortionSize { spoon, katori, plate }
-
-extension PortionSizeLabel on PortionSize {
-  String get label => switch (this) {
-    PortionSize.spoon => '1 Spoon',
-    PortionSize.katori => '1 Katori',
-    PortionSize.plate => '1 Plate',
-  };
-
-  String get shortLabel => switch (this) {
-    PortionSize.spoon => 'Small',
-    PortionSize.katori => 'Medium',
-    PortionSize.plate => 'Large',
-  };
-}
-
-/// Demo-only portion presets for the one dummy dish this screen ships with
-/// (Chicken Biryani) — computed the same way the backend does
-/// (per_100g x factor), using reference_data.py's real biryani values, so
-/// the numbers are realistic even though they're not a live API call.
-const Map<PortionSize, AnalysisResult> biryaniPortionPresets = {
-  PortionSize.spoon: AnalysisResult(
-    dish: 'biryani',
-    weightGrams: 200,
-    calories: 330,
-    carbs: 40,
-    protein: 18,
-    fats: 12,
-    methodUsed: 'plate_calibrated',
-    source: 'secondary_estimate',
-    confidence: 92.4,
-  ),
-  PortionSize.katori: AnalysisResult(
-    dish: 'biryani',
-    weightGrams: 300,
-    calories: 495,
-    carbs: 60,
-    protein: 27,
-    fats: 18,
-    methodUsed: 'plate_calibrated',
-    source: 'secondary_estimate',
-    confidence: 92.4,
-  ),
-  PortionSize.plate: AnalysisResult(
-    dish: 'biryani',
-    weightGrams: 450,
-    calories: 742.5,
-    carbs: 90,
-    protein: 40.5,
-    fats: 27,
-    methodUsed: 'plate_calibrated',
-    source: 'secondary_estimate',
-    confidence: 92.4,
-  ),
-};
+/// Demo-only dummy result for the one dish this screen ships with
+/// (Chicken Biryani, medium/katori-sized portion) — computed the same way
+/// the backend does (per_100g x factor), using reference_data.py's real
+/// biryani values, so the numbers are realistic even though they're not a
+/// live API call. Used when this screen is opened without a real
+/// AnalysisResult (e.g. direct preview).
+const dummyAnalysisResult = AnalysisResult(
+  dish: 'biryani',
+  weightGrams: 300,
+  calories: 495,
+  carbs: 60,
+  protein: 27,
+  fats: 18,
+  methodUsed: 'plate_calibrated',
+  source: 'secondary_estimate',
+  confidence: 92.4,
+);

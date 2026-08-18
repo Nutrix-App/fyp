@@ -136,7 +136,11 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('NutriBot', style: AppTextStyles.logo),
-                  InitialsAvatar(name: profile.name),
+                  InkWell(
+                    onTap: () => _push(context, const ProfileScreen()),
+                    customBorder: const CircleBorder(),
+                    child: InitialsAvatar(name: profile.name),
+                  ),
                 ],
               ),
             ),

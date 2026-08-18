@@ -49,13 +49,45 @@ void main() {
     expect(find.text('70'), findsOneWidget);
   });
 
-  testWidgets('tapping the secondary unit shows a coming-soon snackbar', (tester) async {
+  testWidgets('tapping ft/in toggles the height display and converts the value', (
+    tester,
+  ) async {
     await pumpAndOpen(tester);
 
     await tester.tap(find.text('ft/in'));
     await tester.pump();
 
-    expect(find.textContaining('coming soon'), findsOneWidget);
+    expect(find.text("5' 9\""), findsOneWidget); // 175cm -> 5'9"
+    expect(find.text('175'), findsNothing);
+  });
+
+  testWidgets('tapping lbs toggles the current weight display and converts the value', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('lbs').first);
+    await tester.pump();
+
+    expect(find.text('158.7'), findsOneWidget); // 72kg -> ~158.7 lb
+    expect(find.text('72'), findsNothing);
+  });
+
+  testWidgets('editing height in ft/in mode saves back as cm', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('ft/in'));
+    await tester.pump();
+    await tester.tap(find.text("5' 9\""));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Height (ft/in)'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), '6');
+    await tester.enterText(find.byType(TextField).at(1), '0');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text("6' 0\""), findsOneWidget);
   });
 
   testWidgets('editing a value via the dialog updates the display', (tester) async {

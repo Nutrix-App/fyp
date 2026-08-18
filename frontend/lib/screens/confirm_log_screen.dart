@@ -35,26 +35,14 @@ const _mealTypes = {
 };
 
 class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
-  late PortionSize _portion;
-  late AnalysisResult _result;
+  late final AnalysisResult _result;
   String _mealType = 'dinner';
   double? _manualCalories;
 
   @override
   void initState() {
     super.initState();
-    _result = widget.initialResult ?? biryaniPortionPresets[PortionSize.katori]!;
-    _portion = PortionSize.katori;
-  }
-
-  void _onPortionChanged(PortionSize size) {
-    final preset = biryaniPortionPresets[size];
-    if (preset == null) return;
-    setState(() {
-      _portion = size;
-      _result = preset;
-      _manualCalories = null;
-    });
+    _result = widget.initialResult ?? dummyAnalysisResult;
   }
 
   Future<void> _editCalories() async {
@@ -210,51 +198,20 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
-                            'Visual Portion',
+                            'Estimated Weight',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          Flexible(
-                            child: Text(
-                              '${_portion.label} (${_portion.shortLabel})',
-                              textAlign: TextAlign.end,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
+                          Text(
+                            '${_result.weightGrams.round()}g',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
                             ),
-                          ),
-                        ],
-                      ),
-                      SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: AppColors.primary,
-                          inactiveTrackColor: AppColors.border,
-                          thumbColor: AppColors.primary,
-                          overlayColor: AppColors.primary.withValues(alpha: 0.15),
-                        ),
-                        child: Slider(
-                          value: PortionSize.values.indexOf(_portion).toDouble(),
-                          min: 0,
-                          max: 2,
-                          divisions: 2,
-                          onChanged: (value) => _onPortionChanged(PortionSize.values[value.round()]),
-                        ),
-                      ),
-                      Row(
-                        children: const [
-                          Expanded(
-                            child: _PortionLabel(icon: Icons.restaurant_rounded, label: '1 Spoon'),
-                          ),
-                          Expanded(
-                            child: _PortionLabel(icon: Icons.rice_bowl_rounded, label: '1 Katori'),
-                          ),
-                          Expanded(
-                            child: _PortionLabel(icon: Icons.local_dining_rounded, label: '1 Plate'),
                           ),
                         ],
                       ),
@@ -388,23 +345,6 @@ class _MealTypeChip extends StatelessWidget {
   }
 }
 
-class _PortionLabel extends StatelessWidget {
-  const _PortionLabel({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, size: 18, color: AppColors.textMuted),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-      ],
-    );
-  }
-}
 
 class _MacroLabel extends StatelessWidget {
   const _MacroLabel({required this.label, required this.value});
