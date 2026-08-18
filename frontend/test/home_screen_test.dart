@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 
 void main() {
@@ -11,6 +12,7 @@ void main() {
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
     ],
     child: const MaterialApp(home: HomeScreen()),
   );
@@ -89,6 +91,6 @@ void main() {
 
     await tester.tap(find.text('NutriBot'));
     await tester.pumpAndSettle();
-    expect(find.text('NutriBot — coming next'), findsOneWidget);
+    expect(find.text('Personal AI Dietitian • Online'), findsOneWidget);
   });
 }

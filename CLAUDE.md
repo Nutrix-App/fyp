@@ -91,7 +91,13 @@ lekin overall structure/flow same rakhna hai jo Figma mein hai.
 
 Splash (2s auto-skip) → Onboarding (3 screens) → Signup/Login/Forgot-Password →
 User Setup (Identity → Stats → Goal) → Home Dashboard → [Bottom nav: Home | History |
-Log(camera) | NutriBot(placeholder) | Profile]
+Log(camera) | NutriBot | Profile]
+
+Sab screens (Flutter) ab ban chuki hain — dummy/static data ke sath, koi backend call nahi
+(Phase 4 kaam hai). NutriBot ka UI shell bhi ban chuka hai (chat bubbles, suggested prompts,
+input bar) lekin **koi real AI/backend logic nahi** — har user-message ka reply hardcoded
+static text hai ("NutriBot abhi development mein hai — jald aa raha hai!"), jaisa Current
+Scope mein already decide tha.
 
 ## Design Quality Bar (Zaroori)
 
@@ -160,7 +166,10 @@ portion presets use karta hai — real backend integration (Phase 4) mein
 - [x] Phase 0 — Project scaffolding (Flutter frontend/ + Provider, Node backend/, Python ml_service/, git + GitHub remote, folder structure)
 - [x] Phase 1 — Backend foundation (User/MealLog/FoodNutrition schemas, JWT+bcrypt auth API with signup/login/forgot-password/reset-password, input validation, rate-limiting)
 - [x] Phase 2 — ML inference API (`POST /analyze` in ml_service/: EfficientNet-B0 classify -> UNet segment -> Hough-circle plate detect -> portion lookup -> nutrition calc)
+- [x] Phase 3 — Frontend screens (Flutter): Splash, Onboarding, Signup/Login/Forgot-Password,
+      User Setup, Home Dashboard, History, Camera capture (Log -> Analyzing -> Confirm & Log),
+      Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
+      (UI shell only). Sab Provider-backed dummy/static data pe hain, koi backend call nahi.
 - [ ] Backend setup (Node backend still needs to call ml_service's /analyze endpoint — that's Phase 4)
-- [ ] Frontend screens (Flutter)
 - [ ] Frontend-backend integration
 - [ ] Testing
