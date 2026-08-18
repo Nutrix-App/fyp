@@ -84,12 +84,12 @@ void main() {
     await fillForm(tester);
 
     await tester.tap(find.text('SignUp'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Full name is required'), findsNothing);
     expect(find.text('Enter a valid email address'), findsNothing);
     expect(find.text('Passwords do not match'), findsNothing);
-    expect(find.textContaining('Backend integration comes in Phase 4'), findsOneWidget);
+    expect(find.text('Tell us about yourself'), findsOneWidget);
   });
 
   testWidgets('password visibility toggle switches the obscure icon', (tester) async {

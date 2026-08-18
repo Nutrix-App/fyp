@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:nutrix/screens/user_setup_screen.dart';
+
+void main() {
+  Widget wrapPushed() => MaterialApp(
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: ElevatedButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const UserSetupScreen()),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Future<void> pumpTallAndOpen(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrapPushed());
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> goToStatsStep(WidgetTester tester) async {
+    await tester.tap(find.text('Male'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).first, '25');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> goToGoalStep(WidgetTester tester) async {
+    await goToStatsStep(tester);
+    await tester.enterText(find.byType(TextFormField).at(0), '175');
+    await tester.enterText(find.byType(TextFormField).at(1), '70');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('identity step shows gender options, age field, header', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('Tell us about yourself'), findsOneWidget);
+    expect(find.text('Male'), findsOneWidget);
+    expect(find.text('Female'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.byType(TextFormField), findsOneWidget);
+    expect(find.text('Next Step'), findsOneWidget);
+  });
+
+  testWidgets('identity step blocks Next without gender or age', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    expect(find.text('Please select your gender'), findsOneWidget);
+    expect(find.text('Age is required'), findsOneWidget);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+  });
+
+  testWidgets('identity step rejects out-of-range age', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.tap(find.text('Male'));
+    await tester.enterText(find.byType(TextFormField).first, '150');
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    expect(find.text('Enter an age between 1 and 120'), findsOneWidget);
+  });
+
+  testWidgets('valid identity advances to stats step', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(find.text('What are your current stats?'), findsOneWidget);
+    expect(find.text('Height (cm)'), findsOneWidget);
+    expect(find.text('Weight (kg)'), findsOneWidget);
+  });
+
+  testWidgets('stats step blocks Next when empty', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    expect(find.text('Height is required'), findsOneWidget);
+    expect(find.text('Weight is required'), findsOneWidget);
+  });
+
+  testWidgets('valid stats advances to goal step', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester);
+
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(find.text('What is your primary goal?'), findsOneWidget);
+    expect(find.text('Lose Weight'), findsOneWidget);
+    expect(find.text('Maintain Weight'), findsOneWidget);
+    expect(find.text('Gain Weight'), findsOneWidget);
+    expect(find.text('Complete Setup'), findsOneWidget);
+  });
+
+  testWidgets('goal step blocks completion without a selection', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pump();
+
+    expect(find.text('Please select a goal'), findsOneWidget);
+  });
+
+  testWidgets('completing setup shows the collected-data confirmation dialog', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Setup Complete (Demo)'), findsOneWidget);
+    expect(find.text('Gender: male'), findsOneWidget);
+    expect(find.text('Age: 25'), findsOneWidget);
+    expect(find.text('Height: 175 cm'), findsOneWidget);
+    expect(find.text('Weight: 70 kg'), findsOneWidget);
+    expect(find.text('Goal: maintain_weight'), findsOneWidget);
+  });
+
+  testWidgets('back arrow steps backward through the flow, then pops', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester);
+
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Open'), findsOneWidget);
+  });
+}

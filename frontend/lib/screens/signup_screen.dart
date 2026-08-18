@@ -6,6 +6,7 @@ import '../widgets/app_text_field.dart';
 import '../widgets/brand_avatar.dart';
 import '../widgets/social_auth_row.dart';
 import 'login_screen.dart';
+import 'user_setup_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -62,9 +63,16 @@ class _SignupScreenState extends State<SignupScreen> {
   void _onSignUpPressed() {
     if (!_formKey.currentState!.validate()) return;
 
-    // Backend wiring (POST /api/auth/signup) comes in Phase 4.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Looks good! Backend integration comes in Phase 4.')),
+    // Backend wiring (POST /api/auth/signup) comes in Phase 4 — for now,
+    // validation passing takes the user straight into the Setup flow so
+    // the app's navigation is demonstrable end-to-end.
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 350),
+        pageBuilder: (_, animation, __) => const UserSetupScreen(),
+        transitionsBuilder: (_, animation, __, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
     );
   }
 
