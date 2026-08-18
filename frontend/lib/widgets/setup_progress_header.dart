@@ -2,25 +2,35 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 /// Shared "Step X of N" header + progress bar used across the Setup flow.
-/// The bar/percent reflect how many of the CURRENT step's own fields are
-/// filled in (e.g. 1 of 2 Identity fields = 50%), not the step number.
+/// [overallProgress] (0.0-1.0) is the TRUE proportion of all fields across
+/// all steps that are filled in so far (e.g. 3 of 6 total fields = 50%),
+/// not just the current step's own fields and not the step number. The bar
+/// is drawn as [totalSteps] segments so the 33%/67%/100% step boundaries
+/// stay visible even though the fill is one continuous overall value.
 class SetupProgressHeader extends StatelessWidget {
   const SetupProgressHeader({
     super.key,
     required this.step,
     required this.totalSteps,
-    required this.stepProgress,
+    required this.overallProgress,
     required this.onBack,
   });
 
   final int step; // 1-indexed
   final int totalSteps;
-  final double stepProgress; // 0.0-1.0, this step's own field-completion
+  final double overallProgress; // 0.0-1.0, across ALL steps' fields
   final VoidCallback onBack;
+
+  /// How full segment [index] (0-indexed, one per step) should render,
+  /// given the overall 0.0-1.0 progress spread evenly across [totalSteps].
+  double _segmentFill(int index) {
+    final segmentStart = index / totalSteps;
+    return ((overallProgress - segmentStart) * totalSteps).clamp(0.0, 1.0);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final percent = (stepProgress * 100).round();
+    final percent = (overallProgress * 100).round();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,14 +83,23 @@ class SetupProgressHeader extends StatelessWidget {
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: stepProgress,
-              minHeight: 6,
-              backgroundColor: AppColors.border,
-              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
-            ),
+          child: Row(
+            children: [
+              for (var i = 0; i < totalSteps; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: _segmentFill(i),
+                      minHeight: 6,
+                      backgroundColor: AppColors.border,
+                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],

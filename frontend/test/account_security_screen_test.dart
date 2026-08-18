@@ -86,6 +86,17 @@ void main() {
     expect(find.textContaining('coming soon'), findsOneWidget);
   });
 
+  testWidgets('top-bar avatar pops back to Profile (no settings gear icon)', (tester) async {
+    await pumpAndOpen(tester);
+
+    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+
+    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open'), findsOneWidget);
+  });
+
   testWidgets('Delete Account requires confirmation before the Phase 4 notice', (tester) async {
     await pumpAndOpen(tester);
 

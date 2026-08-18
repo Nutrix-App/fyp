@@ -171,14 +171,20 @@ Total Nutrients Estimated: XXX kcal [edit]
       mein "scheeza.wellness@email.com", `Account and Secuirity.png`/`Change Email.png` mein
       "alex.design@example.com") — dummy data mein pehla wala consistently use kiya hai
       sab jagah.
-- [x] User Setup progress bar (`setup_progress_header.dart`) — **DECISION CHANGE**
-      (2026-08-19). Pehle step-number-based tha (Step 1/2/3 of 3 = 33/67/100%, aur "yeh
-      normal hai" confirm kiya gaya tha ek pichle pass mein). Ab **form-completion-based**
-      hai — percent aur bar us current step ke apne fields ki completion dikhate hain
-      (Identity: gender+age, 2 fields; Stats: height+weight, 2 fields; Goal: 1 field),
-      "Step X of 3" label alag/step-number-based hi rehta hai. `_UserSetupScreenState`
-      text-controllers pe listener lagate hain taake typing ke sath progress bar live
-      update ho.
+- [x] User Setup progress bar (`setup_progress_header.dart`) — **DECISION CHANGE, v2**
+      (2026-08-19). Do iterations hui: pehle step-number-based tha (Step 1/2/3 of 3 =
+      33/67/100%, "yeh normal hai" confirm kiya gaya tha ek pichle pass mein). Phir
+      per-step form-completion (current step ke apne fields ki % — Identity 1/2 filled
+      = 50% *us step ke andar*). Ab **TRUE OVERALL progress** hai — saare 3 steps ke
+      total fields (Identity: gender+age=2, Stats: height+weight=2, Goal: goal=1 —
+      total 5) mil kar ek hi 0-100% scale banate hain, jo abhi tak kitne fields fill
+      hue (kisi bhi step mein) uska proportion hai, current step se independent.
+      "Step X of 3" label alag/step-number-based hi rehta hai. Progress bar visually
+      `totalSteps` segments mein bata hai (ek segment per step) taake 33%/67%/100%
+      step-boundaries dikhte rahein — `SetupProgressHeader._segmentFill(i)` har
+      segment ka apna fill fraction compute karta hai overall value se.
+      `_UserSetupScreenState` text-controllers pe listener lagate hain taake typing ke
+      sath progress bar live update ho.
 - [x] Onboarding "Skip" — **DECISION CHANGE** (2026-08-19). Pehle poori onboarding skip
       karke seedha Signup pe le jata tha (standard carousel pattern). User ne explicitly
       single-step-advance choose kiya (Next jaisa behave kare) — ab "Skip" bhi ek waqt
@@ -190,6 +196,33 @@ Total Nutrients Estimated: XXX kcal [edit]
       nahi hai — waha ke `dateLabel`s dummy PAST log-entries ki fixed dates hain (Monday
       May 15, etc.), jo intentionally static rehni chahiye (Phase 4 mein real backend
       data se aayengi).
+- [x] Home Dashboard "Today's Meals" — Dinner/Snack cards ke "+" (quick-add) button pehle
+      unwired thay (`onAddPressed` kabhi pass hi nahi hota tha `home_screen.dart` se).
+      Ab `LogScreen` navigate karte hain, wahi flow jo bottom-nav ka camera-icon karta hai.
+- [x] Account & Security screen ke top-bar ka gear/settings-icon (jo sirf "Settings coming
+      soon" snackbar dikhata tha) hata diya, uski jagah Profile-avatar (`CircleAvatar`,
+      name-initial, `primaryLight` background — Home/History screens jaisa) laga diya.
+      Tap `Navigator.pop()` karta hai (Profile pe wapis) — naya `ProfileScreen()` push
+      nahi karta, kyunke yeh screen khud Profile ka child hai (Reminders screen ke avatar
+      jaisa pattern). Reminders/Change Email/Stats Edit screens check kiye — kisi mein
+      gear-icon nahi tha, sirf Account & Security affected thi.
+- [x] Auth/profile forms mein validation timing — **DECISION**: har `AppTextField` ab
+      `AutovalidateMode.onUnfocus` use karta hai (Flutter ka built-in blur-validation
+      mode), `onUserInteraction` ki jagah. Pehle field ka error turant har keystroke pe
+      dikh jata tha; ab sirf tab dikhta hai jab field focus lose kare. Yeh centralized
+      hai (`app_text_field.dart` mein default), isliye Signup/Login/Forgot Password/
+      Change Email/User Setup — sab AppTextField-based forms automatically consistent
+      hain. Submit-button-triggered `Form.validate()` is se unaffected hai — Sign
+      Up/Login jaisi buttons dabane par sab fields ke errors turant dikhte hain jaisa
+      pehle bhi tha.
+- [x] Age/Height/Weight realistic bounds — **DECISION** (2026-08-19). User Setup
+      (Identity/Stats) aur Profile → Edit Stats, dono jagah: Age 1-120 (already tha,
+      User.js schema se match), Height 50-250cm (ft/in mode mein equivalent), Weight
+      20-300kg (lb mode mein equivalent). Unit-toggle jis mode mein ho usi ke hisab se
+      bounds convert ho kar error-message mein dikhte hain (e.g. "Height should be
+      between 50-250 cm" ya ft/in mode mein "1'8" and 8'2""). Stats Edit screen ke
+      tap-to-edit dialogs mein inline error text hai (StatefulBuilder se), Save button
+      out-of-range value pe dialog band nahi karta.
 
 ## Status Tracker
 

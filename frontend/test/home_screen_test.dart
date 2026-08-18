@@ -99,6 +99,29 @@ void main() {
     expect(find.text('Not logged yet'), findsNWidgets(2));
   });
 
+  testWidgets("not-logged meal cards' + button navigates to the Log screen", (
+    tester,
+  ) async {
+    await pumpTall(tester);
+
+    // Dinner and Snack are both "not logged yet" and each render a "+"
+    // quick-add button (Breakfast/Lunch are already logged, no button).
+    final addButtons = find.byIcon(Icons.add_rounded);
+    expect(addButtons, findsNWidgets(2));
+
+    await tester.tap(addButtons.first); // Dinner's +
+    await tester.pumpAndSettle();
+    expect(find.text('Nutrition Scan'), findsOneWidget);
+  });
+
+  testWidgets("Snack card's + button navigates to the Log screen", (tester) async {
+    await pumpTall(tester);
+
+    await tester.tap(find.byIcon(Icons.add_rounded).last); // Snack's +
+    await tester.pumpAndSettle();
+    expect(find.text('Nutrition Scan'), findsOneWidget);
+  });
+
   testWidgets('History nav item navigates to the History screen', (tester) async {
     await pumpTall(tester);
 

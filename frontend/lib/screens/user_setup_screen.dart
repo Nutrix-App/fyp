@@ -47,6 +47,22 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
 
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
+  static const _minHeightCm = 50.0;
+  static const _maxHeightCm = 250.0;
+  static const _minWeightKg = 20.0;
+  static const _maxWeightKg = 300.0;
+
+  /// e.g. 152.4cm -> "5'0"".
+  static String _formatFeetInches(double cm) {
+    final totalInches = cm / _cmPerInch;
+    var feet = (totalInches / 12).floor();
+    var inches = (totalInches - feet * 12).round();
+    if (inches == 12) {
+      inches = 0;
+      feet += 1;
+    }
+    return "$feet'$inches\"";
+  }
 
   /// Height in cm, converted from whichever unit is currently active.
   /// This is what gets sent to the backend (User.js's `height` field is
@@ -68,13 +84,16 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
 
   static const _identityFieldCount = 2; // gender, age
   static const _statsFieldCount = 2; // height, weight
+  static const _goalFieldCount = 1; // goal
+  static const _totalFieldCount = _identityFieldCount + _statsFieldCount + _goalFieldCount;
 
   @override
   void initState() {
     super.initState();
-    // The progress bar reflects how many of the CURRENT step's fields are
-    // filled in, so it needs to react to keystrokes, not just setState
-    // calls the rest of the screen already triggers on selection taps.
+    // The progress bar reflects the true overall proportion of ALL steps'
+    // fields filled in, so it needs to react to keystrokes, not just
+    // setState calls the rest of the screen already triggers on selection
+    // taps.
     for (final controller in [
       _ageController,
       _heightCmController,
@@ -90,37 +109,29 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     if (mounted) setState(() {});
   }
 
-  double get _identityStepProgress {
+  int get _identityFilledCount {
     var filled = 0;
     if (_gender != null) filled++;
     if (_ageController.text.trim().isNotEmpty) filled++;
-    return filled / _identityFieldCount;
+    return filled;
   }
 
-  double get _statsStepProgress {
+  int get _statsFilledCount {
     var filled = 0;
     final heightFilled = _useImperialHeight
         ? _feetController.text.trim().isNotEmpty || _inchesController.text.trim().isNotEmpty
         : _heightCmController.text.trim().isNotEmpty;
     if (heightFilled) filled++;
     if (_weightController.text.trim().isNotEmpty) filled++;
-    return filled / _statsFieldCount;
+    return filled;
   }
 
-  double get _goalStepProgress => _goal != null ? 1.0 : 0.0;
+  int get _goalFilledCount => _goal != null ? 1 : 0;
 
-  double get _currentStepProgress {
-    switch (_step) {
-      case 1:
-        return _identityStepProgress;
-      case 2:
-        return _statsStepProgress;
-      case 3:
-        return _goalStepProgress;
-      default:
-        return 0;
-    }
-  }
+  /// True overall progress across ALL 3 steps' fields combined — independent
+  /// of which step the user is currently on.
+  double get _overallProgress =>
+      (_identityFilledCount + _statsFilledCount + _goalFilledCount) / _totalFieldCount;
 
   @override
   void dispose() {
@@ -149,12 +160,30 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return null;
   }
 
+  /// Range-checks the combined height (via [_heightCm], which already knows
+  /// how to combine cm or feet+inches) — but only once every relevant field
+  /// has something in it, so a still-empty sibling field (e.g. inches not
+  /// typed yet) doesn't produce a premature/false out-of-range error.
+  String? _heightRangeError() {
+    if (_useImperialHeight) {
+      if (_feetController.text.trim().isEmpty || _inchesController.text.trim().isEmpty) {
+        return null;
+      }
+    }
+    if (_heightCm < _minHeightCm || _heightCm > _maxHeightCm) {
+      if (_useImperialHeight) {
+        return 'Height should be between ${_formatFeetInches(_minHeightCm)} and ${_formatFeetInches(_maxHeightCm)}';
+      }
+      return 'Height should be between ${_minHeightCm.round()}-${_maxHeightCm.round()} cm';
+    }
+    return null;
+  }
+
   String? _validateHeightCm(String? value) {
     if (value == null || value.trim().isEmpty) return 'Height is required';
     final height = double.tryParse(value.trim());
     if (height == null) return 'Enter a valid number';
-    if (height < 1) return 'Enter a valid height';
-    return null;
+    return _heightRangeError();
   }
 
   String? _validateFeet(String? value) {
@@ -162,7 +191,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     final feet = double.tryParse(value.trim());
     if (feet == null) return 'Invalid';
     if (feet < 0) return 'Invalid';
-    return null;
+    return _heightRangeError();
   }
 
   String? _validateInches(String? value) {
@@ -170,14 +199,22 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     final inches = double.tryParse(value.trim());
     if (inches == null) return 'Invalid';
     if (inches < 0 || inches >= 12) return '0-11.9';
-    return null;
+    return _heightRangeError();
   }
 
   String? _validateWeight(String? value) {
     if (value == null || value.trim().isEmpty) return 'Weight is required';
     final weight = double.tryParse(value.trim());
     if (weight == null) return 'Enter a valid number';
-    if (weight < 1) return 'Enter a valid weight';
+    final weightKg = _useImperialWeight ? weight * _kgPerLb : weight;
+    if (weightKg < _minWeightKg || weightKg > _maxWeightKg) {
+      if (_useImperialWeight) {
+        final minLb = (_minWeightKg / _kgPerLb).round();
+        final maxLb = (_maxWeightKg / _kgPerLb).round();
+        return 'Weight should be between $minLb-$maxLb lb';
+      }
+      return 'Weight should be between ${_minWeightKg.round()}-${_maxWeightKg.round()} kg';
+    }
     return null;
   }
 
@@ -301,7 +338,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
               SetupProgressHeader(
                 step: _step,
                 totalSteps: _totalSteps,
-                stepProgress: _currentStepProgress,
+                overallProgress: _overallProgress,
                 onBack: _onBack,
               ),
               Expanded(

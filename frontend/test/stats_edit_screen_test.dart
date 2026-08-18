@@ -105,6 +105,57 @@ void main() {
     expect(find.text('175'), findsNothing);
   });
 
+  testWidgets('editing height with an out-of-range cm value shows an inline error and does not save', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('175'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '10');
+    await tester.tap(find.text('Save').last);
+    await tester.pump();
+
+    expect(find.text('Should be between 50-250 cm'), findsOneWidget);
+    expect(find.text('Height (cm)'), findsOneWidget); // dialog stayed open
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('175'), findsOneWidget); // unchanged
+  });
+
+  testWidgets('editing height in ft/in mode with an out-of-range value shows an inline error', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('ft/in'));
+    await tester.pump();
+    await tester.tap(find.text("5' 9\""));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), '1');
+    await tester.enterText(find.byType(TextField).at(1), '0');
+    await tester.tap(find.text('Save').last);
+    await tester.pump();
+
+    expect(find.textContaining('Should be between'), findsOneWidget);
+  });
+
+  testWidgets('editing weight with an out-of-range value shows an inline error', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('72'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '5');
+    await tester.tap(find.text('Save').last);
+    await tester.pump();
+
+    expect(find.text('Should be between 20-300 kg'), findsOneWidget);
+  });
+
   testWidgets('Save button persists changes and pops back', (tester) async {
     await pumpAndOpen(tester);
 

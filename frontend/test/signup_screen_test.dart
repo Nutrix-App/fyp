@@ -49,6 +49,23 @@ void main() {
     expect(find.text('Please confirm your password'), findsOneWidget);
   });
 
+  testWidgets("an invalid field's own error stays hidden while typing, and only shows after it loses focus", (
+    tester,
+  ) async {
+    await pumpTall(tester);
+
+    final emailField = find.byType(TextFormField).at(1);
+    await tester.enterText(emailField, 'not-an-email');
+    await tester.pump();
+    expect(find.text('Enter a valid email address'), findsNothing);
+
+    // Moving focus elsewhere blurs the email field, which is when it
+    // validates (AutovalidateMode.onUnfocus) — not on every keystroke.
+    await tester.tap(find.byType(TextFormField).at(2));
+    await tester.pump();
+    expect(find.text('Enter a valid email address'), findsOneWidget);
+  });
+
   testWidgets('typing in one field does not show errors on other untouched fields', (
     tester,
   ) async {

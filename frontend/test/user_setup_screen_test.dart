@@ -57,25 +57,46 @@ void main() {
     expect(find.text('Next Step'), findsOneWidget);
   });
 
-  testWidgets('progress bar reflects this step\'s own field completion, not step number', (
+  testWidgets('progress bar reflects TRUE overall progress across all 3 steps, not just the current step', (
     tester,
   ) async {
     await pumpTallAndOpen(tester);
 
-    // Identity has 2 fields (gender, age); step label stays "Step 1 of 3"
-    // throughout even as the completion percent changes.
+    // 5 total fields across all steps: gender, age, height, weight, goal.
+    // "Step X of 3" is the step-number label; "% Complete" is separately
+    // the overall filled/total fraction and must persist across steps.
     expect(find.text('Step 1 of 3'), findsOneWidget);
     expect(find.text('0% Complete'), findsOneWidget);
 
     await tester.tap(find.text('Male'));
     await tester.pump();
-    expect(find.text('Step 1 of 3'), findsOneWidget);
-    expect(find.text('50% Complete'), findsOneWidget);
+    expect(find.text('20% Complete'), findsOneWidget); // 1/5
 
     await tester.enterText(find.byType(TextFormField).first, '25');
     await tester.pump();
-    expect(find.text('Step 1 of 3'), findsOneWidget);
-    expect(find.text('100% Complete'), findsOneWidget);
+    expect(find.text('40% Complete'), findsOneWidget); // 2/5
+
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(find.text('40% Complete'), findsOneWidget); // unchanged by moving steps
+
+    await tester.enterText(find.byType(TextFormField).at(0), '175');
+    await tester.pump();
+    expect(find.text('60% Complete'), findsOneWidget); // 3/5
+
+    await tester.enterText(find.byType(TextFormField).at(1), '70');
+    await tester.pump();
+    expect(find.text('80% Complete'), findsOneWidget); // 4/5
+
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(find.text('80% Complete'), findsOneWidget); // still unchanged
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.pump();
+    expect(find.text('100% Complete'), findsOneWidget); // 5/5
   });
 
   testWidgets('identity step blocks Next without gender or age', (tester) async {
@@ -121,6 +142,51 @@ void main() {
 
     expect(find.text('Height is required'), findsOneWidget);
     expect(find.text('Weight is required'), findsOneWidget);
+  });
+
+  testWidgets('stats step rejects out-of-range height and weight (cm/kg mode)', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '10'); // too short
+    await tester.enterText(find.byType(TextFormField).at(1), '999'); // too heavy
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    expect(find.text('Height should be between 50-250 cm'), findsOneWidget);
+    expect(find.text('Weight should be between 20-300 kg'), findsOneWidget);
+  });
+
+  testWidgets('stats step rejects out-of-range height in ft/in mode', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.tap(find.text('FT/IN'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).at(0), '1'); // feet
+    await tester.enterText(find.byType(TextFormField).at(1), '0'); // inches -> 1'0", too short
+    await tester.enterText(find.byType(TextFormField).at(2), '70'); // weight, valid
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    // Both the Feet and Inches fields carry the same combined-height range
+    // error, since they're both part of one logical "height" value.
+    expect(find.textContaining('Height should be between'), findsWidgets);
+  });
+
+  testWidgets('stats step rejects out-of-range weight in lb mode', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '175'); // height, valid
+    await tester.tap(find.text('LB'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).at(1), '5'); // ~2.3kg, too light
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    expect(find.textContaining('Weight should be between'), findsOneWidget);
+    expect(find.textContaining('lb'), findsWidgets);
   });
 
   testWidgets('height unit toggle switches to feet/inches and converts the value', (

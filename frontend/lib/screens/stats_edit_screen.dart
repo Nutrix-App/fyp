@@ -28,6 +28,10 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
 
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
+  static const _minHeightCm = 50.0;
+  static const _maxHeightCm = 250.0;
+  static const _minWeightKg = 20.0;
+  static const _maxWeightKg = 300.0;
 
   @override
   void initState() {
@@ -67,31 +71,53 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   Future<void> _editValue({
     required String title,
     required double currentValue,
+    required double min,
+    required double max,
+    required String rangeUnitLabel,
     required ValueChanged<double> onSaved,
   }) async {
     final controller = TextEditingController(text: currentValue.toString());
+    String? errorText;
+
     final newValue = await showDialog<double>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          autofocus: true,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            autofocus: true,
+            decoration: InputDecoration(errorText: errorText),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                final parsed = double.tryParse(controller.text.trim());
+                if (parsed == null) {
+                  setDialogState(() => errorText = 'Enter a valid number');
+                  return;
+                }
+                if (parsed < min || parsed > max) {
+                  setDialogState(
+                    () => errorText =
+                        'Should be between ${min.round()}-${max.round()} $rangeUnitLabel',
+                  );
+                  return;
+                }
+                Navigator.of(dialogContext).pop(parsed);
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(double.tryParse(controller.text)),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
-    if (newValue != null && newValue > 0) {
+    if (newValue != null) {
       setState(() => onSaved(newValue));
     }
   }
@@ -101,6 +127,9 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
       await _editValue(
         title: 'Height (cm)',
         currentValue: _heightCm,
+        min: _minHeightCm,
+        max: _maxHeightCm,
+        rangeUnitLabel: 'cm',
         onSaved: (v) => _heightCm = v,
       );
       return;
@@ -111,47 +140,73 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     final inchesController = TextEditingController(
       text: (totalInches - (totalInches / 12).floor() * 12).toStringAsFixed(1),
     );
+    String? errorText;
+
     final newCm = await showDialog<double>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Height (ft/in)'),
-        content: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: feetController,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Feet'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Height (ft/in)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: feetController,
+                      keyboardType: TextInputType.number,
+                      autofocus: true,
+                      decoration: const InputDecoration(labelText: 'Feet'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: inchesController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Inches'),
+                    ),
+                  ),
+                ],
               ),
+              if (errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(errorText!, style: const TextStyle(color: AppColors.error, fontSize: 12.5)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: inchesController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Inches'),
-              ),
+            TextButton(
+              onPressed: () {
+                final feet = double.tryParse(feetController.text.trim());
+                final inches = double.tryParse(inchesController.text.trim());
+                if (feet == null || inches == null) {
+                  setDialogState(() => errorText = 'Enter valid numbers');
+                  return;
+                }
+                final cm = (feet * 12 + inches) * _cmPerInch;
+                if (cm < _minHeightCm || cm > _maxHeightCm) {
+                  setDialogState(
+                    () => errorText =
+                        'Should be between ${_heightImperialDisplay(_minHeightCm).trim()} '
+                        'and ${_heightImperialDisplay(_maxHeightCm).trim()}',
+                  );
+                  return;
+                }
+                Navigator.of(dialogContext).pop(cm);
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final feet = double.tryParse(feetController.text.trim()) ?? 0;
-              final inches = double.tryParse(inchesController.text.trim()) ?? 0;
-              Navigator.of(context).pop((feet * 12 + inches) * _cmPerInch);
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
-    if (newCm != null && newCm > 0) {
+    if (newCm != null) {
       setState(() => _heightCm = newCm);
     }
   }
@@ -159,12 +214,18 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   Future<void> _editWeight() => _editValue(
     title: _weightImperial ? 'Current Weight (lb)' : 'Current Weight (kg)',
     currentValue: _weightImperial ? _weightKg / _kgPerLb : _weightKg,
+    min: _weightImperial ? _minWeightKg / _kgPerLb : _minWeightKg,
+    max: _weightImperial ? _maxWeightKg / _kgPerLb : _maxWeightKg,
+    rangeUnitLabel: _weightImperial ? 'lb' : 'kg',
     onSaved: (v) => _weightKg = _weightImperial ? v * _kgPerLb : v,
   );
 
   Future<void> _editTargetWeight() => _editValue(
     title: _targetWeightImperial ? 'Target Weight (lb)' : 'Target Weight (kg)',
     currentValue: _targetWeightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
+    min: _targetWeightImperial ? _minWeightKg / _kgPerLb : _minWeightKg,
+    max: _targetWeightImperial ? _maxWeightKg / _kgPerLb : _maxWeightKg,
+    rangeUnitLabel: _targetWeightImperial ? 'lb' : 'kg',
     onSaved: (v) => _targetWeightKg = _targetWeightImperial ? v * _kgPerLb : v,
   );
 

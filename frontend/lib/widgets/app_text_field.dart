@@ -14,7 +14,7 @@ class AppTextField extends StatelessWidget {
     this.validator,
     this.suffixIcon,
     this.textInputAction = TextInputAction.next,
-    this.autovalidateMode = AutovalidateMode.onUserInteraction,
+    this.autovalidateMode = AutovalidateMode.onUnfocus,
   });
 
   final String? label;
@@ -26,10 +26,14 @@ class AppTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final TextInputAction textInputAction;
 
-  /// Defaults to per-field validation on interaction. Deliberately set on
-  /// each field (not on the wrapping Form) — Form-level autovalidateMode
+  /// Defaults to validating when the field loses focus (blur), not on every
+  /// keystroke — showing "Enter a valid email" mid-typing is noisy/wrong.
+  /// This is Flutter's built-in blur-validation mode, set per-field
+  /// (deliberately not on the wrapping Form) — Form-level autovalidateMode
   /// re-validates every registered field on every keystroke anywhere in the
-  /// form, which shows errors on untouched fields too.
+  /// form, which shows errors on untouched fields too. Explicit submit
+  /// (Form.validate()) is unaffected and still shows every field's error
+  /// immediately, regardless of this mode.
   final AutovalidateMode autovalidateMode;
 
   @override

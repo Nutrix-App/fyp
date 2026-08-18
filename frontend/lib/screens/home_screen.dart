@@ -187,7 +187,10 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               for (final meal in data.meals) ...[
-                MealCard(meal: meal),
+                MealCard(
+                  meal: meal,
+                  onAddPressed: () => _push(context, const LogScreen()),
+                ),
                 const SizedBox(height: 12),
               ],
               const SizedBox(height: 64), // clears the FAB/nav bar
