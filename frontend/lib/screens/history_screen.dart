@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/log_entry.dart';
 import '../navigation/route_names.dart';
 import '../providers/history_provider.dart';
+import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -80,6 +81,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<HistoryProvider>().data;
+    final profile = context.watch<ProfileProvider>().profile;
     final logs = _filter == null
         ? data.recentLogs
         : data.recentLogs.where((log) => log.status == _filter).toList();
@@ -107,7 +109,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('NutriX', style: AppTextStyles.logo),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('NutriX', style: AppTextStyles.logo),
+                  InkWell(
+                    onTap: () => _push(const ProfileScreen(), name: profileRouteName),
+                    customBorder: const CircleBorder(),
+                    child: CircleAvatar(
+                      radius: 20,
+                      backgroundColor: AppColors.primaryLight,
+                      child: Text(
+                        profile.name.isNotEmpty ? profile.name[0].toUpperCase() : '?',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 20),
               Container(
                 width: double.infinity,

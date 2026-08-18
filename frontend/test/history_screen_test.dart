@@ -3,11 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/history_screen.dart';
 
 void main() {
   Widget wrapPushed() => MultiProvider(
-    providers: [ChangeNotifierProvider(create: (_) => HistoryProvider())],
+    providers: [
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+    ],
     child: MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(
@@ -43,7 +47,8 @@ void main() {
     expect(find.text('M'), findsOneWidget);
     expect(find.text('W'), findsOneWidget);
     expect(find.text('F'), findsOneWidget);
-    expect(find.text('S'), findsNWidgets(2));
+    // 2 day-labels (Sat/Sun) + 1 top-bar avatar initial ("Scheeza" -> "S").
+    expect(find.text('S'), findsNWidgets(3));
   });
 
   testWidgets('shows all recent log entries with correct status text', (tester) async {
@@ -89,5 +94,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nutrition Scan'), findsOneWidget);
+  });
+
+  testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
   });
 }
