@@ -5,6 +5,7 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/selection_card.dart';
 import '../widgets/setup_progress_header.dart';
+import 'home_screen.dart';
 
 /// User Setup flow: Identity -> Stats -> Goal (design/Setup_ Identity.png,
 /// Setup_ Stats.png, Setup_ Goal.png). The 4th Figma step (Health Profile /
@@ -111,7 +112,18 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).pushAndRemoveUntil(
+                PageRouteBuilder(
+                  transitionDuration: const Duration(milliseconds: 350),
+                  pageBuilder: (_, animation, __) => const HomeScreen(),
+                  transitionsBuilder: (_, animation, __, child) =>
+                      FadeTransition(opacity: animation, child: child),
+                ),
+                (route) => false,
+              );
+            },
             child: const Text('OK'),
           ),
         ],
