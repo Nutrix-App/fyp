@@ -68,6 +68,9 @@ Image → EfficientNet (dish label) → UNet (food segmentation mask)
 - `get_portion_grams()` ke thresholds (0.15/0.30) abhi generic hain, dono paths
   (plate-relative aur whole-image ratio) same thresholds share karte hain — real
   test-images se tune karne honge (already flagged in reference_data.py, Phase 5 kaam hai).
+- `/analyze` response mein `confidence` field bhi hai (0-100) — classification
+  model ka softmax probability of the predicted class, Confirm & Log screen ke
+  "XX% Match" badge ke liye add kiya gaya.
 
 Reference weight/calorie table research-based hai (Pakistani/South-Asian nutrition
 sources se), exact-measured dataset nahi — yeh disclosed limitation hai, documented
@@ -94,17 +97,41 @@ error) — Figma se ache dikhne chahiye, copy-paste nahi. Har screen banate waqt
 "kya yeh production-app jaisa lag raha hai?" test lagana hai, sirf "kya yeh
 wireframe match karta hai" nahi.
 
-## Result Screen (Analyze Ke Baad — Figma Mein Nahi Thi, Yeh Spec Hai)
+## Confirm & Log Screen (Analyze Ke Baad) — CORRECTION: Figma Mein Thi
 
+Pehle yaha likha tha "Figma mein nahi thi, yeh spec hai" — galat nikla.
+`design/confirm and log.png` mein yeh screen maujood hai, aur uska structure
+humari text-spec se kaafi zyada elaborate hai. Ab **Figma design authoritative
+hai**, purani text-spec sirf fallback/reference hai jahan kuch missing lage.
+
+Final structure (Flutter mein ban chuki hai — `confirm_log_screen.dart`).
+Figma ka "Ingredients" section **hata diya gaya** — ML pipeline dish-level hai,
+ingredient-level detection karta hi nahi, isliye woh section hamesha
+hardcoded-dummy hi rehta aur misleading tha:
 ```
-[Captured photo thumbnail]
-[Dish Name]  (e.g. "Chicken Biryani")
-[Estimated Weight]: XXXg   [badge: "Plate-calibrated" ya "Estimated"]
-Calories: XXX kcal
-Carbs: XXg | Protein: XXg | Fats: XXg
-[Edit Weight Manually] [Log This Meal] [Retake Photo]
+[Photo/background] [Back button]
+[Dish Name]  [XX% Match]           [Edit icon]
+MEAL TYPE: [Breakfast] [Lunch] [Dinner] [Snack]  (chip-select)
+Visual Portion: [1 Spoon —●— 1 Katori — 1 Plate] slider   (XXX label)
+Total Nutrients Estimated: XXX kcal [edit]
+  PROTEIN Xg | CARBS Xg | FATS Xg
+[Confirm & Log button]
 ```
-Isay bhi Figma-level design polish ke sath banana hai, baaki screens jaisa hi.
+
+**Gaps resolve ho chuke hain:**
+- **Confidence %** — ADD ho gaya. `ml_service/services/inference.py`'s
+  `predict_dish()` ab `(dish_key, confidence)` return karta hai (softmax
+  probability of predicted class), aur `/analyze` response mein `confidence`
+  field hai (0-100 scale). Verify kiya real test images se (100.0%, 99.6%).
+- **Meal Type** — ADD ho gaya. `backend/models/MealLog.js` mein `mealType`
+  enum field hai (`breakfast/lunch/dinner/snack`). Confirm&Log screen ke
+  chips isi enum ki values (lowercase keys) set karte hain locally —
+  backend call Phase 4 mein hoga.
+- **Ingredients** — REMOVE ho gaya, poori tarah. Feature scope se bahar hai.
+
+"Visual Portion" slider abhi bhi sirf ek dummy dish (Chicken Biryani) ke
+portion presets use karta hai — real backend integration (Phase 4) mein
+`/analyze` response se aayega. "Confirm & Log" backend call abhi nahi karta.
 
 ## Open Items (Still Need Deciding)
 

@@ -13,6 +13,12 @@ const mealLogSchema = new mongoose.Schema(
       required: true,
     },
 
+    mealType: {
+      type: String,
+      enum: ['breakfast', 'lunch', 'dinner', 'snack'],
+      required: true,
+    },
+
     calories: { type: Number, required: true },
     carbs: { type: Number, default: 0 },
     protein: { type: Number, default: 0 },

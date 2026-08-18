@@ -81,7 +81,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.camera_alt_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Log meal — coming next'), findsOneWidget);
+    expect(find.text('Camera capture — coming next'), findsOneWidget);
   });
 
   testWidgets('NutriBot and Profile nav items navigate correctly', (tester) async {

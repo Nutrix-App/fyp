@@ -11,7 +11,7 @@ from services.plate_detection import detect_plate, plate_mask
 
 
 def analyze_image(image: Image.Image) -> dict:
-    dish_key = predict_dish(image)
+    dish_key, confidence = predict_dish(image)
     mask = predict_mask(image)  # 256x256 binary, food=1
 
     plate = detect_plate(image, size=mask.shape[0])
@@ -44,4 +44,5 @@ def analyze_image(image: Image.Image) -> dict:
         "fats": nutrition["fats"],
         "method_used": method_used,
         "source": REFERENCE_DATA[dish_key]["source"],
+        "confidence": round(confidence * 100, 1),  # 0-100 scale
     }

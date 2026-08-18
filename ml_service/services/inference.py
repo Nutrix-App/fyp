@@ -35,17 +35,21 @@ segmentation_transform = transforms.Compose(
 )
 
 
-def predict_dish(image: Image.Image) -> str:
-    """Returns the dish key in reference_data.py's format (e.g. 'aloo_mutter')."""
+def predict_dish(image: Image.Image) -> tuple[str, float]:
+    """Returns (dish_key, confidence) — dish_key in reference_data.py's
+    format (e.g. 'aloo_mutter'), confidence is the softmax probability
+    (0-1) of the predicted class."""
     model = load_classification_model()
     tensor = classification_transform(image.convert("RGB")).unsqueeze(0).to(DEVICE)
 
     with torch.no_grad():
         logits = model(tensor)
-        pred_idx = logits.argmax(dim=1).item()
+        probs = torch.softmax(logits, dim=1)
+        confidence, pred_idx = probs.max(dim=1)
 
-    raw_name = CLASS_NAMES[pred_idx]
-    return CLASS_NAME_MAPPING[raw_name]
+    raw_name = CLASS_NAMES[pred_idx.item()]
+    dish_key = CLASS_NAME_MAPPING[raw_name]
+    return dish_key, confidence.item()
 
 
 def predict_mask(image: Image.Image) -> np.ndarray:
