@@ -41,6 +41,8 @@ class HomeScreen extends StatelessWidget {
         child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
       ),
       bottomNavigationBar: AppBottomNav(
+        current: AppTab.home,
+        onHomeTap: () {},
         onHistoryTap: () => _push(context, const HistoryScreen()),
         onNutriBotTap: () => _push(context, const NutriBotScreen()),
         onProfileTap: () => _push(context, const ProfileScreen()),

@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
+enum AppTab { home, history, nutriBot, profile }
+
 /// The bottom nav bar content (without the FAB — that must live on the
 /// same Scaffold as this via `floatingActionButton` +
 /// `floatingActionButtonLocation: centerDocked` for the notch to align).
 class AppBottomNav extends StatelessWidget {
   const AppBottomNav({
     super.key,
+    required this.current,
+    required this.onHomeTap,
     required this.onHistoryTap,
     required this.onNutriBotTap,
     required this.onProfileTap,
   });
 
+  final AppTab current;
+  final VoidCallback onHomeTap;
   final VoidCallback onHistoryTap;
   final VoidCallback onNutriBotTap;
   final VoidCallback onProfileTap;
@@ -25,24 +31,29 @@ class AppBottomNav extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _NavItem(icon: Icons.home_rounded, label: 'Home', selected: true, onTap: () {}),
+          _NavItem(
+            icon: Icons.home_rounded,
+            label: 'Home',
+            selected: current == AppTab.home,
+            onTap: onHomeTap,
+          ),
           _NavItem(
             icon: Icons.history_rounded,
             label: 'History',
-            selected: false,
+            selected: current == AppTab.history,
             onTap: onHistoryTap,
           ),
           const SizedBox(width: 40),
           _NavItem(
             icon: Icons.smart_toy_outlined,
             label: 'NutriBot',
-            selected: false,
+            selected: current == AppTab.nutriBot,
             onTap: onNutriBotTap,
           ),
           _NavItem(
             icon: Icons.person_outline_rounded,
             label: 'Profile',
-            selected: false,
+            selected: current == AppTab.profile,
             onTap: onProfileTap,
           ),
         ],

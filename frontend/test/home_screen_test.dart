@@ -3,11 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 
 void main() {
-  Widget wrap() => ChangeNotifierProvider(
-    create: (_) => DashboardProvider(),
+  Widget wrap() => MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
+    ],
     child: const MaterialApp(home: HomeScreen()),
   );
 
@@ -64,12 +68,12 @@ void main() {
     expect(find.text('Not logged yet'), findsNWidgets(2));
   });
 
-  testWidgets('bottom nav navigates to placeholder screens', (tester) async {
+  testWidgets('History nav item navigates to the History screen', (tester) async {
     await pumpTall(tester);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    expect(find.text('History — coming next'), findsOneWidget);
+    expect(find.text('Weekly Progress'), findsOneWidget);
   });
 
   testWidgets('FAB navigates to the Log placeholder screen', (tester) async {
