@@ -1,14 +1,397 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-/// Placeholder — replaced with the real Profile & Settings screen next
-/// (design/Profile & Settings.png).
+import '../providers/profile_provider.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/app_bottom_nav.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/initials_avatar.dart';
+import '../widgets/settings_row.dart';
+import 'account_security_screen.dart';
+import 'history_screen.dart';
+import 'log_screen.dart';
+import 'login_screen.dart';
+import 'nutribot_screen.dart';
+import 'reminders_screen.dart';
+import 'stats_edit_screen.dart';
+
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
+  void _push(BuildContext context, Widget screen) {
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 300),
+        pageBuilder: (_, animation, __) => screen,
+        transitionsBuilder: (_, animation, __, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
+  void _comingSoon(BuildContext context, String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$feature coming soon')),
+    );
+  }
+
+  Future<void> _confirmDeleteAccount(BuildContext context) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete Account',
+      message: 'This action is permanent and cannot be undone. Are you sure you want to delete your account?',
+      confirmLabel: 'Delete',
+    );
+    if (!confirmed || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Backend integration comes in Phase 4.')),
+    );
+  }
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Sign Out',
+      message: 'Are you sure you want to sign out?',
+      confirmLabel: 'Sign Out',
+      destructive: false,
+    );
+    if (!confirmed || !context.mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 350),
+        pageBuilder: (_, animation, __) => const LoginScreen(),
+        transitionsBuilder: (_, animation, __, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: Text('Profile — coming next')),
+    final provider = context.watch<ProfileProvider>();
+    final profile = provider.profile;
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _push(context, const LogScreen()),
+        backgroundColor: AppColors.primary,
+        shape: const CircleBorder(),
+        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
+      ),
+      bottomNavigationBar: AppBottomNav(
+        current: AppTab.profile,
+        onHomeTap: () => Navigator.of(context).pop(),
+        onHistoryTap: () => _push(context, const HistoryScreen()),
+        onNutriBotTap: () => _push(context, const NutriBotScreen()),
+        onProfileTap: () {},
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('NutriX', style: AppTextStyles.logo),
+                  InitialsAvatar(name: profile.name),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: Column(
+                  children: [
+                    Stack(
+                      children: [
+                        InitialsAvatar(name: profile.name, size: 110),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: InkWell(
+                            onTap: () => _comingSoon(context, 'Changing your profile photo'),
+                            customBorder: const CircleBorder(),
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.surface, width: 2),
+                              ),
+                              child: const Icon(
+                                Icons.camera_alt_rounded,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(profile.name, style: AppTextStyles.heading),
+                    const SizedBox(height: 2),
+                    Text(profile.email, style: AppTextStyles.body),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Current Stats',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => _push(context, const StatsEditScreen()),
+                          customBorder: const CircleBorder(),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.edit_rounded, color: AppColors.textSecondary, size: 20),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _StatBox(label: 'Height', value: '${profile.heightCm.round()}', unit: 'cm'),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StatBox(
+                            label: 'Weight',
+                            value: '${profile.weightKg.round()}',
+                            unit: 'kg',
+                            highlighted: true,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StatBox(
+                            label: 'Target',
+                            value: '${profile.targetWeightKg.round()}',
+                            unit: 'kg',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Health Profile',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => _comingSoon(context, 'Adding health conditions'),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add Condition'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'PREFERENCES & ACCOUNT',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    SettingsRow(
+                      icon: Icons.dark_mode_outlined,
+                      title: 'Theme (Dark/Light)',
+                      trailing: Switch(
+                        value: profile.darkTheme,
+                        activeTrackColor: AppColors.primary,
+                        onChanged: (value) {
+                          provider.setDarkTheme(value);
+                          _comingSoon(context, 'Dark theme');
+                        },
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    SettingsRow(
+                      icon: Icons.notifications_none_rounded,
+                      title: 'Reminders',
+                      trailing: const SettingsChevron(),
+                      onTap: () => _push(context, const RemindersScreen()),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    SettingsRow(
+                      icon: Icons.shield_outlined,
+                      title: 'Account & Security',
+                      trailing: const SettingsChevron(),
+                      onTap: () => _push(context, const AccountSecurityScreen()),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    SettingsRow(
+                      icon: Icons.delete_outline_rounded,
+                      title: 'Delete Account',
+                      titleColor: AppColors.error,
+                      iconBackgroundColor: const Color(0xFFFCE8E8),
+                      iconColor: AppColors.error,
+                      onTap: () => _confirmDeleteAccount(context),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    const SettingsRow(
+                      icon: Icons.info_outline_rounded,
+                      title: 'About NutriX',
+                      trailing: Text(
+                        'v2.4.0',
+                        style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => _confirmSignOut(context),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    backgroundColor: AppColors.background,
+                    side: BorderSide.none,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(height: 64), // clears the FAB/nav bar
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatBox extends StatelessWidget {
+  const _StatBox({
+    required this.label,
+    required this.value,
+    required this.unit,
+    this.highlighted = false,
+  });
+
+  final String label;
+  final String value;
+  final String unit;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: highlighted ? AppColors.primaryLight : AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: highlighted ? AppColors.primary : AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Text(unit, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/screens/reminders_screen.dart';
+
+void main() {
+  Widget wrapPushed() => MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+    ],
+    child: MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RemindersScreen()),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Future<void> pumpAndOpen(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrapPushed());
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows all four meal reminders with initial toggle states', (tester) async {
+    await pumpAndOpen(tester);
+
+    expect(find.text('Breakfast'), findsOneWidget);
+    expect(find.text('08:30 AM'), findsOneWidget);
+    expect(find.text('Lunch'), findsOneWidget);
+    expect(find.text('01:00 PM'), findsOneWidget);
+    expect(find.text('Dinner'), findsOneWidget);
+    expect(find.text('07:30 PM'), findsOneWidget);
+    expect(find.text('Snacks'), findsOneWidget);
+    expect(find.text('04:00 PM'), findsOneWidget);
+    expect(find.text('Smart Tracking'), findsOneWidget);
+
+    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
+    expect(switches.length, 4);
+    expect(switches[0].value, isTrue); // Breakfast
+    expect(switches[3].value, isFalse); // Snacks
+  });
+
+  testWidgets('toggling a reminder updates its state', (tester) async {
+    await pumpAndOpen(tester);
+
+    final snacksSwitch = find.byType(Switch).last;
+    expect(tester.widget<Switch>(snacksSwitch).value, isFalse);
+
+    await tester.tap(snacksSwitch);
+    await tester.pump();
+
+    expect(tester.widget<Switch>(find.byType(Switch).last).value, isTrue);
+  });
+
+  testWidgets('back arrow pops the screen', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open'), findsOneWidget);
+  });
+}

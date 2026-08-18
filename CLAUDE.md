@@ -142,6 +142,15 @@ portion presets use karta hai — real backend integration (Phase 4) mein
 
 - [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
 - [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
+- [ ] Profile & Settings screens abhi Provider-backed dummy data pe hain. Theme toggle
+      **UI-only hai** (state save hoti hai, lekin app ka actual dark theme nahi banaya
+      abhi — sirf light `AppTheme` hai). cm/kg → ft-in/lbs unit toggles bhi visual-only
+      hain ("coming soon"), Setup Stats screen ke established precedent ke mutabiq.
+      Phase 4 mein backend + (agar chahiye) real dark-theme/unit-conversion decide karna hai.
+- [ ] Figma ke Profile-related screens mein email inconsistent tha (`Profile & Settings.png`
+      mein "scheeza.wellness@email.com", `Account and Secuirity.png`/`Change Email.png` mein
+      "alex.design@example.com") — dummy data mein pehla wala consistently use kiya hai
+      sab jagah.
 
 ## Status Tracker
 

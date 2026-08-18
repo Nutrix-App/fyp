@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/log_entry.dart';
+import '../navigation/route_names.dart';
 import '../providers/history_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -22,9 +23,10 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   LogStatus? _filter;
 
-  void _push(Widget screen) {
+  void _push(Widget screen, {String? name}) {
     Navigator.of(context).push(
       PageRouteBuilder(
+        settings: name != null ? RouteSettings(name: name) : null,
         transitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (_, animation, __) => screen,
         transitionsBuilder: (_, animation, __, child) =>
@@ -96,7 +98,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         onHomeTap: () => Navigator.of(context).pop(),
         onHistoryTap: () {},
         onNutriBotTap: () => _push(const NutriBotScreen()),
-        onProfileTap: () => _push(const ProfileScreen()),
+        onProfileTap: () => _push(const ProfileScreen(), name: profileRouteName),
       ),
       body: SafeArea(
         bottom: false,
