@@ -57,6 +57,27 @@ void main() {
     expect(find.text('Next Step'), findsOneWidget);
   });
 
+  testWidgets('progress bar reflects this step\'s own field completion, not step number', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(tester);
+
+    // Identity has 2 fields (gender, age); step label stays "Step 1 of 3"
+    // throughout even as the completion percent changes.
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('0% Complete'), findsOneWidget);
+
+    await tester.tap(find.text('Male'));
+    await tester.pump();
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('50% Complete'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).first, '25');
+    await tester.pump();
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('100% Complete'), findsOneWidget);
+  });
+
   testWidgets('identity step blocks Next without gender or age', (tester) async {
     await pumpTallAndOpen(tester);
 

@@ -2,22 +2,25 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 /// Shared "Step X of N" header + progress bar used across the Setup flow.
+/// The bar/percent reflect how many of the CURRENT step's own fields are
+/// filled in (e.g. 1 of 2 Identity fields = 50%), not the step number.
 class SetupProgressHeader extends StatelessWidget {
   const SetupProgressHeader({
     super.key,
     required this.step,
     required this.totalSteps,
+    required this.stepProgress,
     required this.onBack,
   });
 
   final int step; // 1-indexed
   final int totalSteps;
+  final double stepProgress; // 0.0-1.0, this step's own field-completion
   final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
-    final progress = step / totalSteps;
-    final percent = (progress * 100).round();
+    final percent = (stepProgress * 100).round();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,7 +76,7 @@ class SetupProgressHeader extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
-              value: progress,
+              value: stepProgress,
               minHeight: 6,
               backgroundColor: AppColors.border,
               valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),

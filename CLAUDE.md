@@ -171,6 +171,25 @@ Total Nutrients Estimated: XXX kcal [edit]
       mein "scheeza.wellness@email.com", `Account and Secuirity.png`/`Change Email.png` mein
       "alex.design@example.com") — dummy data mein pehla wala consistently use kiya hai
       sab jagah.
+- [x] User Setup progress bar (`setup_progress_header.dart`) — **DECISION CHANGE**
+      (2026-08-19). Pehle step-number-based tha (Step 1/2/3 of 3 = 33/67/100%, aur "yeh
+      normal hai" confirm kiya gaya tha ek pichle pass mein). Ab **form-completion-based**
+      hai — percent aur bar us current step ke apne fields ki completion dikhate hain
+      (Identity: gender+age, 2 fields; Stats: height+weight, 2 fields; Goal: 1 field),
+      "Step X of 3" label alag/step-number-based hi rehta hai. `_UserSetupScreenState`
+      text-controllers pe listener lagate hain taake typing ke sath progress bar live
+      update ho.
+- [x] Onboarding "Skip" — **DECISION CHANGE** (2026-08-19). Pehle poori onboarding skip
+      karke seedha Signup pe le jata tha (standard carousel pattern). User ne explicitly
+      single-step-advance choose kiya (Next jaisa behave kare) — ab "Skip" bhi ek waqt
+      mein sirf agli onboarding screen pe le jata hai, teesri/aakhri screen pe hidden
+      rehta hai (jaisa pehle bhi tha).
+- [x] Home Dashboard ki date (`user_dashboard_data.dart`'s `dateLabel`) — pehle hardcoded
+      "Thursday, Jun 11" thi, ab `DateTime.now()` se real current date compute hoti hai
+      (weekday + month-abbreviation + day). History screen mein koi "aaj ki date" display
+      nahi hai — waha ke `dateLabel`s dummy PAST log-entries ki fixed dates hain (Monday
+      May 15, etc.), jo intentionally static rehni chahiye (Phase 4 mein real backend
+      data se aayengi).
 
 ## Status Tracker
 

@@ -58,6 +58,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  void _onSkip() {
+    if (_isLastPage) return;
+    _pageController.nextPage(
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+    );
+  }
+
   void _goToSignup() {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
@@ -88,7 +96,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: IgnorePointer(
                       ignoring: _isLastPage,
                       child: TextButton(
-                        onPressed: _goToSignup,
+                        onPressed: _onSkip,
                         child: const Text(
                           'Skip',
                           style: TextStyle(

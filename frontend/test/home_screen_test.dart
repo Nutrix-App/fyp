@@ -7,6 +7,35 @@ import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 
+const _weekdayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+const _monthAbbreviations = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _todayLabel() {
+  final now = DateTime.now();
+  return '${_weekdayNames[now.weekday - 1]}, ${_monthAbbreviations[now.month - 1]} ${now.day}';
+}
+
 void main() {
   Widget wrap() => MultiProvider(
     providers: [
@@ -29,7 +58,7 @@ void main() {
     await pumpTall(tester);
 
     expect(find.text('Hi Scheeza!'), findsOneWidget);
-    expect(find.text('Thursday, Jun 11'), findsOneWidget);
+    expect(find.text(_todayLabel()), findsOneWidget);
     expect(find.text('1240'), findsOneWidget); // remaining = 2000 - 760
     expect(find.textContaining('2000'), findsWidgets);
     expect(find.textContaining('760'), findsWidgets);

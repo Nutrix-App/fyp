@@ -66,8 +66,73 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return _useImperialWeight ? raw * _kgPerLb : raw;
   }
 
+  static const _identityFieldCount = 2; // gender, age
+  static const _statsFieldCount = 2; // height, weight
+
+  @override
+  void initState() {
+    super.initState();
+    // The progress bar reflects how many of the CURRENT step's fields are
+    // filled in, so it needs to react to keystrokes, not just setState
+    // calls the rest of the screen already triggers on selection taps.
+    for (final controller in [
+      _ageController,
+      _heightCmController,
+      _feetController,
+      _inchesController,
+      _weightController,
+    ]) {
+      controller.addListener(_onFieldChanged);
+    }
+  }
+
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
+  double get _identityStepProgress {
+    var filled = 0;
+    if (_gender != null) filled++;
+    if (_ageController.text.trim().isNotEmpty) filled++;
+    return filled / _identityFieldCount;
+  }
+
+  double get _statsStepProgress {
+    var filled = 0;
+    final heightFilled = _useImperialHeight
+        ? _feetController.text.trim().isNotEmpty || _inchesController.text.trim().isNotEmpty
+        : _heightCmController.text.trim().isNotEmpty;
+    if (heightFilled) filled++;
+    if (_weightController.text.trim().isNotEmpty) filled++;
+    return filled / _statsFieldCount;
+  }
+
+  double get _goalStepProgress => _goal != null ? 1.0 : 0.0;
+
+  double get _currentStepProgress {
+    switch (_step) {
+      case 1:
+        return _identityStepProgress;
+      case 2:
+        return _statsStepProgress;
+      case 3:
+        return _goalStepProgress;
+      default:
+        return 0;
+    }
+  }
+
   @override
   void dispose() {
+    for (final controller in [
+      _ageController,
+      _heightCmController,
+      _feetController,
+      _inchesController,
+      _weightController,
+    ]) {
+      controller.removeListener(_onFieldChanged);
+    }
     _ageController.dispose();
     _heightCmController.dispose();
     _feetController.dispose();
@@ -233,7 +298,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              SetupProgressHeader(step: _step, totalSteps: _totalSteps, onBack: _onBack),
+              SetupProgressHeader(
+                step: _step,
+                totalSteps: _totalSteps,
+                stepProgress: _currentStepProgress,
+                onBack: _onBack,
+              ),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),

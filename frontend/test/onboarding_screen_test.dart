@@ -27,13 +27,33 @@ void main() {
     expect(find.text('Get Started'), findsOneWidget);
   });
 
-  testWidgets('Skip navigates straight to Signup screen', (tester) async {
+  testWidgets('Skip advances one page at a time, like Next', (tester) async {
     await tester.pumpWidget(wrap());
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    expect(find.text('Your AI Dietitian'), findsOneWidget);
+    expect(find.text('Create an Account'), findsNothing);
 
-    expect(find.text('Create an Account'), findsOneWidget);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tailored Nutrition'), findsOneWidget);
+  });
+
+  testWidgets('Skip is hidden (non-interactive) on the last page', (tester) async {
+    await tester.pumpWidget(wrap());
+
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tailored Nutrition'), findsOneWidget);
+
+    // Tapping where "Skip" sits should be a no-op — it's faded out and
+    // ignoring pointer events, so the page must not change.
+    await tester.tap(find.text('Skip'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Tailored Nutrition'), findsOneWidget);
   });
 
   testWidgets('Get Started on last page navigates to Signup screen', (

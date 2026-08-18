@@ -35,12 +35,43 @@ class UserDashboardData {
   final String? achievementMessage;
   final List<MealEntry> meals;
 
-  /// Static placeholder data. Phase 4 replaces this with real values loaded
-  /// from the backend and pushed into DashboardProvider.
+  static const _weekdayNames = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+  static const _monthAbbreviations = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  /// e.g. "Thursday, Jun 11" for whatever today actually is.
+  static String _todayLabel() {
+    final now = DateTime.now();
+    return '${_weekdayNames[now.weekday - 1]}, ${_monthAbbreviations[now.month - 1]} ${now.day}';
+  }
+
+  /// Static placeholder data (everything except the date, which is real) —
+  /// Phase 4 replaces the rest with real values loaded from the backend and
+  /// pushed into DashboardProvider.
   factory UserDashboardData.dummy() {
-    return const UserDashboardData(
+    return UserDashboardData(
       userName: 'Scheeza',
-      dateLabel: 'Thursday, Jun 11',
+      dateLabel: _todayLabel(),
       calorieGoal: 2000,
       caloriesConsumed: 760,
       carbsConsumedG: 145,
