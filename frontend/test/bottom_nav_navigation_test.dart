@@ -7,6 +7,9 @@ import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 
+import 'support/fake_token_storage.dart';
+import 'support/fake_user_service.dart';
+
 /// Exercises the bottom-nav bar across every screen that has one, the way
 /// the real app is structured: HomeScreen as the true navigator root (it
 /// becomes the sole route via pushAndRemoveUntil once User Setup finishes
@@ -18,13 +21,28 @@ import 'package:nutrix/screens/home_screen.dart';
 /// different tab (e.g. Home -> NutriBot -> History), "Home" would instead
 /// pop back to whatever screen was actually underneath it.
 void main() {
+  // HomeScreen fires its own GET /api/users/me on load — a fast, fake
+  // service/token keep every test here from touching the real network or
+  // secure-storage platform channel.
   Widget wrap() => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
     ],
-    child: const MaterialApp(home: HomeScreen()),
+    child: MaterialApp(
+      home: HomeScreen(
+        userService: fakeUserService(
+          initial: {
+            'id': '1',
+            'name': 'Scheeza',
+            'email': 'scheeza.wellness@email.com',
+            'isSetupComplete': true,
+          },
+        ),
+        tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+      ),
+    ),
   );
 
   Future<void> pumpTall(WidgetTester tester) async {
@@ -33,6 +51,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
   }
 
   Future<void> tapNav(WidgetTester tester, String label) async {

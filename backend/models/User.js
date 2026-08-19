@@ -7,9 +7,12 @@ const userSchema = new mongoose.Schema(
     // Optional — Google-signin users (see googleId) have no password.
     password: { type: String, required: function () { return !this.googleId; } },
 
-    // Google Sign-In — sparse so multiple password-only users (googleId:
-    // null) don't collide on the unique index.
-    googleId: { type: String, default: null, unique: true, sparse: true },
+    // Google Sign-In — no `default`, so the field is genuinely absent
+    // (not explicitly `null`) on password-only users. `sparse: true` only
+    // excludes documents missing the field entirely from the unique
+    // index — an explicit `null` (which `default: null` would produce)
+    // still counts as a value and collides across users.
+    googleId: { type: String, unique: true, sparse: true },
 
     // Setup — Identity
     gender: { type: String, enum: ['male', 'female', 'other'], default: null },

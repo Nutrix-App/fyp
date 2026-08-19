@@ -2,13 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart' show AuthException;
+import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/nutrix_logo.dart';
+import 'home_screen.dart';
 import 'onboarding_screen.dart';
+import 'user_setup_screen.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.userService, this.tokenStorage});
+
+  /// Injectable for tests — defaults to real [UserService]/
+  /// [SecureTokenStorage] in production.
+  final UserService? userService;
+  final TokenStorage? tokenStorage;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -26,6 +36,9 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _progress;
 
   Timer? _navigationTimer;
+
+  late final UserService _userService = widget.userService ?? UserService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
 
   @override
   void initState() {
@@ -58,15 +71,49 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    _navigationTimer = Timer(_splashDuration, _goToOnboarding);
+    _navigationTimer = Timer(_splashDuration, _decideNextScreen);
   }
 
-  void _goToOnboarding() {
+  /// No token -> Onboarding (never logged in, or already signed out).
+  /// Token present -> ask the backend to confirm it's still valid and get
+  /// the user's current setup state in the same call:
+  ///   - 401 (definitely invalid/expired) -> wipe it, Onboarding.
+  ///   - any other failure (network down, server error, timeout) -> leave
+  ///     the token alone (it might still be fine) and fall back to
+  ///     Onboarding rather than guessing where to route.
+  ///   - success, isSetupComplete false -> resume at User Setup.
+  ///   - success, isSetupComplete true -> Home.
+  Future<void> _decideNextScreen() async {
+    final token = await _tokenStorage.readToken();
     if (!mounted) return;
+
+    if (token == null) {
+      _goTo(const OnboardingScreen());
+      return;
+    }
+
+    try {
+      final profile = await _userService.getMe(token: token);
+      if (!mounted) return;
+      _goTo(
+        profile.isSetupComplete
+            ? HomeScreen(userService: _userService, tokenStorage: _tokenStorage)
+            : UserSetupScreen(userService: _userService, tokenStorage: _tokenStorage),
+      );
+    } on AuthException catch (e) {
+      if (e.statusCode == 401) {
+        await _tokenStorage.deleteToken();
+      }
+      if (!mounted) return;
+      _goTo(const OnboardingScreen());
+    }
+  }
+
+  void _goTo(Widget screen) {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (_, animation, __) => const OnboardingScreen(),
+        pageBuilder: (_, animation, __) => screen,
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

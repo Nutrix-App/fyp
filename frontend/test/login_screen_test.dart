@@ -12,17 +12,21 @@ import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/login_screen.dart';
 import 'package:nutrix/services/auth_service.dart';
 import 'package:nutrix/services/google_auth_service.dart';
+import 'package:nutrix/services/user_service.dart';
 
 import 'support/fake_google_auth_service.dart';
 import 'support/fake_token_storage.dart';
+import 'support/fake_user_service.dart';
 
 void main() {
-  // HomeScreen (the isSetupComplete:true destination) reads from these
-  // providers, same as main.dart's MultiProvider.
+  // HomeScreen/UserSetupScreen (both possible post-login destinations)
+  // read from these providers, same as main.dart's MultiProvider — Home
+  // also fires its own GET /api/users/me, hence the default [userService].
   Widget wrap({
     AuthService? authService,
     FakeTokenStorage? tokenStorage,
     GoogleAuthService? googleAuthService,
+    UserService? userService,
   }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
@@ -34,6 +38,7 @@ void main() {
         authService: authService,
         tokenStorage: tokenStorage,
         googleAuthService: googleAuthService,
+        userService: userService ?? fakeUserService(),
       ),
     ),
   );
@@ -43,6 +48,7 @@ void main() {
     AuthService? authService,
     FakeTokenStorage? tokenStorage,
     GoogleAuthService? googleAuthService,
+    UserService? userService,
   }) async {
     tester.view.physicalSize = const Size(400, 1200);
     tester.view.devicePixelRatio = 1.0;
@@ -53,6 +59,7 @@ void main() {
         authService: authService,
         tokenStorage: tokenStorage,
         googleAuthService: googleAuthService,
+        userService: userService,
       ),
     );
   }

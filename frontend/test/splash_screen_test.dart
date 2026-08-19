@@ -1,0 +1,127 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+
+import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/screens/splash_screen.dart';
+import 'package:nutrix/services/user_service.dart';
+
+import 'support/fake_token_storage.dart';
+import 'support/fake_user_service.dart';
+
+void main() {
+  // HomeScreen/UserSetupScreen (both possible Splash destinations for a
+  // logged-in user) read from these providers, same as main.dart's
+  // MultiProvider.
+  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+    ],
+    child: MaterialApp(
+      home: SplashScreen(userService: userService, tokenStorage: tokenStorage),
+    ),
+  );
+
+  Future<void> pumpAndWaitForSplash(
+    WidgetTester tester, {
+    UserService? userService,
+    FakeTokenStorage? tokenStorage,
+  }) async {
+    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage));
+    // The splash's own 2s timer, then the resulting network call settling.
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  }
+
+  UserService userServiceReturning({required bool isSetupComplete}) => fakeUserService(
+    initial: {
+      'id': '1',
+      'name': 'Scheeza',
+      'email': 'scheeza.wellness@email.com',
+      'isSetupComplete': isSetupComplete,
+    },
+  );
+
+  testWidgets('no token goes to Onboarding', (tester) async {
+    await pumpAndWaitForSplash(tester, tokenStorage: FakeTokenStorage());
+
+    expect(find.text('Skip'), findsOneWidget); // Onboarding-screen content
+  });
+
+  testWidgets('a valid token with setup complete goes straight to Home', (tester) async {
+    await pumpAndWaitForSplash(
+      tester,
+      userService: userServiceReturning(isSetupComplete: true),
+      tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+    );
+
+    expect(find.text("Today's Meals"), findsOneWidget); // Home-screen content
+  });
+
+  testWidgets('a valid token with setup incomplete resumes at User Setup', (tester) async {
+    await pumpAndWaitForSplash(
+      tester,
+      userService: userServiceReturning(isSetupComplete: false),
+      tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+    );
+
+    expect(find.text('Tell us about yourself'), findsOneWidget); // Setup Identity step
+  });
+
+  testWidgets('a 401 (invalid/expired token) clears it and goes to Onboarding', (tester) async {
+    final tokenStorage = FakeTokenStorage()..savedToken = 'stale-token';
+    final userService = UserService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        return http.Response(jsonEncode({'message': 'Not authorized, invalid token'}), 401);
+      }),
+    );
+
+    await pumpAndWaitForSplash(tester, userService: userService, tokenStorage: tokenStorage);
+
+    expect(tokenStorage.savedToken, isNull);
+    expect(find.text('Skip'), findsOneWidget); // Onboarding-screen content
+  });
+
+  testWidgets(
+    'a network failure falls back to Onboarding without touching the token',
+    (tester) async {
+      final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+      final userService = UserService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          throw http.ClientException('Connection refused');
+        }),
+      );
+
+      await pumpAndWaitForSplash(tester, userService: userService, tokenStorage: tokenStorage);
+
+      expect(tokenStorage.savedToken, 'test-token'); // untouched — might still be valid
+      expect(find.text('Skip'), findsOneWidget); // Onboarding-screen content
+    },
+  );
+
+  testWidgets('a 500 server error falls back to Onboarding without touching the token', (
+    tester,
+  ) async {
+    final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+    final userService = UserService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        return http.Response(jsonEncode({'message': 'Something went wrong.'}), 500);
+      }),
+    );
+
+    await pumpAndWaitForSplash(tester, userService: userService, tokenStorage: tokenStorage);
+
+    expect(tokenStorage.savedToken, 'test-token'); // untouched
+    expect(find.text('Skip'), findsOneWidget);
+  });
+}

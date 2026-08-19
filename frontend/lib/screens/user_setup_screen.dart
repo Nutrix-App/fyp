@@ -4,10 +4,15 @@ import 'package:provider/provider.dart';
 
 import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_error_banner.dart';
+import '../widgets/loading_button_child.dart';
 import '../widgets/selection_card.dart';
 import '../widgets/setup_progress_header.dart';
 import 'home_screen.dart';
@@ -18,12 +23,15 @@ import 'home_screen.dart';
 /// out for now ("koi medical condition/alert logic nahi abhi"), so the
 /// progress header here reflects the real 3-step flow instead of Figma's
 /// "Step X of 4".
-///
-/// Backend wiring (PUT /api/users/setup) comes in Phase 4. For now,
-/// "Complete Setup" just surfaces the collected values so they can be
-/// eyeballed for correctness.
 class UserSetupScreen extends StatefulWidget {
-  const UserSetupScreen({super.key});
+  const UserSetupScreen({super.key, this.userService, this.tokenStorage});
+
+  /// Injectable for tests — defaults to real [UserService]/
+  /// [SecureTokenStorage] in production. Also forwarded to the [HomeScreen]
+  /// this screen navigates to on success, so its own GET /api/users/me
+  /// fetch uses the same (test-controllable) instances.
+  final UserService? userService;
+  final TokenStorage? tokenStorage;
 
   @override
   State<UserSetupScreen> createState() => _UserSetupScreenState();
@@ -53,6 +61,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   bool _showGoalError = false;
   bool _useImperialHeight = false;
   bool _useImperialWeight = false;
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  late final UserService _userService = widget.userService ?? UserService();
+  late final TokenStorage _tokenStorage =
+      widget.tokenStorage ?? SecureTokenStorage();
 
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
@@ -100,7 +114,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   static const _identityFieldCount = 2; // gender, age
   static const _statsFieldCount = 3; // height, weight, activityLevel
   static const _goalFieldCount = 2; // goal, targetWeight
-  static const _totalFieldCount = _identityFieldCount + _statsFieldCount + _goalFieldCount;
+  static const _totalFieldCount =
+      _identityFieldCount + _statsFieldCount + _goalFieldCount;
 
   @override
   void initState() {
@@ -135,7 +150,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   int get _statsFilledCount {
     var filled = 0;
     final heightFilled = _useImperialHeight
-        ? _feetController.text.trim().isNotEmpty || _inchesController.text.trim().isNotEmpty
+        ? _feetController.text.trim().isNotEmpty ||
+              _inchesController.text.trim().isNotEmpty
         : _heightCmController.text.trim().isNotEmpty;
     if (heightFilled) filled++;
     if (_weightController.text.trim().isNotEmpty) filled++;
@@ -153,7 +169,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   /// True overall progress across ALL 3 steps' fields combined — independent
   /// of which step the user is currently on.
   double get _overallProgress =>
-      (_identityFilledCount + _statsFilledCount + _goalFilledCount) / _totalFieldCount;
+      (_identityFilledCount + _statsFilledCount + _goalFilledCount) /
+      _totalFieldCount;
 
   @override
   void dispose() {
@@ -190,7 +207,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   /// typed yet) doesn't produce a premature/false out-of-range error.
   String? _heightRangeError() {
     if (_useImperialHeight) {
-      if (_feetController.text.trim().isEmpty || _inchesController.text.trim().isEmpty) {
+      if (_feetController.text.trim().isEmpty ||
+          _inchesController.text.trim().isEmpty) {
         return null;
       }
     }
@@ -243,7 +261,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   }
 
   String? _validateTargetWeight(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Target weight is required';
+    if (value == null || value.trim().isEmpty) {
+      return 'Target weight is required';
+    }
     final weight = double.tryParse(value.trim());
     if (weight == null) return 'Enter a valid number';
     final weightKg = _useImperialWeight ? weight * _kgPerLb : weight;
@@ -273,8 +293,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       } else {
         final feet = double.tryParse(_feetController.text.trim()) ?? 0;
         final inches = double.tryParse(_inchesController.text.trim()) ?? 0;
-        if (_feetController.text.trim().isNotEmpty || _inchesController.text.trim().isNotEmpty) {
-          _heightCmController.text = ((feet * 12 + inches) * _cmPerInch).toStringAsFixed(1);
+        if (_feetController.text.trim().isNotEmpty ||
+            _inchesController.text.trim().isNotEmpty) {
+          _heightCmController.text = ((feet * 12 + inches) * _cmPerInch)
+              .toStringAsFixed(1);
         }
       }
       _useImperialHeight = imperial;
@@ -293,7 +315,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       // too, else its number would suddenly mean something different.
       final rawTarget = double.tryParse(_targetWeightController.text.trim());
       if (rawTarget != null) {
-        final convertedTarget = imperial ? rawTarget / _kgPerLb : rawTarget * _kgPerLb;
+        final convertedTarget = imperial
+            ? rawTarget / _kgPerLb
+            : rawTarget * _kgPerLb;
         _targetWeightController.text = convertedTarget.toStringAsFixed(1);
       }
       _useImperialWeight = imperial;
@@ -343,7 +367,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     setState(() => _step = 3);
   }
 
-  void _onCompleteSetup() {
+  Future<void> _onCompleteSetup() async {
     final formValid = _goalFormKey.currentState!.validate();
     setState(() => _showGoalError = _goal == null);
     if (!formValid || _goal == null) return;
@@ -354,77 +378,73 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     final goal = _goal!;
     final targetWeightKg = _targetWeightKg;
 
-    // Persist into the app-wide dummy Providers (no backend yet — Phase 4
-    // swaps this for a real PUT /api/users/setup call) so BMI/calorie-goal
-    // features on Profile/Home Dashboard reflect what was just collected.
-    context.read<ProfileProvider>()
-      ..updateStats(heightCm: _heightCm, weightKg: _weightKg, targetWeightKg: targetWeightKg)
-      ..updateSetupInfo(
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) {
+        throw const AuthException('Please log in again.');
+      }
+
+      await _userService.updateSetup(
+        token: token,
         gender: gender,
         age: age,
+        height: _heightCm,
+        weight: _weightKg,
         activityLevel: activityLevel.storageValue,
         goal: goal,
+        targetWeight: targetWeightKg,
       );
+      if (!mounted) return;
 
-    final calorieGoal = calculateCalorieGoal(
-      heightCm: _heightCm,
-      weightKg: _weightKg,
-      targetWeightKg: targetWeightKg,
-      age: age,
-      gender: gender,
-      goal: goal,
-      activityLevel: activityLevel,
-    );
-    context.read<DashboardProvider>().setCalorieGoal(calorieGoal.round());
+      // The values just sent are already what the backend echoes back —
+      // apply them locally instead of re-parsing the response, so
+      // Profile/Home Dashboard reflect what was just collected.
+      context.read<ProfileProvider>()
+        ..updateStats(
+          heightCm: _heightCm,
+          weightKg: _weightKg,
+          targetWeightKg: targetWeightKg,
+        )
+        ..updateSetupInfo(
+          gender: gender,
+          age: age,
+          activityLevel: activityLevel.storageValue,
+          goal: goal,
+        );
 
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Setup Complete (Demo)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              // Whatever unit the user typed in, these are already converted
-              // to the canonical cm/kg User.js expects.
-              'Backend integration comes in Phase 4. Collected values:',
-              style: AppTextStyles.body,
-            ),
-            const SizedBox(height: 12),
-            Text('Gender: $gender'),
-            Text('Age: $age'),
-            Text('Height: ${_heightCm.toStringAsFixed(1)} cm'),
-            Text('Weight: ${_weightKg.toStringAsFixed(1)} kg'),
-            Text('Activity Level: ${activityLevel.label}'),
-            Text('Goal: $goal'),
-            Text('Target Weight: ${targetWeightKg.toStringAsFixed(1)} kg'),
-            const SizedBox(height: 8),
-            Text(
-              'Calculated Daily Calorie Goal: ${calorieGoal.round()} kcal',
-              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pushAndRemoveUntil(
-                PageRouteBuilder(
-                  transitionDuration: const Duration(milliseconds: 350),
-                  pageBuilder: (_, animation, __) => const HomeScreen(),
-                  transitionsBuilder: (_, animation, __, child) =>
-                      FadeTransition(opacity: animation, child: child),
-                ),
-                (route) => false,
-              );
-            },
-            child: const Text('OK'),
+      final calorieGoal = calculateCalorieGoal(
+        heightCm: _heightCm,
+        weightKg: _weightKg,
+        targetWeightKg: targetWeightKg,
+        age: age,
+        gender: gender,
+        goal: goal,
+        activityLevel: activityLevel,
+      );
+      context.read<DashboardProvider>().setCalorieGoal(calorieGoal.round());
+
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) => HomeScreen(
+            userService: _userService,
+            tokenStorage: _tokenStorage,
           ),
-        ],
-      ),
-    );
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+        (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _onBack() {
@@ -589,7 +609,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         key: const ValueKey('stats-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('What are your current stats?', style: AppTextStyles.heading),
+          const Text(
+            'What are your current stats?',
+            style: AppTextStyles.heading,
+          ),
           const SizedBox(height: 8),
           const Text(
             'We use this to calculate your personalized daily calorie and nutrient targets.',
@@ -621,7 +644,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             AppTextField(
               hint: 'e.g. 175',
               controller: _heightCmController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.next,
               validator: _validateHeightCm,
             )
@@ -632,7 +657,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
                   child: AppTextField(
                     hint: 'Feet',
                     controller: _feetController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     textInputAction: TextInputAction.next,
                     validator: _validateFeet,
                   ),
@@ -642,7 +669,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
                   child: AppTextField(
                     hint: 'Inches',
                     controller: _inchesController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     textInputAction: TextInputAction.next,
                     validator: _validateInches,
                   ),
@@ -775,7 +804,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         key: const ValueKey('goal-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('What is your primary goal?', style: AppTextStyles.heading),
+          const Text(
+            'What is your primary goal?',
+            style: AppTextStyles.heading,
+          ),
           const SizedBox(height: 8),
           const Text(
             "We'll use this to tailor your daily nutritional targets and meal recommendations.",
@@ -839,10 +871,14 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             textInputAction: TextInputAction.done,
             validator: _validateTargetWeight,
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
+          AuthErrorBanner(message: _errorMessage),
           ElevatedButton(
-            onPressed: _onCompleteSetup,
-            child: const Text('Complete Setup'),
+            onPressed: _isLoading ? null : _onCompleteSetup,
+            child: LoadingButtonChild(
+              isLoading: _isLoading,
+              child: const Text('Complete Setup'),
+            ),
           ),
         ],
       ),

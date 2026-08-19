@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/meal_reminder.dart';
 import '../models/user_profile.dart';
+import '../services/user_service.dart';
 
 /// Holds the Profile & Settings data. Seeded with dummy values for now —
 /// Phase 4 replaces the source with real API calls (GET/PUT /api/users/me
@@ -10,6 +11,25 @@ class ProfileProvider extends ChangeNotifier {
   UserProfile _profile = UserProfile.dummy();
 
   UserProfile get profile => _profile;
+
+  /// GET /api/users/me and PUT /api/users/setup responses both use this
+  /// shape — call it whenever fresh backend data comes in. Null fields on
+  /// [data] (e.g. a profile that hasn't been through Setup yet) leave the
+  /// existing value untouched, same as every other setter here.
+  void applyBackendProfile(UserProfileData data) {
+    _profile = _profile.copyWith(
+      name: data.name,
+      email: data.email,
+      heightCm: data.heightCm,
+      weightKg: data.weightKg,
+      age: data.age,
+      gender: data.gender,
+      activityLevel: data.activityLevel,
+      goal: data.goal,
+      targetWeightKg: data.targetWeightKg,
+    );
+    notifyListeners();
+  }
 
   void updateStats({double? heightCm, double? weightKg, double? targetWeightKg}) {
     _profile = _profile.copyWith(
@@ -83,6 +103,14 @@ class ProfileProvider extends ChangeNotifier {
   /// [MealReminder.id], not name.
   void addReminder(MealReminder reminder) {
     _profile = _profile.copyWith(reminders: [..._profile.reminders, reminder]);
+    notifyListeners();
+  }
+
+  /// Wipes back to placeholder data — called on account deletion so a
+  /// stale (deleted) account's data can't linger in memory if the same
+  /// app instance goes on to sign up/log in as someone else.
+  void reset() {
+    _profile = UserProfile.dummy();
     notifyListeners();
   }
 }

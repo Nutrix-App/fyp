@@ -1,6 +1,6 @@
 const express = require('express');
 const { body } = require('express-validator');
-const { getMe, updateSetup } = require('../controllers/userController');
+const { getMe, updateSetup, deleteMe } = require('../controllers/userController');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
 
@@ -23,5 +23,7 @@ router.put(
   validateRequest,
   updateSetup
 );
+
+router.delete('/me', protect, deleteMe);
 
 module.exports = router;

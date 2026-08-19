@@ -273,4 +273,28 @@ void main() {
       );
     });
   });
+
+  group('AuthException.statusCode', () {
+    test('is set to the response status when the server responds with an error', () async {
+      final client = MockClient((request) async {
+        return http.Response(jsonEncode({'message': 'Invalid email or password'}), 401);
+      });
+
+      expect(
+        () => serviceWith(client).login(email: 'jane@nutrix.com', password: 'wrong'),
+        throwsA(isA<AuthException>().having((e) => e.statusCode, 'statusCode', 401)),
+      );
+    });
+
+    test('is null for a network failure (no response to take a status from)', () async {
+      final client = MockClient((request) async {
+        throw http.ClientException('Connection refused');
+      });
+
+      expect(
+        () => serviceWith(client).login(email: 'jane@nutrix.com', password: 'password123'),
+        throwsA(isA<AuthException>().having((e) => e.statusCode, 'statusCode', isNull)),
+      );
+    });
+  });
 }

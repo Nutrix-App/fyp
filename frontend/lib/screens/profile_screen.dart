@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
@@ -15,10 +19,17 @@ import 'log_screen.dart';
 import 'login_screen.dart';
 import 'nutribot_screen.dart';
 import 'reminders_screen.dart';
+import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.userService, this.tokenStorage});
+
+  /// Injectable for tests — defaults to real [UserService]/
+  /// [SecureTokenStorage] in production. Only used by Sign Out (clearing
+  /// the token) and Delete Account (calling the backend + clearing).
+  final UserService? userService;
+  final TokenStorage? tokenStorage;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -45,9 +56,42 @@ class ProfileScreen extends StatelessWidget {
       confirmLabel: 'Delete',
     );
     if (!confirmed || !context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Backend integration comes in Phase 4.')),
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
     );
+
+    final storage = tokenStorage ?? SecureTokenStorage();
+    try {
+      final token = await storage.readToken();
+      if (token == null) {
+        throw const AuthException('Please log in again.');
+      }
+
+      await (userService ?? UserService()).deleteAccount(token: token);
+      await storage.deleteToken();
+      if (!context.mounted) return;
+
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      context.read<ProfileProvider>().reset();
+      context.read<DashboardProvider>().reset();
+
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) => const SignupScreen(),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+        (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Future<void> _confirmSignOut(BuildContext context) async {
@@ -59,6 +103,9 @@ class ProfileScreen extends StatelessWidget {
       destructive: false,
     );
     if (!confirmed || !context.mounted) return;
+
+    await (tokenStorage ?? SecureTokenStorage()).deleteToken();
+    if (!context.mounted) return;
 
     Navigator.of(context).pushAndRemoveUntil(
       PageRouteBuilder(

@@ -5,9 +5,24 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/user_setup_screen.dart';
+import 'package:nutrix/services/user_service.dart';
+
+import 'support/fake_token_storage.dart';
+import 'support/fake_user_service.dart';
 
 void main() {
-  Widget wrapPushed() => MultiProvider(
+  FakeTokenStorage loggedInTokenStorage() => FakeTokenStorage()..savedToken = 'test-token';
+
+  // HomeScreen (navigated to right after a successful "Complete Setup")
+  // reads from these providers, same as main.dart's MultiProvider, and
+  // fires its own GET /api/users/me — [userService] backs that too.
+  //
+  // userService/tokenStorage default to safe fakes (never the real,
+  // network/platform-channel-touching services) — only tests that reach
+  // _onCompleteSetup's backend call need to think about this at all, but
+  // defaulting it here means an unrelated future test can't accidentally
+  // hang on a real network call just by tapping "Complete Setup".
+  Widget wrapPushed({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
@@ -18,7 +33,12 @@ void main() {
           body: Center(
             child: ElevatedButton(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const UserSetupScreen()),
+                MaterialPageRoute(
+                  builder: (_) => UserSetupScreen(
+                    userService: userService ?? fakeUserService(),
+                    tokenStorage: tokenStorage ?? loggedInTokenStorage(),
+                  ),
+                ),
               ),
               child: const Text('Open'),
             ),
@@ -28,12 +48,16 @@ void main() {
     ),
   );
 
-  Future<void> pumpTallAndOpen(WidgetTester tester) async {
+  Future<void> pumpTallAndOpen(
+    WidgetTester tester, {
+    UserService? userService,
+    FakeTokenStorage? tokenStorage,
+  }) async {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrapPushed());
+    await tester.pumpWidget(wrapPushed(userService: userService, tokenStorage: tokenStorage));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }
@@ -364,7 +388,7 @@ void main() {
     expect(find.text('Target weight is required'), findsOneWidget);
   });
 
-  testWidgets('completing setup shows the collected-data confirmation dialog', (
+  testWidgets('completing setup calls PUT /api/users/setup and navigates to Home (no dialog)', (
     tester,
   ) async {
     await pumpTallAndOpen(tester);
@@ -375,18 +399,11 @@ void main() {
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Setup Complete (Demo)'), findsOneWidget);
-    expect(find.text('Gender: male'), findsOneWidget);
-    expect(find.text('Age: 25'), findsOneWidget);
-    expect(find.text('Height: 175.0 cm'), findsOneWidget);
-    expect(find.text('Weight: 70.0 kg'), findsOneWidget);
-    expect(find.text('Activity Level: Light'), findsOneWidget);
-    expect(find.text('Goal: maintain_weight'), findsOneWidget);
-    expect(find.text('Target Weight: 65.0 kg'), findsOneWidget);
-    // Mifflin-St Jeor (male, 70kg, 175cm, 25yo) x light activity, maintain:
-    // BMR=1673.75, TDEE=1673.75*1.375=2301.4... -> rounds to 2301.
-    // (maintain_weight ignores the current/target weight gap entirely.)
-    expect(find.text('Calculated Daily Calorie Goal: 2301 kcal'), findsOneWidget);
+    // The old "Setup Complete (Demo)" dialog is gone — success goes
+    // straight to Home instead.
+    expect(find.text('Setup Complete (Demo)'), findsNothing);
+    expect(find.text('What is your primary goal?'), findsNothing);
+    expect(find.text("Today's Meals"), findsOneWidget);
   });
 
   testWidgets('completing setup uses the real target weight in the calorie-goal calculation', (
@@ -403,7 +420,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // TDEE (maintain) = 2301.40625; lose_weight - 750 = 1551.40625 -> 1551.
-    expect(find.text('Calculated Daily Calorie Goal: 1551 kcal'), findsOneWidget);
+    final context = tester.element(find.text("Today's Meals"));
+    expect(context.read<DashboardProvider>().data.calorieGoal, 1551);
   });
 
   testWidgets('completing setup saves gender/age/goal/target-weight/calorie-goal into the app providers', (
@@ -417,7 +435,7 @@ void main() {
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
-    final context = tester.element(find.text('Setup Complete (Demo)'));
+    final context = tester.element(find.text("Today's Meals"));
     final profile = context.read<ProfileProvider>().profile;
     expect(profile.gender, 'male');
     expect(profile.age, 25);
@@ -427,8 +445,58 @@ void main() {
     expect(profile.weightKg, 70.0);
     expect(profile.targetWeightKg, 65.0);
 
+    // Mifflin-St Jeor (male, 70kg, 175cm, 25yo) x light activity, maintain:
+    // BMR=1673.75, TDEE=1673.75*1.375=2301.4... -> rounds to 2301.
+    // (maintain_weight ignores the current/target weight gap entirely.)
     final dashboardData = context.read<DashboardProvider>().data;
     expect(dashboardData.calorieGoal, 2301);
+  });
+
+  testWidgets('shows a spinner on Complete Setup while the request is in flight', (tester) async {
+    await pumpTallAndOpen(
+      tester,
+      userService: fakeUserService(delay: const Duration(milliseconds: 200)),
+    );
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '65');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a backend error shows an inline banner and stays on the Goal step', (tester) async {
+    await pumpTallAndOpen(
+      tester,
+      userService: failingUserService(statusCode: 500, message: 'Something went wrong.'),
+    );
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '65');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Something went wrong.'), findsOneWidget);
+    expect(find.text('What is your primary goal?'), findsOneWidget); // still on Goal step
+  });
+
+  testWidgets('a missing token shows "Please log in again" instead of calling the backend', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(tester, tokenStorage: FakeTokenStorage());
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '65');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Please log in again.'), findsOneWidget);
   });
 
   testWidgets('back arrow steps backward through the flow, then pops', (tester) async {

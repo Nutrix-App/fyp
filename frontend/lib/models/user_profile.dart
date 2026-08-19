@@ -44,6 +44,7 @@ class UserProfile {
   final List<MealReminder> reminders;
 
   UserProfile copyWith({
+    String? name,
     String? email,
     double? heightCm,
     double? weightKg,
@@ -61,7 +62,7 @@ class UserProfile {
     List<MealReminder>? reminders,
   }) {
     return UserProfile(
-      name: name,
+      name: name ?? this.name,
       email: email ?? this.email,
       heightCm: heightCm ?? this.heightCm,
       weightKg: weightKg ?? this.weightKg,

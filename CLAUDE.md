@@ -705,6 +705,184 @@ Authorized JavaScript origins, aur `signInSilently` +
 `google_sign_in_web`'s `renderButton()` widget (custom button ki jagah)
 use karna hoga — abhi scope mein nahi tha.
 
+## User Setup + Home Dashboard Real Backend Se Connect
+
+**Add ho gaya (2026-08-20).** Phase 4 ka agla hissa — `PUT /api/users/setup`
+(User Setup ka "Complete Setup") aur `GET /api/users/me` (Home Dashboard load)
+dono wire ho gaye. User Setup/Auth screens ke established pattern
+(`AuthService`-jaisa injectable-`http.Client`, `AuthException`,
+loading-flag + `AuthErrorBanner`) hi reuse hua.
+
+- **`lib/services/user_service.dart`** — naya `UserService`, do methods:
+  `getMe({token})` aur `updateSetup({token, ...fields})`. Dono
+  `Authorization: Bearer <token>` header bhejte hain (`AuthService` ki
+  tarah, farq sirf itna hai ke yeh authenticated endpoints hain). Errors
+  wahi `AuthException` throw karte hain (reuse kiya, naya exception-type
+  nahi banaya — dono services conceptually "authenticated API call fail
+  hui" hi represent karte hain). `UserProfileData` model backend ke
+  `user` object ko mirror karta hai — Setup-se-pehle ke fields
+  (gender/age/height/weight/activityLevel/goal/targetWeight) sab
+  nullable hain (fresh account mein null hote hain jab tak Setup
+  complete na ho).
+- **User Setup (`_onCompleteSetup`)** — ab async hai: `updateSetup()` call
+  karta hai, phir (jaisa pehle tha) LOCAL typed-in values se hi
+  `ProfileProvider.updateStats()`/`.updateSetupInfo()` aur
+  `DashboardProvider.setCalorieGoal()` update karta hai — backend ka
+  response reparse nahi karna padta kyunke woh wahi values echo karta hai
+  jo bheji thin. **Purana "Setup Complete (Demo)" `AlertDialog` poori
+  tarah hata diya gaya** — success par seedha `HomeScreen` navigate hota
+  hai (`pushAndRemoveUntil`, jaisa pehle "OK" dabane par hota tha).
+  Loading-spinner (`LoadingButtonChild`) aur error-banner
+  (`AuthErrorBanner`, "Complete Setup" button ke upar) add hue.
+- **Home Dashboard** — `HomeScreen` `StatelessWidget` se `StatefulWidget`
+  ban gaya, `initState` mein `GET /api/users/me` call karta hai
+  (`_loadProfile()`). Teen states: loading (`CircularProgressIndicator`,
+  poori screen), error (message + "Retry" button, jo dobara fetch karta
+  hai), ya loaded (normal dashboard). Success par
+  `ProfileProvider.applyBackendProfile()` (naya method — poora profile ek
+  saath apply karta hai) aur `DashboardProvider.setUserName()` +
+  `.setCalorieGoal()` (agar zaroori stats — height/weight/target/age/
+  gender/goal — sab non-null hain, warna calorie-goal update skip hota
+  hai, dummy-seeded value hi rehta hai — safe null-guard, kyunke app-flow
+  mein Home tak pohochne se pehle Setup already-complete hona chahiye,
+  lekin defensive rehna sahi tha).
+  **Scope note**: sirf `userName` aur `calorieGoal` real data se aate
+  hain — `caloriesConsumed`/macros/`meals` abhi bhi
+  `DashboardProvider`'s dummy seed se hain, kyunke un ke liye meal-log
+  history/aggregation ka alag backend endpoint chahiye jo abhi
+  exist nahi karta (separate future Phase-4 kaam, is task ka scope nahi
+  tha — user ne khud "naam, calorie-goal, waghera" bola tha, poori
+  dashboard nahi).
+- **DI chain — Signup/Login/UserSetup sab `HomeScreen`/`UserSetupScreen`
+  navigate karte waqt apni `userService`/`tokenStorage` instances forward
+  karte hain** (naya `UserService?` param teeno auth screens mein add
+  hua, sirf forwarding ke liye — khud in screens ki apni logic isay use
+  nahi karti). Yeh zaroori tha taake production mein bhi ek hi consistent
+  DI chain rahe (`SecureTokenStorage` technically OS-level shared store
+  hai isliye multiple instances bhi kaam kar jaate, lekin `FakeTokenStorage`
+  tests mein instance-scoped hai — bina forwarding ke, Login/Signup/Setup
+  ke baad khulne wala Home apna khud ka DEFAULT `UserService()`/
+  `SecureTokenStorage()` bana leta jo tests mein real-network/platform-
+  channel-call attempt karta aur hang/fail ho jata).
+
+**BUG FIX (2026-08-20) — googleId unique-index collision, signup crash
+kar raha tha.** Live end-to-end verify karte waqt (is task ke live smoke-
+test ke dauran) pakra gaya: `backend/models/User.js`'s `googleId: {
+type: String, default: null, unique: true, sparse: true }` — Mongoose ka
+`default: null` har naye (non-Google) user ko `googleId: null`
+EXPLICITLY set kar deta tha. `sparse: true` sirf un documents ko unique-
+index se exclude karta hai jin mein field bilkul ABSENT ho — explicit
+`null` bhi ek "value" count hota hai MongoDB ke liye, isliye do
+non-Google users banate hi `E11000 duplicate key error ... dup key: {
+googleId: null }` aata tha (poora signup hi crash ho jata, 500 error).
+Fix: `default: null` hata diya (`googleId: { type: String, unique: true,
+sparse: true }`) — ab field genuinely absent rehta hai non-Google users
+ke liye, sparse index sahi se kaam karta hai. Existing DB mein jo
+documents already `googleId: null` explicit set the (is bug ke wajah se
+create hue) unhe ek one-off migration script se `$unset` kiya gaya
+(`updateMany({googleId: null}, {$unset: {googleId: ''}})`). Live-verify
+kiya: teen consecutive signups ab successfully ho rahe hain (pehle 2nd
+signup hi fail ho jata tha).
+
+## Session Persistence, Setup-State Routing, Sign Out Fix, Account Deletion
+
+**Add ho gaya (2026-08-20).** Pehle `SplashScreen` hamesha unconditionally
+`OnboardingScreen` pe jata tha, chahe user pehle se logged-in ho ya na ho —
+matlab har app-restart pe dobara Login karna padta tha (token secure
+storage mein save toh hota tha, lekin kabhi read/use nahi hota tha
+startup pe). `_confirmSignOut()` bhi token clear nahi karta tha. Account
+deletion feature bilkul exist nahi karta tha (UI dummy "Backend
+integration comes in Phase 4" snackbar dikhata tha).
+
+**SplashScreen — routing logic:**
+`_decideNextScreen()` (naya, `_goToOnboarding()` ki jagah) — same 2s
+timer/animation ke baad chalta hai:
+1. `TokenStorage.readToken()` — token nahi mila → `OnboardingScreen`.
+2. Token mila → `UserService.getMe(token)` call karta hai (validate +
+   fresh setup-state ek hi call mein):
+   - `AuthException` with `statusCode == 401` (token expire/invalid) →
+     `TokenStorage.deleteToken()` → `OnboardingScreen`.
+   - Koi aur error (network down, 500, timeout) → token ko **chhu nahi**
+     (ho sakta hai abhi bhi valid ho, sirf server temporarily
+     unreachable hai) → phir bhi safe fallback ke tor par
+     `OnboardingScreen`.
+   - Success, `isSetupComplete == false` → `UserSetupScreen` (resume,
+     `userService`/`tokenStorage` forward karte hue).
+   - Success, `isSetupComplete == true` → `HomeScreen` (same forwarding).
+
+**`AuthException` mein naya `statusCode` field** (nullable `int`) —
+`AuthService`/`UserService` dono ke error-throw sites ab
+`statusCode: response.statusCode` pass karte hain jahan asal HTTP
+response mila ho (401/409/500 waghera); network/timeout/parse-failure
+paths mein `null` hi rehta hai (koi response nahi mila jis se status
+liya ja sake). Yehi field Splash ko 401-vs-baaki-errors distinguish
+karne deta hai.
+
+**Sign Out fix** (`profile_screen.dart`): `_confirmSignOut()` ab
+`TokenStorage.deleteToken()` call karta hai `LoginScreen` navigate karne
+se pehle — pehle yeh missing tha, stale JWT secure storage mein reh
+jata tha.
+
+**Account Deletion feature** (naya, `profile_screen.dart`'s already-
+maujood "Delete Account" row wire kiya, jo pehle sirf dummy snackbar
+dikhata tha):
+- Confirm-dialog ke baad ek non-dismissible loading-spinner dialog dikhta
+  hai jab tak request chal rahi ho.
+- Success: `TokenStorage.deleteToken()` + `ProfileProvider.reset()` +
+  `DashboardProvider.reset()` (dono providers mein naya `reset()` method
+  — `.dummy()` factory pe wapis, taake deleted account ka data isi
+  app-session mein agle sign-in tak leak na kare) → `SignupScreen`
+  navigate (`Login` nahi, kyunke account ab exist hi nahi karta).
+- Failure: SnackBar mein error message, token/providers untouched, koi
+  navigation nahi.
+- `ProfileScreen` ab `userService`/`tokenStorage` optional constructor
+  params leta hai (Sign-Out aur Delete-Account dono ke liye) — baaki
+  screens (Home/History/NutriBot) jo `ProfileScreen()` push karte hain
+  unhe forward karne ki zaroorat nahi padi, kyunke ProfileScreen khud
+  koi eager-fetch nahi karta (Home ki tarah) — sirf button-press par hi
+  service use hoti hai, isliye production mein default
+  `SecureTokenStorage()` (OS-level shared store) hamesha sahi kaam karta
+  hai bina forwarding ke bhi.
+
+**Backend:**
+- `DELETE /api/users/me` (naya, `protect` middleware) — `userController.js`'s
+  `deleteMe`: pehle `MealLog.deleteMany({ user: userId })` (sirf yehi
+  collection User ko reference karta hai — `FoodNutrition` ek global
+  reference table hai, per-user nahi, isliye cascade ki zaroorat nahi),
+  phir `User.findByIdAndDelete(userId)`. Meal-log photos sirf URL
+  reference hain (`MealLog.imageUrl`), koi actual image-storage
+  integration abhi exist nahi karta (Cloudinary abhi unconfirmed hai —
+  CLAUDE.md mein already flagged), isliye us taraf se cleanup karne ko
+  kuch nahi tha.
+- **BUG FIX (isi audit ke dauran mila)**: `getMe` controller pehle
+  `res.json({ user: req.user })` seedha bhej deta tha — poora Mongoose
+  document (minus password) leak hota tha client tak, jisme
+  `resetPasswordOTP` (hashed OTP), `__v`, `googleId`, aur `_id` (`id`
+  nahi!) shamil the. Flutter side ka `UserProfileData.fromJson` `id`
+  field expect karta hai (jo `updateSetup`'s response mein already
+  explicit tha) — `getMe` se hamesha empty string milta (dormant bug,
+  abhi kahin `UserProfileData.id` use nahi hota tha isliye asar nahi
+  para). Fix: `getMe` ab `updateSetup` jaisa hi explicit field-list
+  return karta hai — consistent shape, koi internal-field leak nahi.
+
+**Live end-to-end verify kiya** (backend restart ke baad): signup → GET
+/me (naya clean shape confirm) → DELETE /me → GET /me dobara (401 "user
+not found") → same credentials se login (401 "Invalid email or
+password") — sab expected. MealLog cascade-delete bhi manually verify
+kiya (ek test MealLog document seedha DB mein insert kiya kyunke
+meal-logging API abhi exist nahi karta, phir account delete kiya, count
+1→0 confirm hua, User document bhi poori tarah gone).
+
+**Tests**: `test/splash_screen_test.dart` (naya, 6 tests — no-token,
+setup-complete→Home, setup-incomplete→Setup, 401→clear+Onboarding,
+network-failure→Onboarding-no-clear, 500→Onboarding-no-clear).
+`test/profile_screen_test.dart` mein Delete-Account/Sign-Out tests
+rewrite hue (purana "Phase 4" dummy-text test hata diya) — confirm-
+required, success (token clear + providers reset + Signup navigate),
+backend-error (SnackBar + no-navigate), aur Sign-Out cancel bhi cover
+karte hain. `auth_service_test.dart`/`user_service_test.dart` mein
+`statusCode` aur `deleteAccount` ke naye tests add hue.
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -718,8 +896,14 @@ use karna hoga — abhi scope mein nahi tha.
       Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
       (UI shell only). Sab Provider-backed dummy/static data pe hain, koi backend call nahi.
 - [ ] Backend setup (Node backend still needs to call ml_service's /analyze endpoint — that's Phase 4)
-- [~] Frontend-backend integration — Signup/Login/Forgot-Password/Reset-Password
-      connected (2026-08-19, see "Phase 4 (Shuru)" section above). Baaki abhi
-      dummy hain: User Setup (`PUT /api/users/setup`), Home/History/Profile
-      data-fetch, `/analyze` call from Confirm & Log.
+- [~] Frontend-backend integration — Signup/Login/Google-Sign-In/Forgot-
+      Password/Reset-Password/User-Setup/Home-Dashboard-load/Session-
+      Persistence(Splash-routing)/Sign-Out/Account-Deletion connected
+      (2026-08-19/20, see "Phase 4 (Shuru)", "User Setup + Home
+      Dashboard Real Backend Se Connect", aur "Session Persistence,
+      Setup-State Routing, Sign Out Fix, Account Deletion" sections
+      above). Baaki abhi dummy hain: History screen data-fetch, Profile
+      screen ke settings-only fields (theme/2FA/biometrics/reminders — backend mein exist
+      hi nahi karte abhi), meal-log consumption data (Home ke
+      calories-consumed/macros/meals), `/analyze` call from Confirm & Log.
 - [ ] Testing

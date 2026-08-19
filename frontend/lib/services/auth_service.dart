@@ -5,14 +5,21 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 
-/// Thrown for any signup/login/forgot-password/reset-password failure —
-/// [message] is always safe to show directly to the user (either the
-/// backend's own error message, e.g. "Invalid email or password", or a
-/// generic fallback for network/parsing failures).
+/// Thrown for any auth/user-API failure — [message] is always safe to show
+/// directly to the user (either the backend's own error message, e.g.
+/// "Invalid email or password", or a generic fallback for network/parsing
+/// failures).
+///
+/// [statusCode] is the HTTP status when the server actually responded
+/// (`null` for network/timeout/parse failures, where there was no
+/// response to take a status from) — lets callers distinguish "server
+/// said no" (e.g. 401 = token definitely invalid) from "couldn't reach
+/// the server" (transient, don't act on it as if the token were bad).
 class AuthException implements Exception {
-  const AuthException(this.message);
+  const AuthException(this.message, {this.statusCode});
 
   final String message;
+  final int? statusCode;
 
   @override
   String toString() => message;
@@ -136,7 +143,7 @@ class AuthService {
       return json;
     }
 
-    throw AuthException(_errorMessage(json));
+    throw AuthException(_errorMessage(json), statusCode: response.statusCode);
   }
 
   /// validateRequest.js returns `{ message: 'Validation failed', errors: [...] }`

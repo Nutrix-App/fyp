@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/google_auth_service.dart';
 import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
@@ -20,13 +21,19 @@ class SignupScreen extends StatefulWidget {
     this.authService,
     this.tokenStorage,
     this.googleAuthService,
+    this.userService,
   });
 
   /// Injectable for tests — defaults to real [AuthService]/
-  /// [SecureTokenStorage]/[RealGoogleAuthService] in production.
+  /// [SecureTokenStorage]/[RealGoogleAuthService]/[UserService] in
+  /// production. [userService] isn't used by this screen's own logic — it's
+  /// forwarded to the [HomeScreen]/[UserSetupScreen] navigated to on
+  /// success, so their backend calls use the same (test-controllable)
+  /// instance.
   final AuthService? authService;
   final TokenStorage? tokenStorage;
   final GoogleAuthService? googleAuthService;
+  final UserService? userService;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -50,6 +57,7 @@ class _SignupScreenState extends State<SignupScreen> {
   late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
   late final GoogleAuthService _googleAuthService =
       widget.googleAuthService ?? RealGoogleAuthService();
+  late final UserService _userService = widget.userService ?? UserService();
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -141,7 +149,8 @@ class _SignupScreenState extends State<SignupScreen> {
       Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 350),
-          pageBuilder: (_, animation, __) => const HomeScreen(),
+          pageBuilder: (_, animation, __) =>
+              HomeScreen(userService: _userService, tokenStorage: _tokenStorage),
           transitionsBuilder: (_, animation, __, child) =>
               FadeTransition(opacity: animation, child: child),
         ),
@@ -151,7 +160,8 @@ class _SignupScreenState extends State<SignupScreen> {
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 350),
-          pageBuilder: (_, animation, __) => const UserSetupScreen(),
+          pageBuilder: (_, animation, __) =>
+              UserSetupScreen(userService: _userService, tokenStorage: _tokenStorage),
           transitionsBuilder: (_, animation, __, child) =>
               FadeTransition(opacity: animation, child: child),
         ),

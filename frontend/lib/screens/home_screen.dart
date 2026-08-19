@@ -3,8 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/profile_provider.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/macro_progress_bar.dart';
@@ -14,8 +19,74 @@ import 'log_screen.dart';
 import 'nutribot_screen.dart';
 import 'profile_screen.dart';
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.userService, this.tokenStorage});
+
+  /// Injectable for tests — defaults to real [UserService]/
+  /// [SecureTokenStorage] in production.
+  final UserService? userService;
+  final TokenStorage? tokenStorage;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final UserService _userService = widget.userService ?? UserService();
+  late final TokenStorage _tokenStorage =
+      widget.tokenStorage ?? SecureTokenStorage();
+
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) {
+        throw const AuthException('Please log in again.');
+      }
+
+      final profileData = await _userService.getMe(token: token);
+      if (!mounted) return;
+
+      context.read<ProfileProvider>().applyBackendProfile(profileData);
+
+      final dashboard = context.read<DashboardProvider>()
+        ..setUserName(profileData.name);
+      if (profileData.heightCm != null &&
+          profileData.weightKg != null &&
+          profileData.targetWeightKg != null &&
+          profileData.age != null &&
+          profileData.gender != null &&
+          profileData.goal != null) {
+        final calorieGoal = calculateCalorieGoal(
+          heightCm: profileData.heightCm!,
+          weightKg: profileData.weightKg!,
+          targetWeightKg: profileData.targetWeightKg!,
+          age: profileData.age!,
+          gender: profileData.gender!,
+          goal: profileData.goal!,
+          activityLevel: activityLevelFromStorage(profileData.activityLevel),
+        );
+        dashboard.setCalorieGoal(calorieGoal.round());
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   void _push(BuildContext context, Widget screen, {String? name}) {
     Navigator.of(context).push(
@@ -31,8 +102,6 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final data = context.watch<DashboardProvider>().data;
-
     return Scaffold(
       backgroundColor: AppColors.surface,
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
@@ -47,163 +116,216 @@ class HomeScreen extends StatelessWidget {
         onHomeTap: () {},
         onHistoryTap: () => _push(context, const HistoryScreen()),
         onNutriBotTap: () => _push(context, const NutriBotScreen()),
-        onProfileTap: () => _push(context, const ProfileScreen(), name: profileRouteName),
+        onProfileTap: () =>
+            _push(context, const ProfileScreen(), name: profileRouteName),
       ),
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      body: SafeArea(bottom: false, child: _buildBody(context)),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              const Icon(
+                Icons.error_outline_rounded,
+                color: AppColors.error,
+                size: 40,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body,
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: _loadProfile,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final data = context.watch<DashboardProvider>().data;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('NutriX', style: AppTextStyles.logo),
+              InkWell(
+                onTap: () => _push(
+                  context,
+                  const ProfileScreen(),
+                  name: profileRouteName,
+                ),
+                customBorder: const CircleBorder(),
+                child: CircleAvatar(
+                  radius: 20,
+                  backgroundColor: AppColors.primaryLight,
+                  child: Text(
+                    data.userName.isNotEmpty
+                        ? data.userName[0].toUpperCase()
+                        : '?',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text('Hi ${data.userName}!', style: AppTextStyles.heading),
+          const SizedBox(height: 4),
+          Text(data.dateLabel, style: AppTextStyles.body),
+          const SizedBox(height: 20),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: _GoalStat(
+                        label: 'Goal',
+                        value: '${data.calorieGoal}\nkcal',
+                      ),
+                    ),
+                    CalorieRing(
+                      goal: data.calorieGoal,
+                      consumed: data.caloriesConsumed,
+                      size: 160,
+                    ),
+                    Expanded(
+                      child: _GoalStat(
+                        label: 'Consumed',
+                        value: '${data.caloriesConsumed}\nkcal',
+                        alignEnd: true,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                MacroProgressBar(
+                  label: 'Carbs',
+                  consumedG: data.carbsConsumedG,
+                  goalG: data.carbsGoalG,
+                  color: const Color(0xFF3B82F6),
+                ),
+                const SizedBox(height: 14),
+                MacroProgressBar(
+                  label: 'Protein',
+                  consumedG: data.proteinConsumedG,
+                  goalG: data.proteinGoalG,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(height: 14),
+                MacroProgressBar(
+                  label: 'Fats',
+                  consumedG: data.fatsConsumedG,
+                  goalG: data.fatsGoalG,
+                  color: const Color(0xFFF5A623),
+                ),
+              ],
+            ),
+          ),
+          if (data.achievementMessage != null) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
                 children: [
-                  const Text('NutriX', style: AppTextStyles.logo),
-                  InkWell(
-                    onTap: () => _push(context, const ProfileScreen(), name: profileRouteName),
-                    customBorder: const CircleBorder(),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: AppColors.primaryLight,
-                      child: Text(
-                        data.userName.isNotEmpty ? data.userName[0].toUpperCase() : '?',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
+                  const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Colors.white24,
+                    child: Icon(
+                      Icons.star_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      data.achievementMessage!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Text('Hi ${data.userName}!', style: AppTextStyles.heading),
-              const SizedBox(height: 4),
-              Text(data.dateLabel, style: AppTextStyles.body),
-              const SizedBox(height: 20),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: _GoalStat(label: 'Goal', value: '${data.calorieGoal}\nkcal'),
-                        ),
-                        CalorieRing(
-                          goal: data.calorieGoal,
-                          consumed: data.caloriesConsumed,
-                          size: 160,
-                        ),
-                        Expanded(
-                          child: _GoalStat(
-                            label: 'Consumed',
-                            value: '${data.caloriesConsumed}\nkcal',
-                            alignEnd: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 28),
-                    MacroProgressBar(
-                      label: 'Carbs',
-                      consumedG: data.carbsConsumedG,
-                      goalG: data.carbsGoalG,
-                      color: const Color(0xFF3B82F6),
-                    ),
-                    const SizedBox(height: 14),
-                    MacroProgressBar(
-                      label: 'Protein',
-                      consumedG: data.proteinConsumedG,
-                      goalG: data.proteinGoalG,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(height: 14),
-                    MacroProgressBar(
-                      label: 'Fats',
-                      consumedG: data.fatsConsumedG,
-                      goalG: data.fatsGoalG,
-                      color: const Color(0xFFF5A623),
-                    ),
-                  ],
-                ),
-              ),
-              if (data.achievementMessage != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 16,
-                        backgroundColor: Colors.white24,
-                        child: Icon(Icons.star_rounded, color: Colors.white, size: 18),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          data.achievementMessage!,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 24),
-              const Text(
-                "Today's Meals",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final meal in data.meals) ...[
-                MealCard(
-                  meal: meal,
-                  onAddPressed: () => _push(context, const LogScreen()),
-                ),
-                const SizedBox(height: 12),
-              ],
-              const SizedBox(height: 64), // clears the FAB/nav bar
-            ],
+            ),
+          ],
+          const SizedBox(height: 24),
+          const Text(
+            "Today's Meals",
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+          for (final meal in data.meals) ...[
+            MealCard(
+              meal: meal,
+              onAddPressed: () => _push(context, const LogScreen()),
+            ),
+            const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 64), // clears the FAB/nav bar
+        ],
       ),
     );
   }
 }
 
 class _GoalStat extends StatelessWidget {
-  const _GoalStat({required this.label, required this.value, this.alignEnd = false});
+  const _GoalStat({
+    required this.label,
+    required this.value,
+    this.alignEnd = false,
+  });
 
   final String label;
   final String value;
@@ -212,9 +334,17 @@ class _GoalStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
         const SizedBox(height: 4),
         Text(
           value,

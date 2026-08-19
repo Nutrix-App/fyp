@@ -6,23 +6,33 @@ import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/profile_screen.dart';
+import 'package:nutrix/services/user_service.dart';
+
+import 'support/fake_token_storage.dart';
+import 'support/fake_user_service.dart';
 
 void main() {
-  Widget wrap() => MultiProvider(
+  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
     ],
-    child: const MaterialApp(home: ProfileScreen()),
+    child: MaterialApp(
+      home: ProfileScreen(userService: userService, tokenStorage: tokenStorage),
+    ),
   );
 
-  Future<void> pumpTall(WidgetTester tester) async {
+  Future<void> pumpTall(
+    WidgetTester tester, {
+    UserService? userService,
+    FakeTokenStorage? tokenStorage,
+  }) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage));
   }
 
   testWidgets('shows profile identity, stats, and settings sections', (tester) async {
@@ -115,30 +125,81 @@ void main() {
     expect(find.text('Edit Stats'), findsOneWidget);
   });
 
-  testWidgets('Delete Account requires confirmation before showing the Phase 4 notice', (
-    tester,
-  ) async {
-    await pumpTall(tester);
+  testWidgets('Delete Account requires confirmation before doing anything', (tester) async {
+    final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+    await pumpTall(tester, tokenStorage: tokenStorage);
 
     await tester.tap(find.text('Delete Account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('This action is permanent and cannot be undone. Are you sure you want to delete your account?'), findsOneWidget);
+    expect(
+      find.text(
+        'This action is permanent and cannot be undone. Are you sure you want to delete your account?',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Backend integration comes in Phase 4'), findsNothing);
 
-    await tester.tap(find.text('Delete Account'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pump();
-
-    expect(find.textContaining('Backend integration comes in Phase 4'), findsOneWidget);
+    expect(tokenStorage.savedToken, 'test-token'); // untouched
+    expect(find.text('Delete Account'), findsOneWidget); // still on Profile
   });
 
-  testWidgets('Sign Out requires confirmation, then navigates to Login', (tester) async {
-    await pumpTall(tester);
+  testWidgets(
+    'confirming Delete Account calls the backend, clears the token, resets providers, and goes to Signup',
+    (tester) async {
+      final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+      await pumpTall(
+        tester,
+        userService: fakeUserService(delay: const Duration(milliseconds: 50)),
+        tokenStorage: tokenStorage,
+      );
+
+      await tester.tap(find.text('Delete Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pump(); // deletion starts
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.pumpAndSettle();
+
+      expect(tokenStorage.savedToken, isNull);
+      expect(find.text('Create an Account'), findsOneWidget); // Signup screen heading
+      expect(find.text('Delete Account'), findsNothing);
+
+      final context = tester.element(find.text('Create an Account'));
+      expect(context.read<ProfileProvider>().profile.name, 'Scheeza'); // back to dummy default
+    },
+  );
+
+  testWidgets(
+    'a backend error on Delete Account shows a SnackBar and does not clear the token or navigate',
+    (tester) async {
+      final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+      await pumpTall(
+        tester,
+        userService: failingUserService(statusCode: 500, message: 'Something went wrong.'),
+        tokenStorage: tokenStorage,
+      );
+
+      await tester.tap(find.text('Delete Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong.'), findsOneWidget);
+      expect(tokenStorage.savedToken, 'test-token'); // untouched
+      expect(find.text('Delete Account'), findsOneWidget); // still on Profile
+    },
+  );
+
+  testWidgets('Sign Out requires confirmation, clears the token, then navigates to Login', (
+    tester,
+  ) async {
+    final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+    await pumpTall(tester, tokenStorage: tokenStorage);
 
     await tester.tap(find.text('Sign Out'));
     await tester.pumpAndSettle();
@@ -147,6 +208,20 @@ void main() {
     await tester.tap(find.text('Sign Out').last);
     await tester.pumpAndSettle();
 
+    expect(tokenStorage.savedToken, isNull);
     expect(find.text('Welcome Back'), findsOneWidget); // Login screen heading
+  });
+
+  testWidgets('cancelling Sign Out leaves the token untouched', (tester) async {
+    final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+    await pumpTall(tester, tokenStorage: tokenStorage);
+
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(tokenStorage.savedToken, 'test-token');
+    expect(find.text('Sign Out'), findsOneWidget); // still on Profile
   });
 }

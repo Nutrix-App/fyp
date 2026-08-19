@@ -15,11 +15,24 @@ class DashboardProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setUserName(String name) {
+    _data = _data.copyWith(userName: name);
+    notifyListeners();
+  }
+
   /// Called after User Setup completes (auto-calculated) or whenever the
   /// user changes their calorie-goal preference in Profile -> Edit Stats
   /// (auto or custom).
   void setCalorieGoal(int kcal) {
     _data = _data.copyWith(calorieGoal: kcal);
+    notifyListeners();
+  }
+
+  /// Wipes back to placeholder data — called on account deletion so a
+  /// stale (deleted) account's data can't linger in memory if the same
+  /// app instance goes on to sign up/log in as someone else.
+  void reset() {
+    _data = UserDashboardData.dummy();
     notifyListeners();
   }
 }

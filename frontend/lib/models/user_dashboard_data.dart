@@ -35,9 +35,9 @@ class UserDashboardData {
   final String? achievementMessage;
   final List<MealEntry> meals;
 
-  UserDashboardData copyWith({int? calorieGoal}) {
+  UserDashboardData copyWith({String? userName, int? calorieGoal}) {
     return UserDashboardData(
-      userName: userName,
+      userName: userName ?? this.userName,
       dateLabel: dateLabel,
       calorieGoal: calorieGoal ?? this.calorieGoal,
       caloriesConsumed: caloriesConsumed,
