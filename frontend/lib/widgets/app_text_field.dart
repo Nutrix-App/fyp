@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../theme/app_colors.dart';
 
 /// Shared styled input: label above a filled, borderless rounded field.
@@ -11,6 +13,7 @@ class AppTextField extends StatelessWidget {
     required this.controller,
     this.obscureText = false,
     this.keyboardType,
+    this.inputFormatters,
     this.validator,
     this.suffixIcon,
     this.textInputAction = TextInputAction.next,
@@ -22,6 +25,7 @@ class AppTextField extends StatelessWidget {
   final TextEditingController controller;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
   final Widget? suffixIcon;
   final TextInputAction textInputAction;
@@ -56,6 +60,7 @@ class AppTextField extends StatelessWidget {
           controller: controller,
           obscureText: obscureText,
           keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
           textInputAction: textInputAction,
           validator: validator,
           autovalidateMode: autovalidateMode,

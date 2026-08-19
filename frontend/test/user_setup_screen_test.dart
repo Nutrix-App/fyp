@@ -68,51 +68,76 @@ void main() {
     expect(find.text('Next Step'), findsOneWidget);
   });
 
+  testWidgets('age field strips a typed decimal point, keeping only digits', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.enterText(find.byType(TextFormField).first, '2.5');
+
+    final field = tester.widget<TextFormField>(find.byType(TextFormField).first);
+    expect(field.controller!.text, '25'); // "." filtered out by digitsOnly
+  });
+
+  testWidgets('age of 0 is rejected and blocks advancing to the stats step', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.tap(find.text('Male'));
+    await tester.enterText(find.byType(TextFormField).first, '0');
+    await tester.tap(find.text('Next Step'));
+    await tester.pump();
+
+    expect(find.text('Enter an age between 1 and 120'), findsOneWidget);
+    expect(find.text('Step 2 of 3'), findsNothing);
+  });
+
   testWidgets('progress bar reflects TRUE overall progress across all 3 steps, not just the current step', (
     tester,
   ) async {
     await pumpTallAndOpen(tester);
 
-    // 6 total fields across all steps: gender, age, height, weight,
-    // activityLevel, goal. "Step X of 3" is the step-number label;
-    // "% Complete" is separately the overall filled/total fraction and
-    // must persist across steps.
+    // 7 total fields across all steps: gender, age, height, weight,
+    // activityLevel, goal, targetWeight. "Step X of 3" is the step-number
+    // label; "% Complete" is separately the overall filled/total fraction
+    // and must persist across steps.
     expect(find.text('Step 1 of 3'), findsOneWidget);
     expect(find.text('0% Complete'), findsOneWidget);
 
     await tester.tap(find.text('Male'));
     await tester.pump();
-    expect(find.text('17% Complete'), findsOneWidget); // 1/6
+    expect(find.text('14% Complete'), findsOneWidget); // 1/7
 
     await tester.enterText(find.byType(TextFormField).first, '25');
     await tester.pump();
-    expect(find.text('33% Complete'), findsOneWidget); // 2/6
+    expect(find.text('29% Complete'), findsOneWidget); // 2/7
 
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
     expect(find.text('Step 2 of 3'), findsOneWidget);
-    expect(find.text('33% Complete'), findsOneWidget); // unchanged by moving steps
+    expect(find.text('29% Complete'), findsOneWidget); // unchanged by moving steps
 
     await tester.enterText(find.byType(TextFormField).at(0), '175');
     await tester.pump();
-    expect(find.text('50% Complete'), findsOneWidget); // 3/6
+    expect(find.text('43% Complete'), findsOneWidget); // 3/7
 
     await tester.enterText(find.byType(TextFormField).at(1), '70');
     await tester.pump();
-    expect(find.text('67% Complete'), findsOneWidget); // 4/6
+    expect(find.text('57% Complete'), findsOneWidget); // 4/7
 
     await tester.tap(find.text('Moderate'));
     await tester.pump();
-    expect(find.text('83% Complete'), findsOneWidget); // 5/6
+    expect(find.text('71% Complete'), findsOneWidget); // 5/7
 
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
     expect(find.text('Step 3 of 3'), findsOneWidget);
-    expect(find.text('83% Complete'), findsOneWidget); // still unchanged
+    expect(find.text('71% Complete'), findsOneWidget); // still unchanged
 
     await tester.tap(find.text('Maintain Weight'));
     await tester.pump();
-    expect(find.text('100% Complete'), findsOneWidget); // 6/6
+    expect(find.text('86% Complete'), findsOneWidget); // 6/7
+
+    await tester.enterText(find.byType(TextFormField).first, '65');
+    await tester.pump();
+    expect(find.text('100% Complete'), findsOneWidget); // 7/7
   });
 
   testWidgets('identity step blocks Next without gender or age', (tester) async {
@@ -198,7 +223,7 @@ void main() {
     await tester.tap(find.text('Next Step'));
     await tester.pump();
 
-    expect(find.text('Height should be between 50-250 cm'), findsOneWidget);
+    expect(find.text('Height should be at least 50 cm'), findsOneWidget);
     expect(find.text('Weight should be between 20-300 kg'), findsOneWidget);
   });
 
@@ -216,7 +241,20 @@ void main() {
 
     // Both the Feet and Inches fields carry the same combined-height range
     // error, since they're both part of one logical "height" value.
-    expect(find.textContaining('Height should be between'), findsWidgets);
+    expect(find.textContaining('Height should be at least'), findsWidgets);
+  });
+
+  testWidgets('height has no upper bound — a very tall value is accepted', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '300'); // very tall, but valid
+    await tester.enterText(find.byType(TextFormField).at(1), '70');
+    await tester.tap(find.text('Moderate'));
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 3 of 3'), findsOneWidget); // advanced, no height error
   });
 
   testWidgets('stats step rejects out-of-range weight in lb mode', (tester) async {
@@ -282,6 +320,17 @@ void main() {
     expect(find.text('Please select a goal'), findsOneWidget);
   });
 
+  testWidgets('goal step blocks completion without a target weight', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pump();
+
+    expect(find.text('Target weight is required'), findsOneWidget);
+  });
+
   testWidgets('completing setup shows the collected-data confirmation dialog', (
     tester,
   ) async {
@@ -289,6 +338,7 @@ void main() {
     await goToGoalStep(tester);
 
     await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '65');
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
@@ -299,18 +349,38 @@ void main() {
     expect(find.text('Weight: 70.0 kg'), findsOneWidget);
     expect(find.text('Activity Level: Light'), findsOneWidget);
     expect(find.text('Goal: maintain_weight'), findsOneWidget);
+    expect(find.text('Target Weight: 65.0 kg'), findsOneWidget);
     // Mifflin-St Jeor (male, 70kg, 175cm, 25yo) x light activity, maintain:
     // BMR=1673.75, TDEE=1673.75*1.375=2301.4... -> rounds to 2301.
+    // (maintain_weight ignores the current/target weight gap entirely.)
     expect(find.text('Calculated Daily Calorie Goal: 2301 kcal'), findsOneWidget);
   });
 
-  testWidgets('completing setup saves gender/age/goal/calorie-goal into the app providers', (
+  testWidgets('completing setup uses the real target weight in the calorie-goal calculation', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester);
+
+    // lose_weight, target 55kg vs current 70kg -> gap=15kg -> max safe
+    // 750 kcal/day deficit tier (not the old weightKg-fallback/minimal tier).
+    await tester.tap(find.text('Lose Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '55');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+
+    // TDEE (maintain) = 2301.40625; lose_weight - 750 = 1551.40625 -> 1551.
+    expect(find.text('Calculated Daily Calorie Goal: 1551 kcal'), findsOneWidget);
+  });
+
+  testWidgets('completing setup saves gender/age/goal/target-weight/calorie-goal into the app providers', (
     tester,
   ) async {
     await pumpTallAndOpen(tester);
     await goToGoalStep(tester);
 
     await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '65');
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
@@ -322,6 +392,7 @@ void main() {
     expect(profile.goal, 'maintain_weight');
     expect(profile.heightCm, 175.0);
     expect(profile.weightKg, 70.0);
+    expect(profile.targetWeightKg, 65.0);
 
     final dashboardData = context.read<DashboardProvider>().data;
     expect(dashboardData.calorieGoal, 2301);

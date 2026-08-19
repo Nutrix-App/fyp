@@ -193,9 +193,10 @@ Total Nutrients Estimated: XXX kcal [edit]
       per-step form-completion (current step ke apne fields ki % — Identity 1/2 filled
       = 50% *us step ke andar*). Ab **TRUE OVERALL progress** hai — saare 3 steps ke
       total fields (Identity: gender+age=2, Stats: height+weight+activityLevel=3, Goal:
-      goal=1 — total 6, activityLevel field 2026-08-19 ko add hui) mil kar ek hi
-      0-100% scale banate hain, jo abhi tak kitne fields fill hue (kisi bhi step
-      mein) uska proportion hai, current step se independent.
+      goal+targetWeight=2 — total 7; activityLevel 2026-08-19 ko add hui,
+      targetWeight ek baad wale 2026-08-19 pass mein) mil kar ek hi 0-100% scale
+      banate hain, jo abhi tak kitne fields fill hue (kisi bhi step mein) uska
+      proportion hai, current step se independent.
       "Step X of 3" label alag/step-number-based hi rehta hai. Progress bar visually
       `totalSteps` segments mein bata hai (ek segment per step) taake 33%/67%/100%
       step-boundaries dikhte rahein — `SetupProgressHeader._segmentFill(i)` har
@@ -232,14 +233,26 @@ Total Nutrients Estimated: XXX kcal [edit]
       hain. Submit-button-triggered `Form.validate()` is se unaffected hai — Sign
       Up/Login jaisi buttons dabane par sab fields ke errors turant dikhte hain jaisa
       pehle bhi tha.
-- [x] Age/Height/Weight realistic bounds — **DECISION** (2026-08-19). User Setup
-      (Identity/Stats) aur Profile → Edit Stats, dono jagah: Age 1-120 (already tha,
-      User.js schema se match), Height 50-250cm (ft/in mode mein equivalent), Weight
-      20-300kg (lb mode mein equivalent). Unit-toggle jis mode mein ho usi ke hisab se
-      bounds convert ho kar error-message mein dikhte hain (e.g. "Height should be
-      between 50-250 cm" ya ft/in mode mein "1'8" and 8'2""). Stats Edit screen ke
-      tap-to-edit dialogs mein inline error text hai (StatefulBuilder se), Save button
-      out-of-range value pe dialog band nahi karta.
+- [x] Age/Height/Weight realistic bounds — **DECISION** (2026-08-19, height max-bound
+      hata di gayi 2026-08-19 ke ek baad wale pass mein). User Setup (Identity/Stats)
+      aur Profile → Edit Stats, dono jagah: Age 1-120 (already tha, User.js schema se
+      match), Height **sirf minimum 50cm** (koi upper bound nahi — insaan-heights bohot
+      vary karti hain, ek arbitrary max reject karna galat tha), Weight 20-300kg (lb
+      mode mein equivalent). Unit-toggle jis mode mein ho usi ke hisab se bounds convert
+      ho kar error-message mein dikhte hain (e.g. "Height should be at least 50 cm" ya
+      ft/in mode mein "at least 1'8""). Stats Edit screen ke tap-to-edit dialogs mein
+      inline error text hai (StatefulBuilder se), Save button out-of-range value pe
+      dialog band nahi karta. `_editValue()`'s `max` param ab nullable hai (`null` =
+      no upper bound) taake weight/calorie-goal jaisi genuinely-bounded fields apna
+      max rakh sakein jabke height ka na ho.
+- [x] Age field — **BUG FIX** (2026-08-19). Age field mein decimal-point (`.`) type ho
+      pa raha tha (`keyboardType: TextInputType.number` sirf OS-keyboard ko HINT deta
+      hai, character-level input ko enforce nahi karta) — `inputFormatters:
+      [FilteringTextInputFormatter.digitsOnly]` add kiya (naya `AppTextField.
+      inputFormatters` param, centralized widget mein). "0" already correctly reject
+      ho raha tha submit-validation (`Next Step` → `Form.validate()`) ke through —
+      empirically test likh kar verify kiya (`age of 0 is rejected...` test) — is
+      symptom ka koi separate bug nahi mila, sirf "." allow hona hi asal masla tha.
 
 ## BMI + Daily Calorie-Goal (Automatic + Manual Override)
 
@@ -253,10 +266,47 @@ koi Provider dependency nahi, isliye standalone unit-tested (`test/health_metric
   inline use ho rahe thay, ab named constants hain).
 - **Daily Calorie Goal**: Mifflin-St Jeor BMR formula
   (`10×weight_kg + 6.25×height_cm − 5×age + 5` male ke liye, `−161` female
-  ke liye) × activity-factor = TDEE, phir goal ke hisab se adjust: lose_weight
-  `−500 kcal`, gain_weight `+400 kcal`, maintain_weight koi adjustment nahi.
-  Result hamesha `800-6000 kcal` (`minCalorieGoal`/`maxCalorieGoal`) ke beech
-  clamp hota hai.
+  ke liye) × activity-factor = TDEE, phir goal ke hisab se adjust. Result
+  hamesha `800-6000 kcal` (`minCalorieGoal`/`maxCalorieGoal`) ke beech clamp
+  hota hai.
+- **Target-weight-aware adjustment — DECISION CHANGE (2026-08-19).** Pehle
+  fixed deficit/surplus tha (lose `−500`, gain `+400`, maintain `0`),
+  current/target-weight ka farak consider nahi hota tha. Ab
+  `_weightGapAdjustmentKcal()` current-weight aur target-weight ke gap
+  (`(targetWeightKg - weightKg).abs()`) ke hisab se tiered adjustment deta
+  hai — jitna bara gap utna bara deficit/surplus (dono lose_weight aur
+  gain_weight ke liye symmetric):
+  - `<2kg` gap → `200 kcal/day` (already close, minimal push)
+  - `2-5kg` gap → `350 kcal/day` (halka/light)
+  - `5-10kg` gap → `500 kcal/day` (standard/moderate — purana fixed default)
+  - `10kg+` gap → `750 kcal/day` (max safe — `maxDailyAdjustmentKcal`)
+
+  750 kcal/day cap safe-guideline ke andar hai: `750×7 = 5250 kcal/week`,
+  `÷~7700 kcal per kg fat ≈ 0.68kg/week`, jo standard 0.5-1kg/week safe
+  weight-change rate ke andar hai. `maintain_weight` hamesha `0` adjustment
+  leta hai, gap se independent.
+
+  **Target-weight gap — RESOLVED (2026-08-19).** Pehle User Setup target-weight
+  collect nahi karta tha, isliye `_onCompleteSetup()` fallback `targetWeightKg:
+  _weightKg` pass karta tha (gap=0 → hamesha gentlest tier, real gap-aware
+  logic ka fayda sirf Profile → Edit Stats mein milta tha). **Naya "TARGET
+  WEIGHT" field Goal step mein add ho gaya** (Figma mein yeh field nahi tha —
+  yeh check kar liya gaya `design/Setup_ Goal.png` aur `design/Setup_
+  Stats.png` dono dekh kar — genuinely-new field hai, Figma-gap nahi). Weight
+  field jaisa hi AppTextField (bounds 20-300kg, weight ke `_minWeightKg`/
+  `_maxWeightKg` reuse kiye), Weight ke SAME `_useImperialWeight` kg/lb toggle
+  share karta hai (alag toggle nahi banaya — ek dafa unit choose karo, poori
+  flow mein consistent rahe; `_toggleWeightUnit()` ab dono controllers
+  convert karta hai). Goal step ab `Form(key: _goalFormKey)` mein wrap hai
+  (pehle sirf SelectionCards thay, koi Form nahi tha), "Complete Setup"
+  target-weight bhi validate karta hai (required, bounds-checked) goal-selection
+  ke sath. `_onCompleteSetup()` ab real `_targetWeightKg` `calculateCalorieGoal()`
+  aur `ProfileProvider.updateStats()` dono ko deta hai — fallback poori tarah
+  hata diya, User Setup se hi accurate gap-aware calorie-goal milta hai.
+  Backend `User.js` mein `targetWeight` field add hui (Number, kg — "Setup —
+  Goal" group mein `goal` ke sath), `userRoutes.js` validator aur
+  `userController.js`'s `updateSetup` (destructure + assignment + response +
+  `isSetupComplete` completeness-check) teeno update kiye consistency ke liye.
 
 **Activity-level assumption — RESOLVED (2026-08-19).** Pehle User Setup koi
 "activity level" question collect nahi karta tha, isliye `calculateCalorieGoal`

@@ -18,6 +18,7 @@ router.put(
     body('weight').optional().isFloat({ min: 1 }),
     body('activityLevel').optional().isIn(['sedentary', 'light', 'moderate', 'active']),
     body('goal').optional().isIn(['lose_weight', 'maintain_weight', 'gain_weight']),
+    body('targetWeight').optional().isFloat({ min: 1 }),
   ],
   validateRequest,
   updateSetup

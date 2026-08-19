@@ -25,6 +25,7 @@ void main() {
           calculateCalorieGoal(
             heightCm: 175,
             weightKg: 70,
+            targetWeightKg: 70,
             age: 25,
             gender: 'male',
             goal: 'maintain_weight',
@@ -101,58 +102,108 @@ void main() {
   });
 
   group('calculateCalorieGoal', () {
-    test('maintain_weight applies no adjustment beyond TDEE', () {
-      final goal = calculateCalorieGoal(
+    // BMR (male, 70kg, 175cm, 25yo) = 1673.75; TDEE x1.375 (light, default)
+    // = 2301.40625. Used as the baseline "maintain" TDEE throughout.
+    const tdee = 2301.40625;
+
+    test('maintain_weight applies no adjustment, regardless of the weight gap', () {
+      final close = calculateCalorieGoal(
         heightCm: 175,
         weightKg: 70,
+        targetWeightKg: 71,
         age: 25,
         gender: 'male',
         goal: 'maintain_weight',
       );
-      // BMR 1673.75 * 1.375 (light, default) = 2301.40625
-      expect(goal, closeTo(2301.40625, 0.01));
+      final far = calculateCalorieGoal(
+        heightCm: 175,
+        weightKg: 70,
+        targetWeightKg: 90,
+        age: 25,
+        gender: 'male',
+        goal: 'maintain_weight',
+      );
+      expect(close, closeTo(tdee, 0.01));
+      expect(far, closeTo(tdee, 0.01));
     });
 
-    test('lose_weight subtracts 500 kcal from TDEE', () {
-      final maintain = calculateCalorieGoal(
+    test('lose_weight: minimal gap (<2kg) uses the gentlest deficit (200 kcal)', () {
+      final result = calculateCalorieGoal(
         heightCm: 175,
         weightKg: 70,
-        age: 25,
-        gender: 'male',
-        goal: 'maintain_weight',
-      );
-      final lose = calculateCalorieGoal(
-        heightCm: 175,
-        weightKg: 70,
+        targetWeightKg: 69, // gap = 1kg
         age: 25,
         gender: 'male',
         goal: 'lose_weight',
       );
-      expect(lose, closeTo(maintain - 500, 0.01));
+      expect(result, closeTo(tdee - 200, 0.01));
     });
 
-    test('gain_weight adds 400 kcal to TDEE', () {
-      final maintain = calculateCalorieGoal(
+    test('lose_weight: small gap (2-5kg) uses a light deficit (350 kcal)', () {
+      final result = calculateCalorieGoal(
         heightCm: 175,
         weightKg: 70,
+        targetWeightKg: 66, // gap = 4kg
         age: 25,
         gender: 'male',
-        goal: 'maintain_weight',
+        goal: 'lose_weight',
       );
-      final gain = calculateCalorieGoal(
+      expect(result, closeTo(tdee - 350, 0.01));
+    });
+
+    test('lose_weight: moderate gap (5-10kg) uses a standard deficit (500 kcal)', () {
+      final result = calculateCalorieGoal(
         heightCm: 175,
         weightKg: 70,
+        targetWeightKg: 63, // gap = 7kg
+        age: 25,
+        gender: 'male',
+        goal: 'lose_weight',
+      );
+      expect(result, closeTo(tdee - 500, 0.01));
+    });
+
+    test('lose_weight: large gap (10kg+) uses the max safe deficit (750 kcal)', () {
+      final result = calculateCalorieGoal(
+        heightCm: 175,
+        weightKg: 70,
+        targetWeightKg: 55, // gap = 15kg
+        age: 25,
+        gender: 'male',
+        goal: 'lose_weight',
+      );
+      expect(result, closeTo(tdee - 750, 0.01));
+    });
+
+    test('gain_weight mirrors the same gap-based tiers as a surplus', () {
+      final result = calculateCalorieGoal(
+        heightCm: 175,
+        weightKg: 70,
+        targetWeightKg: 85, // gap = 15kg
         age: 25,
         gender: 'male',
         goal: 'gain_weight',
       );
-      expect(gain, closeTo(maintain + 400, 0.01));
+      expect(result, closeTo(tdee + 750, 0.01));
+    });
+
+    test('the deficit/surplus never exceeds the safe 750 kcal/day cap, even for huge gaps', () {
+      final result = calculateCalorieGoal(
+        heightCm: 175,
+        weightKg: 70,
+        targetWeightKg: 40, // gap = 30kg
+        age: 25,
+        gender: 'male',
+        goal: 'lose_weight',
+      );
+      expect(result, closeTo(tdee - maxDailyAdjustmentKcal, 0.01));
     });
 
     test('clamps extreme inputs to the safe 800-6000 kcal range', () {
       final low = calculateCalorieGoal(
         heightCm: 50,
         weightKg: 20,
+        targetWeightKg: 20,
         age: 120,
         gender: 'female',
         goal: 'lose_weight',
@@ -162,6 +213,7 @@ void main() {
       final high = calculateCalorieGoal(
         heightCm: 250,
         weightKg: 300,
+        targetWeightKg: 300,
         age: 18,
         gender: 'male',
         goal: 'gain_weight',

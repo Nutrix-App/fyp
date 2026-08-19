@@ -39,8 +39,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
 
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
-  static const _minHeightCm = 50.0;
-  static const _maxHeightCm = 250.0;
+  static const _minHeightCm = 50.0; // no upper bound — heights vary widely
   static const _minWeightKg = 20.0;
   static const _maxWeightKg = 300.0;
 
@@ -59,11 +58,13 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     _customCalorieGoalKcal = profile.customCalorieGoalKcal;
   }
 
-  /// Live Mifflin-St Jeor estimate using the height/weight currently being
-  /// edited (not necessarily saved yet).
+  /// Live Mifflin-St Jeor estimate using the height/weight/target-weight
+  /// currently being edited (not necessarily saved yet) — the deficit/
+  /// surplus scales with how far apart current and target weight are.
   double get _autoCalorieGoal => calculateCalorieGoal(
     heightCm: _heightCm,
     weightKg: _weightKg,
+    targetWeightKg: _targetWeightKg,
     age: _age,
     gender: _gender,
     goal: _goal,
@@ -121,7 +122,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     required String title,
     required double currentValue,
     required double min,
-    required double max,
+    double? max, // null = no upper bound
     required String rangeUnitLabel,
     required ValueChanged<double> onSaved,
   }) async {
@@ -151,10 +152,11 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                   setDialogState(() => errorText = 'Enter a valid number');
                   return;
                 }
-                if (parsed < min || parsed > max) {
+                if (parsed < min || (max != null && parsed > max)) {
                   setDialogState(
-                    () => errorText =
-                        'Should be between ${min.round()}-${max.round()} $rangeUnitLabel',
+                    () => errorText = max == null
+                        ? 'Should be at least ${min.round()} $rangeUnitLabel'
+                        : 'Should be between ${min.round()}-${max.round()} $rangeUnitLabel',
                   );
                   return;
                 }
@@ -177,7 +179,6 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
         title: 'Height (cm)',
         currentValue: _heightCm,
         min: _minHeightCm,
-        max: _maxHeightCm,
         rangeUnitLabel: 'cm',
         onSaved: (v) => _heightCm = v,
       );
@@ -239,11 +240,10 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                   return;
                 }
                 final cm = (feet * 12 + inches) * _cmPerInch;
-                if (cm < _minHeightCm || cm > _maxHeightCm) {
+                if (cm < _minHeightCm) {
                   setDialogState(
                     () => errorText =
-                        'Should be between ${_heightImperialDisplay(_minHeightCm).trim()} '
-                        'and ${_heightImperialDisplay(_maxHeightCm).trim()}',
+                        'Should be at least ${_heightImperialDisplay(_minHeightCm).trim()}',
                   );
                   return;
                 }

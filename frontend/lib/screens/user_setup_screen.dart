@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/dashboard_provider.dart';
@@ -35,12 +36,14 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
 
   final _identityFormKey = GlobalKey<FormState>();
   final _statsFormKey = GlobalKey<FormState>();
+  final _goalFormKey = GlobalKey<FormState>();
 
   final _ageController = TextEditingController();
   final _heightCmController = TextEditingController();
   final _feetController = TextEditingController();
   final _inchesController = TextEditingController();
   final _weightController = TextEditingController();
+  final _targetWeightController = TextEditingController();
 
   String? _gender;
   ActivityLevel? _activityLevel;
@@ -53,8 +56,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
 
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
-  static const _minHeightCm = 50.0;
-  static const _maxHeightCm = 250.0;
+  static const _minHeightCm = 50.0; // no upper bound — heights vary widely
   static const _minWeightKg = 20.0;
   static const _maxWeightKg = 300.0;
 
@@ -88,9 +90,16 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return _useImperialWeight ? raw * _kgPerLb : raw;
   }
 
+  /// Target weight in kg, converted from whichever unit is currently active
+  /// (shares the same kg/lb toggle as current weight — [_useImperialWeight]).
+  double get _targetWeightKg {
+    final raw = double.tryParse(_targetWeightController.text.trim()) ?? 0;
+    return _useImperialWeight ? raw * _kgPerLb : raw;
+  }
+
   static const _identityFieldCount = 2; // gender, age
   static const _statsFieldCount = 3; // height, weight, activityLevel
-  static const _goalFieldCount = 1; // goal
+  static const _goalFieldCount = 2; // goal, targetWeight
   static const _totalFieldCount = _identityFieldCount + _statsFieldCount + _goalFieldCount;
 
   @override
@@ -106,6 +115,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       _feetController,
       _inchesController,
       _weightController,
+      _targetWeightController,
     ]) {
       controller.addListener(_onFieldChanged);
     }
@@ -133,7 +143,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return filled;
   }
 
-  int get _goalFilledCount => _goal != null ? 1 : 0;
+  int get _goalFilledCount {
+    var filled = 0;
+    if (_goal != null) filled++;
+    if (_targetWeightController.text.trim().isNotEmpty) filled++;
+    return filled;
+  }
 
   /// True overall progress across ALL 3 steps' fields combined — independent
   /// of which step the user is currently on.
@@ -148,6 +163,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       _feetController,
       _inchesController,
       _weightController,
+      _targetWeightController,
     ]) {
       controller.removeListener(_onFieldChanged);
     }
@@ -156,6 +172,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     _feetController.dispose();
     _inchesController.dispose();
     _weightController.dispose();
+    _targetWeightController.dispose();
     super.dispose();
   }
 
@@ -177,11 +194,11 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         return null;
       }
     }
-    if (_heightCm < _minHeightCm || _heightCm > _maxHeightCm) {
+    if (_heightCm < _minHeightCm) {
       if (_useImperialHeight) {
-        return 'Height should be between ${_formatFeetInches(_minHeightCm)} and ${_formatFeetInches(_maxHeightCm)}';
+        return 'Height should be at least ${_formatFeetInches(_minHeightCm)}';
       }
-      return 'Height should be between ${_minHeightCm.round()}-${_maxHeightCm.round()} cm';
+      return 'Height should be at least ${_minHeightCm.round()} cm';
     }
     return null;
   }
@@ -225,6 +242,22 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return null;
   }
 
+  String? _validateTargetWeight(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Target weight is required';
+    final weight = double.tryParse(value.trim());
+    if (weight == null) return 'Enter a valid number';
+    final weightKg = _useImperialWeight ? weight * _kgPerLb : weight;
+    if (weightKg < _minWeightKg || weightKg > _maxWeightKg) {
+      if (_useImperialWeight) {
+        final minLb = (_minWeightKg / _kgPerLb).round();
+        final maxLb = (_maxWeightKg / _kgPerLb).round();
+        return 'Target weight should be between $minLb-$maxLb lb';
+      }
+      return 'Target weight should be between ${_minWeightKg.round()}-${_maxWeightKg.round()} kg';
+    }
+    return null;
+  }
+
   void _toggleHeightUnit(bool imperial) {
     if (imperial == _useImperialHeight) return;
     setState(() {
@@ -256,6 +289,13 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         final converted = imperial ? raw / _kgPerLb : raw * _kgPerLb;
         _weightController.text = converted.toStringAsFixed(1);
       }
+      // Target weight shares this same toggle (Goal step), so convert it
+      // too, else its number would suddenly mean something different.
+      final rawTarget = double.tryParse(_targetWeightController.text.trim());
+      if (rawTarget != null) {
+        final convertedTarget = imperial ? rawTarget / _kgPerLb : rawTarget * _kgPerLb;
+        _targetWeightController.text = convertedTarget.toStringAsFixed(1);
+      }
       _useImperialWeight = imperial;
     });
   }
@@ -276,19 +316,21 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   }
 
   void _onCompleteSetup() {
+    final formValid = _goalFormKey.currentState!.validate();
     setState(() => _showGoalError = _goal == null);
-    if (_goal == null) return;
+    if (!formValid || _goal == null) return;
 
     final age = int.parse(_ageController.text.trim());
     final gender = _gender!;
     final activityLevel = _activityLevel!;
     final goal = _goal!;
+    final targetWeightKg = _targetWeightKg;
 
     // Persist into the app-wide dummy Providers (no backend yet — Phase 4
     // swaps this for a real PUT /api/users/setup call) so BMI/calorie-goal
     // features on Profile/Home Dashboard reflect what was just collected.
     context.read<ProfileProvider>()
-      ..updateStats(heightCm: _heightCm, weightKg: _weightKg)
+      ..updateStats(heightCm: _heightCm, weightKg: _weightKg, targetWeightKg: targetWeightKg)
       ..updateSetupInfo(
         gender: gender,
         age: age,
@@ -299,6 +341,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     final calorieGoal = calculateCalorieGoal(
       heightCm: _heightCm,
       weightKg: _weightKg,
+      targetWeightKg: targetWeightKg,
       age: age,
       gender: gender,
       goal: goal,
@@ -327,6 +370,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             Text('Weight: ${_weightKg.toStringAsFixed(1)} kg'),
             Text('Activity Level: ${activityLevel.label}'),
             Text('Goal: $goal'),
+            Text('Target Weight: ${targetWeightKg.toStringAsFixed(1)} kg'),
             const SizedBox(height: 8),
             Text(
               'Calculated Daily Calorie Goal: ${calorieGoal.round()} kcal',
@@ -489,6 +533,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             hint: 'e.g. 25',
             controller: _ageController,
             keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             textInputAction: TextInputAction.done,
             validator: _validateAge,
           ),
@@ -696,62 +741,83 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   }
 
   Widget _buildGoalStep() {
-    return Column(
-      key: const ValueKey('goal-step'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('What is your primary goal?', style: AppTextStyles.heading),
-        const SizedBox(height: 8),
-        const Text(
-          "We'll use this to tailor your daily nutritional targets and meal recommendations.",
-          style: AppTextStyles.body,
-        ),
-        const SizedBox(height: 24),
-        SelectionCard(
-          icon: Icons.trending_down_rounded,
-          title: 'Lose Weight',
-          subtitle: 'Burn fat and improve metabolic health',
-          selected: _goal == 'lose_weight',
-          onTap: () => setState(() {
-            _goal = 'lose_weight';
-            _showGoalError = false;
-          }),
-        ),
-        const SizedBox(height: 12),
-        SelectionCard(
-          icon: Icons.balance_rounded,
-          title: 'Maintain Weight',
-          subtitle: 'Optimize energy levels and stay fit',
-          selected: _goal == 'maintain_weight',
-          onTap: () => setState(() {
-            _goal = 'maintain_weight';
-            _showGoalError = false;
-          }),
-        ),
-        const SizedBox(height: 12),
-        SelectionCard(
-          icon: Icons.fitness_center_rounded,
-          title: 'Gain Weight',
-          subtitle: 'Build muscle mass and strength',
-          selected: _goal == 'gain_weight',
-          onTap: () => setState(() {
-            _goal = 'gain_weight';
-            _showGoalError = false;
-          }),
-        ),
-        if (_showGoalError) ...[
+    return Form(
+      key: _goalFormKey,
+      child: Column(
+        key: const ValueKey('goal-step'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('What is your primary goal?', style: AppTextStyles.heading),
           const SizedBox(height: 8),
           const Text(
-            'Please select a goal',
-            style: TextStyle(color: AppColors.error, fontSize: 12.5),
+            "We'll use this to tailor your daily nutritional targets and meal recommendations.",
+            style: AppTextStyles.body,
+          ),
+          const SizedBox(height: 24),
+          SelectionCard(
+            icon: Icons.trending_down_rounded,
+            title: 'Lose Weight',
+            subtitle: 'Burn fat and improve metabolic health',
+            selected: _goal == 'lose_weight',
+            onTap: () => setState(() {
+              _goal = 'lose_weight';
+              _showGoalError = false;
+            }),
+          ),
+          const SizedBox(height: 12),
+          SelectionCard(
+            icon: Icons.balance_rounded,
+            title: 'Maintain Weight',
+            subtitle: 'Optimize energy levels and stay fit',
+            selected: _goal == 'maintain_weight',
+            onTap: () => setState(() {
+              _goal = 'maintain_weight';
+              _showGoalError = false;
+            }),
+          ),
+          const SizedBox(height: 12),
+          SelectionCard(
+            icon: Icons.fitness_center_rounded,
+            title: 'Gain Weight',
+            subtitle: 'Build muscle mass and strength',
+            selected: _goal == 'gain_weight',
+            onTap: () => setState(() {
+              _goal = 'gain_weight';
+              _showGoalError = false;
+            }),
+          ),
+          if (_showGoalError) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Please select a goal',
+              style: TextStyle(color: AppColors.error, fontSize: 12.5),
+            ),
+          ],
+          const SizedBox(height: 24),
+          Text(
+            'TARGET WEIGHT (${_useImperialWeight ? 'LB' : 'KG'})',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+          AppTextField(
+            hint: _useImperialWeight ? 'e.g. 154' : 'e.g. 70',
+            controller: _targetWeightController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
+            validator: _validateTargetWeight,
+          ),
+          const SizedBox(height: 28),
+          ElevatedButton(
+            onPressed: _onCompleteSetup,
+            child: const Text('Complete Setup'),
           ),
         ],
-        const SizedBox(height: 28),
-        ElevatedButton(
-          onPressed: _onCompleteSetup,
-          child: const Text('Complete Setup'),
-        ),
-      ],
+      ),
     );
   }
 }

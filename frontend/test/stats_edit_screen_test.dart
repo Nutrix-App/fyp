@@ -119,7 +119,7 @@ void main() {
     await tester.tap(find.text('Save').last);
     await tester.pump();
 
-    expect(find.text('Should be between 50-250 cm'), findsOneWidget);
+    expect(find.text('Should be at least 50 cm'), findsOneWidget);
     expect(find.text('Height (cm)'), findsOneWidget); // dialog stayed open
 
     await tester.tap(find.text('Cancel'));
@@ -142,7 +142,40 @@ void main() {
     await tester.tap(find.text('Save').last);
     await tester.pump();
 
-    expect(find.textContaining('Should be between'), findsOneWidget);
+    expect(find.textContaining('Should be at least'), findsOneWidget);
+  });
+
+  testWidgets('height has no upper bound — a very tall value in cm is accepted', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('175'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '300');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('300'), findsOneWidget); // saved, no error
+    expect(find.textContaining('Should be'), findsNothing);
+  });
+
+  testWidgets('height has no upper bound — a very tall value in ft/in is accepted', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('ft/in'));
+    await tester.pump();
+    await tester.tap(find.text("5' 9\""));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), '9'); // 9ft = 274.3cm
+    await tester.enterText(find.byType(TextField).at(1), '0');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text("9' 0\""), findsOneWidget); // saved, no error
+    expect(find.textContaining('Should be'), findsNothing);
   });
 
   testWidgets('editing weight with an out-of-range value shows an inline error', (tester) async {

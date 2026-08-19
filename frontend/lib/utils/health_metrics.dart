@@ -93,13 +93,33 @@ double calculateBmr({
   };
 }
 
-/// BMR * activity factor, then adjusted by [goal] (matches
-/// User.js's `goal` enum) and clamped to a safe [minCalorieGoal,
-/// maxCalorieGoal] range. -500/+400 kcal/day are standard, moderate
-/// lose/gain adjustments (~1 lb/week loss, a lean ~0.4 lb/week gain).
+/// Max safe daily deficit/surplus — keeps the implied rate of change within
+/// the standard 0.5-1kg/week guideline (750 kcal/day x 7 = 5250 kcal/week
+/// / ~7700 kcal per kg of fat ≈ 0.68kg/week, comfortably inside that range).
+const maxDailyAdjustmentKcal = 750.0;
+
+/// How aggressive the deficit/surplus should be, based on how far
+/// [targetWeightKg] is from the current [weightKg] — closer to target =
+/// gentler adjustment, further = a bigger (but still capped-safe) one:
+///   < 2kg away  -> 200 kcal/day (already close, minimal push needed)
+///   2-5kg away  -> 350 kcal/day (light)
+///   5-10kg away -> 500 kcal/day (standard/moderate)
+///   10kg+ away  -> 750 kcal/day (max safe, [maxDailyAdjustmentKcal])
+double _weightGapAdjustmentKcal(double weightGapKg) {
+  if (weightGapKg < 2) return 200;
+  if (weightGapKg < 5) return 350;
+  if (weightGapKg < 10) return 500;
+  return maxDailyAdjustmentKcal;
+}
+
+/// BMR * activity factor = TDEE, then adjusted by [goal] and how far
+/// [targetWeightKg] is from [weightKg] (see [_weightGapAdjustmentKcal]),
+/// clamped to a safe [minCalorieGoal, maxCalorieGoal] range.
+/// `maintain_weight` always gets zero adjustment, regardless of gap.
 double calculateCalorieGoal({
   required double heightCm,
   required double weightKg,
+  required double targetWeightKg,
   required int age,
   required String gender,
   required String goal, // 'lose_weight' | 'maintain_weight' | 'gain_weight'
@@ -107,9 +127,10 @@ double calculateCalorieGoal({
 }) {
   final bmr = calculateBmr(heightCm: heightCm, weightKg: weightKg, age: age, gender: gender);
   final tdee = bmr * _activityFactors[activityLevel]!;
+  final adjustmentKcal = _weightGapAdjustmentKcal((targetWeightKg - weightKg).abs());
   final adjusted = switch (goal) {
-    'lose_weight' => tdee - 500,
-    'gain_weight' => tdee + 400,
+    'lose_weight' => tdee - adjustmentKcal,
+    'gain_weight' => tdee + adjustmentKcal,
     _ => tdee,
   };
   return adjusted.clamp(minCalorieGoal, maxCalorieGoal);

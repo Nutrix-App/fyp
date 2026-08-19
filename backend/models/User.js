@@ -25,6 +25,7 @@ const userSchema = new mongoose.Schema(
       enum: ['lose_weight', 'maintain_weight', 'gain_weight'],
       default: null,
     },
+    targetWeight: { type: Number, default: null }, // kg
 
     isSetupComplete: { type: Boolean, default: false },
 

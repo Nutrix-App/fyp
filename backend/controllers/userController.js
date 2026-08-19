@@ -8,7 +8,7 @@ const getMe = async (req, res) => {
 // @route PUT /api/users/setup
 // Saves the onboarding data collected across Identity -> Stats -> Goal.
 const updateSetup = async (req, res) => {
-  const { gender, age, height, weight, activityLevel, goal } = req.body;
+  const { gender, age, height, weight, activityLevel, goal, targetWeight } = req.body;
 
   const user = await User.findById(req.user._id);
   if (!user) {
@@ -21,8 +21,17 @@ const updateSetup = async (req, res) => {
   if (weight !== undefined) user.weight = weight;
   if (activityLevel !== undefined) user.activityLevel = activityLevel;
   if (goal !== undefined) user.goal = goal;
+  if (targetWeight !== undefined) user.targetWeight = targetWeight;
 
-  if (user.gender && user.age && user.height && user.weight && user.activityLevel && user.goal) {
+  if (
+    user.gender &&
+    user.age &&
+    user.height &&
+    user.weight &&
+    user.activityLevel &&
+    user.goal &&
+    user.targetWeight
+  ) {
     user.isSetupComplete = true;
   }
 
@@ -39,6 +48,7 @@ const updateSetup = async (req, res) => {
       weight: user.weight,
       activityLevel: user.activityLevel,
       goal: user.goal,
+      targetWeight: user.targetWeight,
       isSetupComplete: user.isSetupComplete,
     },
   });
