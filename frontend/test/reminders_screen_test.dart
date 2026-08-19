@@ -87,4 +87,55 @@ void main() {
 
     expect(find.text('Open'), findsOneWidget);
   });
+
+  testWidgets('Add Reminder opens a sheet with meal-type chips and a time row', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('Add Reminder'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MEAL TYPE'), findsOneWidget);
+    expect(find.text('TIME'), findsOneWidget);
+    expect(find.text('Breakfast').last, findsOneWidget); // chip, in addition to the list entry
+    expect(find.text('Lunch').last, findsOneWidget);
+    expect(find.text('Dinner').last, findsOneWidget);
+    expect(find.text('Snacks').last, findsOneWidget);
+    expect(find.text('08:00 AM'), findsOneWidget); // default time
+    expect(find.text('Add'), findsOneWidget);
+  });
+
+  testWidgets('submitting with default values adds a new Breakfast reminder', (tester) async {
+    await pumpAndOpen(tester);
+
+    expect(find.text('Breakfast'), findsOneWidget);
+
+    await tester.tap(find.text('Add Reminder'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Breakfast'), findsNWidgets(2));
+    expect(find.text('08:00 AM'), findsOneWidget);
+
+    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
+    expect(switches.length, 5);
+    expect(switches.last.value, isTrue); // new reminders default to enabled
+  });
+
+  testWidgets('selecting a different meal type before adding uses that type', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('Add Reminder'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Lunch').last);
+    await tester.pump();
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lunch'), findsNWidgets(2));
+    expect(find.text('08:00 AM'), findsOneWidget);
+  });
 }

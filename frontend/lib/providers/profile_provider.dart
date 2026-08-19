@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/meal_reminder.dart';
 import '../models/user_profile.dart';
 
 /// Holds the Profile & Settings data. Seeded with dummy values for now —
@@ -66,13 +67,22 @@ class ProfileProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setReminderEnabled(String name, bool value) {
+  void setReminderEnabled(String id, bool value) {
     _profile = _profile.copyWith(
       reminders: [
         for (final reminder in _profile.reminders)
-          if (reminder.name == name) reminder.copyWith(enabled: value) else reminder,
+          if (reminder.id == id) reminder.copyWith(enabled: value) else reminder,
       ],
     );
+    notifyListeners();
+  }
+
+  /// Adds a new reminder to the end of the list — used by Reminders'
+  /// "Add Reminder" sheet. Multiple reminders can share the same meal-type
+  /// name (e.g. two separate Breakfast reminders), since they're keyed by
+  /// [MealReminder.id], not name.
+  void addReminder(MealReminder reminder) {
+    _profile = _profile.copyWith(reminders: [..._profile.reminders, reminder]);
     notifyListeners();
   }
 }

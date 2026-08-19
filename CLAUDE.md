@@ -421,6 +421,62 @@ tests) — Home/History/NutriBot/Profile ke beech har pairwise combination
 sub-screens (Reminders/Account & Security/Change-Email-nested/Stats
 Edit) ka Home-return + Profile-return dono check karta hai.
 
+## User Setup — Minor-Age Informational Notice
+
+**Add ho gaya (2026-08-19).** Identity step mein age field bharne ke baad,
+agar entered age 13 se kam ho, "Next Step" press karne par ek non-blocking
+`AlertDialog` dikhta hai ("A Quick Note" — is app 13+ ke liye design ki gayi
+hai, minor ho to guardian-supervision mein use karo). **Purely informational**
+— `barrierDismissible: false` hai (accidental-tap-outside se close nahi hota)
+lekin sirf ek "OK, Continue" action hai jo hamesha aage badhne deta hai, koi
+account-creation block nahi hai. `_onIdentityNext()` sync se `async` convert
+hui — dialog `await` hota hai, uske baad hi `_step = 2` set hota hai (dialog
+dismiss hone tak step advance nahi hota, taake "Step 2 of 3" background mein
+render na ho jaye dialog ke peeche).
+
+`test/user_setup_screen_test.dart` mein 2 naye tests: age 10 par dialog
+dikhta hai aur "OK, Continue" ke baad hi step 2 pe advance hota hai; age 13
+par dialog bilkul nahi dikhta.
+
+## Reminders Screen — "Add Reminder"
+
+**Add ho gaya (2026-08-19).** Profile → Reminders screen pe pehle sirf 4
+fixed dummy-reminders dikhte thay, naya add karne ka koi tareeqa nahi tha.
+Ab "MEAL REMINDERS" section-header ke right mein ek "+ Add Reminder" trigger
+hai (`history_screen.dart`'s "Recent Logs" + "Filter" row layout jaisa —
+FAB slot app-wide camera/Log-meal action ke liye reserved hai, isliye
+repurpose nahi kiya).
+
+Tap karne par ek `showModalBottomSheet` + `StatefulBuilder` sheet khulta hai
+(`confirm_log_screen.dart`'s dish-picker/`history_screen.dart`'s filter-sheet
+jaisa established pattern) — meal-type chips (Breakfast/Lunch/Dinner/Snacks,
+naya `_MealTypeChip` widget) aur ek time-row jo Flutter ka native
+`showTimePicker` kholta hai. "Add" submit karne par sheet
+`(String, TimeOfDay)` record return karta hai, jisay
+`ProfileProvider.addReminder()` (naya method) se list mein append kiya jata
+hai.
+
+**`MealReminder` model mein naya required `id` field add hua** — pehle
+`name` (meal-type) hi implicit key thi, lekin ab multiple reminders same
+meal-type share kar sakte hain (do alag Breakfast reminders), isliye
+toggle/removal ab `id` se key hota hai, `name` se nahi.
+`ProfileProvider.setReminderEnabled` signature name-keyed se id-keyed hui.
+Naya reminder ka id `'${mealType}_${DateTime.now().microsecondsSinceEpoch}'`
+se generate hota hai (dummy-state ke liye kaafi hai; real backend Phase 4
+mein apna id assign karega).
+
+Dummy-state hi hai abhi — real push-notification scheduling Phase 4-ke-baad
+ka kaam hai (jaisa user ne khud clarify kiya), yeh feature sirf UI-list mein
+naya reminder reflect karta hai.
+
+`test/reminders_screen_test.dart` mein 3 naye tests: sheet khulne par
+MEAL TYPE/TIME sections aur default time (08:00 AM) dikhte hain; default
+values se submit karne par naya Breakfast reminder list mein add hota hai;
+Lunch chip select kar ke submit karne par naya reminder Lunch type ka hota
+hai. (Chhota side-fix: "MEAL REMINDERS" header row ko `Expanded`+ellipsis
+mein wrap karna pada — naya trigger add hone se narrow-width test-viewports
+[400px] par 2px `RenderFlex` overflow ho raha tha.)
+
 ## Status Tracker
 
 - [x] Classification model trained

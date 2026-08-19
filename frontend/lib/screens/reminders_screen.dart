@@ -1,13 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/meal_reminder.dart';
 import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
 import 'nutribot_screen.dart';
+
+// Meal-type -> icon, matching the dummy reminders' existing icon choices.
+const _mealTypeIcons = {
+  'Breakfast': Icons.wb_sunny_rounded,
+  'Lunch': Icons.lunch_dining_rounded,
+  'Dinner': Icons.dinner_dining_rounded,
+  'Snacks': Icons.icecream_rounded,
+};
+
+String _formatTimeOfDay(TimeOfDay time) {
+  final hour12 = (time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod).toString().padLeft(2, '0');
+  final minute = time.minute.toString().padLeft(2, '0');
+  final period = time.period == DayPeriod.am ? 'AM' : 'PM';
+  return '$hour12:$minute $period';
+}
 
 class RemindersScreen extends StatelessWidget {
   const RemindersScreen({super.key});
@@ -19,6 +36,126 @@ class RemindersScreen extends StatelessWidget {
         pageBuilder: (_, animation, __) => screen,
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
+  Future<void> _openAddReminderSheet(BuildContext context, ProfileProvider provider) async {
+    var selectedMealType = 'Breakfast';
+    var selectedTime = const TimeOfDay(hour: 8, minute: 0);
+
+    final result = await showModalBottomSheet<(String, TimeOfDay)>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Add Reminder', style: AppTextStyles.heading),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'MEAL TYPE',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final mealType in _mealTypeIcons.keys)
+                          _MealTypeChip(
+                            label: mealType,
+                            selected: selectedMealType == mealType,
+                            onTap: () => setSheetState(() => selectedMealType = mealType),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'TIME',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showTimePicker(
+                          context: sheetContext,
+                          initialTime: selectedTime,
+                        );
+                        if (picked != null) setSheetState(() => selectedTime = picked);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.access_time_rounded,
+                              color: AppColors.textSecondary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              _formatTimeOfDay(selectedTime),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    ElevatedButton(
+                      onPressed: () =>
+                          Navigator.of(sheetContext).pop((selectedMealType, selectedTime)),
+                      child: const Text('Add'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (result == null || !context.mounted) return;
+    final (mealType, time) = result;
+    provider.addReminder(
+      MealReminder(
+        id: '${mealType}_${DateTime.now().microsecondsSinceEpoch}',
+        name: mealType,
+        time: _formatTimeOfDay(time),
+        icon: _mealTypeIcons[mealType]!,
+        enabled: true,
       ),
     );
   }
@@ -75,14 +212,44 @@ class RemindersScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text(
-                'MEAL REMINDERS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
-                  letterSpacing: 0.5,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'MEAL REMINDERS',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                        letterSpacing: 0.5,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _openAddReminderSheet(context, provider),
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.add_rounded, color: AppColors.primary, size: 18),
+                          SizedBox(width: 2),
+                          Text(
+                            'Add Reminder',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
               for (final reminder in profile.reminders) ...[
@@ -133,7 +300,7 @@ class RemindersScreen extends StatelessWidget {
                       Switch(
                         value: reminder.enabled,
                         activeTrackColor: AppColors.primary,
-                        onChanged: (value) => provider.setReminderEnabled(reminder.name, value),
+                        onChanged: (value) => provider.setReminderEnabled(reminder.id, value),
                       ),
                     ],
                   ),
@@ -189,6 +356,37 @@ class RemindersScreen extends StatelessWidget {
               ),
               const SizedBox(height: 64), // clears the FAB/nav bar
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MealTypeChip extends StatelessWidget {
+  const _MealTypeChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textPrimary,
           ),
         ),
       ),

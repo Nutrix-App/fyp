@@ -89,6 +89,39 @@ void main() {
     expect(find.text('Step 2 of 3'), findsNothing);
   });
 
+  testWidgets('age under 13 shows an informational notice but does not block advancing', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.tap(find.text('Male'));
+    await tester.enterText(find.byType(TextFormField).first, '10');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A Quick Note'), findsOneWidget);
+    expect(find.textContaining('13 years and older'), findsOneWidget);
+    expect(find.text('Step 2 of 3'), findsNothing); // still on the dialog, not advanced yet
+
+    await tester.tap(find.text('OK, Continue'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A Quick Note'), findsNothing);
+    expect(find.text('Step 2 of 3'), findsOneWidget); // now advanced
+  });
+
+  testWidgets('age 13 and above does not show the minor-age notice', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await tester.tap(find.text('Male'));
+    await tester.enterText(find.byType(TextFormField).first, '13');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A Quick Note'), findsNothing);
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+  });
+
   testWidgets('progress bar reflects TRUE overall progress across all 3 steps, not just the current step', (
     tester,
   ) async {

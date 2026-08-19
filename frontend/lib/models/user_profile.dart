@@ -100,10 +100,10 @@ class UserProfile {
       twoFactorEnabled: true,
       biometricsEnabled: true,
       reminders: [
-        MealReminder(name: 'Breakfast', time: '08:30 AM', icon: Icons.wb_sunny_rounded, enabled: true),
-        MealReminder(name: 'Lunch', time: '01:00 PM', icon: Icons.lunch_dining_rounded, enabled: true),
-        MealReminder(name: 'Dinner', time: '07:30 PM', icon: Icons.dinner_dining_rounded, enabled: true),
-        MealReminder(name: 'Snacks', time: '04:00 PM', icon: Icons.icecream_rounded, enabled: false),
+        MealReminder(id: 'breakfast', name: 'Breakfast', time: '08:30 AM', icon: Icons.wb_sunny_rounded, enabled: true),
+        MealReminder(id: 'lunch', name: 'Lunch', time: '01:00 PM', icon: Icons.lunch_dining_rounded, enabled: true),
+        MealReminder(id: 'dinner', name: 'Dinner', time: '07:30 PM', icon: Icons.dinner_dining_rounded, enabled: true),
+        MealReminder(id: 'snacks', name: 'Snacks', time: '04:00 PM', icon: Icons.icecream_rounded, enabled: false),
       ],
     );
   }
