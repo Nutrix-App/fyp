@@ -287,6 +287,34 @@ jaisa):**
   dono ko effective value se update karta hai — Home Dashboard turant naya
   goal reflect karta hai.
 
+## Nutrient Insight (History Screen)
+
+**Add ho gaya (2026-08-19).** Naya `lib/utils/nutrient_insight.dart` — pure
+functions, koi Provider dependency nahi, standalone unit-tested
+(`test/nutrient_insight_test.dart`):
+
+- **Simple rule-based comparison, koi ML/AI nahi**: `DailyCalorieEntry` ab
+  per-day `proteinG`/`carbsG`/`fatsG` bhi rakhta hai (pehle sirf `calories`
+  tha). `HistoryData` mein 3 naye daily-goal fields hain
+  (`proteinGoalG`/`carbsGoalG`/`fatsGoalG` — dummy values Home Dashboard ke
+  dummy goals se numerically consistent hain: 120g/250g/70g, lekin actual
+  cross-Provider wiring nahi hai, har screen apni dummy data self-contained
+  rakhta hai jaisa established pattern hai).
+- `calculateWeeklyNutrientAverages()` 7 dino ka average nikalta hai har
+  macro ke liye. Agar average apne daily-goal ka **80% se kam** ho
+  (`lowNutrientThreshold`), woh nutrient "consistently low" flag hota hai.
+- `nutrientInsightMessage()` ek plain-English summary banata hai un
+  nutrients ke liye jo low hain — `null` agar kuch bhi low nahi (tab card
+  hide rehta hai, hamesha visible nahi).
+- **History screen** pe "Weekly Progress" card ke turant baad ek subtle
+  card dikhta hai (agar koi deficiency ho) — `AppColors.warning` tinted
+  background, info-icon, "NUTRIENT INSIGHT" label. Dummy week mein protein
+  deliberately low rakha (65g avg vs 120g target, ~54%) taake feature
+  dummy-data pe bhi demonstrate ho sake; carbs/fats apne goals ke qareeb
+  hain (flag nahi hote).
+- Phase 4 mein `days` list real logged-meals se aayegi, formula khud-ba-khud
+  kaam karega — koi extra logic nahi likhni hogi.
+
 ## Status Tracker
 
 - [x] Classification model trained

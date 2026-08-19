@@ -7,6 +7,7 @@ import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/nutrient_insight.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/log_entry_card.dart';
 import '../widgets/weekly_progress_chart.dart';
@@ -85,6 +86,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final logs = _filter == null
         ? data.recentLogs
         : data.recentLogs.where((log) => log.status == _filter).toList();
+
+    final nutrientAverages = calculateWeeklyNutrientAverages(
+      days: data.days,
+      proteinGoalG: data.proteinGoalG,
+      carbsGoalG: data.carbsGoalG,
+      fatsGoalG: data.fatsGoalG,
+    );
+    final insightMessage = nutrientInsightMessage(nutrientAverages);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -176,6 +185,50 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ],
                 ),
               ),
+              if (insightMessage != null) ...[
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'NUTRIENT INSIGHT',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.warning,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              insightMessage,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

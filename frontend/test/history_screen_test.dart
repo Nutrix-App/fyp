@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/models/daily_calorie_entry.dart';
+import 'package:nutrix/models/history_data.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/history_screen.dart';
@@ -103,5 +105,57 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
+  });
+
+  testWidgets('shows a Nutrient Insight card for the dummy week\'s low protein', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    // Dummy week: protein averages 65g vs a 120g goal (~54%), well under
+    // the 80% "consistently low" threshold; carbs/fats stay near goal.
+    expect(find.text('NUTRIENT INSIGHT'), findsOneWidget);
+    expect(
+      find.text('Protein intake was a bit low this week — 65g average vs 120g target.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('hides the Nutrient Insight card when no macro is consistently low', (
+    tester,
+  ) async {
+    const healthyData = HistoryData(
+      weeklyAverageKcal: 1900,
+      goalKcal: 2000,
+      proteinGoalG: 120,
+      carbsGoalG: 250,
+      fatsGoalG: 70,
+      days: [
+        DailyCalorieEntry(
+          dayLabel: 'M',
+          calories: 1900,
+          exceededGoal: false,
+          proteinG: 115,
+          carbsG: 245,
+          fatsG: 68,
+        ),
+      ],
+      recentLogs: [],
+    );
+
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HistoryProvider()..setData(healthyData)),
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ],
+        child: const MaterialApp(home: HistoryScreen()),
+      ),
+    );
+
+    expect(find.text('NUTRIENT INSIGHT'), findsNothing);
   });
 }

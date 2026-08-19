@@ -5,12 +5,23 @@ class HistoryData {
   const HistoryData({
     required this.weeklyAverageKcal,
     required this.goalKcal,
+    required this.proteinGoalG,
+    required this.carbsGoalG,
+    required this.fatsGoalG,
     required this.days,
     required this.recentLogs,
   });
 
   final int weeklyAverageKcal;
   final int goalKcal;
+
+  // Daily macro targets — matches the Home Dashboard's dummy goals (kept
+  // numerically consistent, not actually cross-wired to DashboardProvider).
+  // Used by the Nutrient Insight card to judge the week's per-day averages.
+  final int proteinGoalG;
+  final int carbsGoalG;
+  final int fatsGoalG;
+
   final List<DailyCalorieEntry> days;
   final List<LogEntry> recentLogs;
 
@@ -20,14 +31,70 @@ class HistoryData {
     return const HistoryData(
       weeklyAverageKcal: 1850,
       goalKcal: 2000,
+      proteinGoalG: 120,
+      carbsGoalG: 250,
+      fatsGoalG: 70,
       days: [
-        DailyCalorieEntry(dayLabel: 'M', calories: 1800, exceededGoal: false),
-        DailyCalorieEntry(dayLabel: 'T', calories: 1950, exceededGoal: false),
-        DailyCalorieEntry(dayLabel: 'W', calories: 1700, exceededGoal: false),
-        DailyCalorieEntry(dayLabel: 'T', calories: 1850, exceededGoal: false),
-        DailyCalorieEntry(dayLabel: 'F', calories: 1650, exceededGoal: false),
-        DailyCalorieEntry(dayLabel: 'S', calories: 1950, exceededGoal: false),
-        DailyCalorieEntry(dayLabel: 'S', calories: 2200, exceededGoal: true),
+        // Protein is consistently under target this week (avg 65g vs
+        // 120g goal, ~54%) — deliberately dips below the 80% threshold so
+        // the Nutrient Insight card has something real to demonstrate on
+        // dummy data. Carbs/fats stay close to their goals (not flagged).
+        DailyCalorieEntry(
+          dayLabel: 'M',
+          calories: 1800,
+          exceededGoal: false,
+          proteinG: 60,
+          carbsG: 240,
+          fatsG: 65,
+        ),
+        DailyCalorieEntry(
+          dayLabel: 'T',
+          calories: 1950,
+          exceededGoal: false,
+          proteinG: 70,
+          carbsG: 250,
+          fatsG: 68,
+        ),
+        DailyCalorieEntry(
+          dayLabel: 'W',
+          calories: 1700,
+          exceededGoal: false,
+          proteinG: 55,
+          carbsG: 230,
+          fatsG: 60,
+        ),
+        DailyCalorieEntry(
+          dayLabel: 'T',
+          calories: 1850,
+          exceededGoal: false,
+          proteinG: 68,
+          carbsG: 245,
+          fatsG: 66,
+        ),
+        DailyCalorieEntry(
+          dayLabel: 'F',
+          calories: 1650,
+          exceededGoal: false,
+          proteinG: 62,
+          carbsG: 235,
+          fatsG: 63,
+        ),
+        DailyCalorieEntry(
+          dayLabel: 'S',
+          calories: 1950,
+          exceededGoal: false,
+          proteinG: 75,
+          carbsG: 260,
+          fatsG: 70,
+        ),
+        DailyCalorieEntry(
+          dayLabel: 'S',
+          calories: 2200,
+          exceededGoal: true,
+          proteinG: 65,
+          carbsG: 250,
+          fatsG: 68,
+        ),
       ],
       recentLogs: [
         LogEntry(
