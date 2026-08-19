@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
+import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
@@ -26,6 +28,15 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   bool _weightImperial = false;
   bool _targetWeightImperial = false;
 
+  // Demographics needed for the auto calorie-goal calculation — not
+  // editable on this screen (User Setup collects them), just read once.
+  late final int _age;
+  late final String _gender;
+  late final ActivityLevel _activityLevel;
+  late final String _goal;
+  late bool _useCustomCalorieGoal;
+  double? _customCalorieGoalKcal;
+
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
   static const _minHeightCm = 50.0;
@@ -40,7 +51,45 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     _heightCm = profile.heightCm;
     _weightKg = profile.weightKg;
     _targetWeightKg = profile.targetWeightKg;
+    _age = profile.age;
+    _gender = profile.gender;
+    _activityLevel = activityLevelFromStorage(profile.activityLevel);
+    _goal = profile.goal;
+    _useCustomCalorieGoal = profile.useCustomCalorieGoal;
+    _customCalorieGoalKcal = profile.customCalorieGoalKcal;
   }
+
+  /// Live Mifflin-St Jeor estimate using the height/weight currently being
+  /// edited (not necessarily saved yet).
+  double get _autoCalorieGoal => calculateCalorieGoal(
+    heightCm: _heightCm,
+    weightKg: _weightKg,
+    age: _age,
+    gender: _gender,
+    goal: _goal,
+    activityLevel: _activityLevel,
+  );
+
+  double get _effectiveCalorieGoal =>
+      _useCustomCalorieGoal ? (_customCalorieGoalKcal ?? _autoCalorieGoal) : _autoCalorieGoal;
+
+  void _toggleCalorieGoalMode(bool useCustom) {
+    setState(() {
+      if (useCustom) {
+        _customCalorieGoalKcal ??= _autoCalorieGoal;
+      }
+      _useCustomCalorieGoal = useCustom;
+    });
+  }
+
+  Future<void> _editCalorieGoal() => _editValue(
+    title: 'Daily Calorie Goal (kcal)',
+    currentValue: _customCalorieGoalKcal ?? _autoCalorieGoal,
+    min: minCalorieGoal,
+    max: maxCalorieGoal,
+    rangeUnitLabel: 'kcal',
+    onSaved: (v) => _customCalorieGoalKcal = v,
+  );
 
   String _formatNumber(double value) =>
       value % 1 == 0 ? value.round().toString() : value.toStringAsFixed(1);
@@ -230,11 +279,10 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   );
 
   void _save(BuildContext context) {
-    context.read<ProfileProvider>().updateStats(
-      heightCm: _heightCm,
-      weightKg: _weightKg,
-      targetWeightKg: _targetWeightKg,
-    );
+    context.read<ProfileProvider>()
+      ..updateStats(heightCm: _heightCm, weightKg: _weightKg, targetWeightKg: _targetWeightKg)
+      ..setCalorieGoalOverride(useCustom: _useCustomCalorieGoal, customKcal: _customCalorieGoalKcal);
+    context.read<DashboardProvider>().setCalorieGoal(_effectiveCalorieGoal.round());
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Looks good! Backend integration comes in Phase 4.')),
     );
@@ -336,6 +384,116 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                 isImperial: _targetWeightImperial,
                 onTapValue: _editTargetWeight,
                 onToggleUnit: (imperial) => setState(() => _targetWeightImperial = imperial),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Flexible(
+                          child: Text(
+                            'Daily Calorie Goal',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            children: [
+                              _UnitSegment(
+                                label: 'AUTO',
+                                selected: !_useCustomCalorieGoal,
+                                onTap: () => _toggleCalorieGoalMode(false),
+                              ),
+                              _UnitSegment(
+                                label: 'CUSTOM',
+                                selected: _useCustomCalorieGoal,
+                                onTap: () => _toggleCalorieGoalMode(true),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_useCustomCalorieGoal)
+                      InkWell(
+                        onTap: _editCalorieGoal,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              '${_effectiveCalorieGoal.round()}',
+                              style: const TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'kcal',
+                              style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+                            ),
+                            const Spacer(),
+                            const Icon(Icons.edit_rounded, color: AppColors.textMuted, size: 18),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '${_autoCalorieGoal.round()}',
+                            style: const TextStyle(
+                              fontSize: 32,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'kcal',
+                            style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Auto-calculated from your height, weight, age and goal.',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: 20),
               Container(

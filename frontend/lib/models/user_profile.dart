@@ -9,6 +9,12 @@ class UserProfile {
     required this.heightCm,
     required this.weightKg,
     required this.targetWeightKg,
+    required this.age,
+    required this.gender,
+    required this.activityLevel,
+    required this.goal,
+    required this.useCustomCalorieGoal,
+    this.customCalorieGoalKcal,
     required this.darkTheme,
     required this.twoFactorEnabled,
     required this.biometricsEnabled,
@@ -20,6 +26,18 @@ class UserProfile {
   final double heightCm;
   final double weightKg;
   final double targetWeightKg;
+
+  // Collected during User Setup — needed for BMI/BMR calorie-goal math.
+  final int age;
+  final String gender; // 'male' | 'female' | 'other', matches User.js
+  final String activityLevel; // 'sedentary' | 'light' | 'moderate' | 'active'
+  final String goal; // 'lose_weight' | 'maintain_weight' | 'gain_weight'
+
+  // Manual calorie-goal override (Profile -> Edit Stats). When false, the
+  // Home Dashboard's goal is the Mifflin-St Jeor auto-calculated value.
+  final bool useCustomCalorieGoal;
+  final double? customCalorieGoalKcal;
+
   final bool darkTheme;
   final bool twoFactorEnabled;
   final bool biometricsEnabled;
@@ -30,6 +48,13 @@ class UserProfile {
     double? heightCm,
     double? weightKg,
     double? targetWeightKg,
+    int? age,
+    String? gender,
+    String? activityLevel,
+    String? goal,
+    bool? useCustomCalorieGoal,
+    double? customCalorieGoalKcal,
+    bool clearCustomCalorieGoal = false,
     bool? darkTheme,
     bool? twoFactorEnabled,
     bool? biometricsEnabled,
@@ -41,6 +66,14 @@ class UserProfile {
       heightCm: heightCm ?? this.heightCm,
       weightKg: weightKg ?? this.weightKg,
       targetWeightKg: targetWeightKg ?? this.targetWeightKg,
+      age: age ?? this.age,
+      gender: gender ?? this.gender,
+      activityLevel: activityLevel ?? this.activityLevel,
+      goal: goal ?? this.goal,
+      useCustomCalorieGoal: useCustomCalorieGoal ?? this.useCustomCalorieGoal,
+      customCalorieGoalKcal: clearCustomCalorieGoal
+          ? null
+          : (customCalorieGoalKcal ?? this.customCalorieGoalKcal),
       darkTheme: darkTheme ?? this.darkTheme,
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
       biometricsEnabled: biometricsEnabled ?? this.biometricsEnabled,
@@ -57,6 +90,12 @@ class UserProfile {
       heightCm: 175,
       weightKg: 72,
       targetWeightKg: 70,
+      age: 28,
+      gender: 'female',
+      activityLevel: 'light',
+      goal: 'maintain_weight',
+      useCustomCalorieGoal: false,
+      customCalorieGoalKcal: null,
       darkTheme: false,
       twoFactorEnabled: true,
       biometricsEnabled: true,

@@ -18,4 +18,6 @@ class AppColors {
 
   static const Color border = Color(0xFFE5E7EB);
   static const Color error = Color(0xFFDC2626);
+  static const Color warning = Color(0xFFF5A623); // matches home_screen's Fats macro color
+  static const Color info = Color(0xFF3B82F6); // matches home_screen's Carbs macro color
 }

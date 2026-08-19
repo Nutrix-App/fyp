@@ -14,4 +14,12 @@ class DashboardProvider extends ChangeNotifier {
     _data = data;
     notifyListeners();
   }
+
+  /// Called after User Setup completes (auto-calculated) or whenever the
+  /// user changes their calorie-goal preference in Profile -> Edit Stats
+  /// (auto or custom).
+  void setCalorieGoal(int kcal) {
+    _data = _data.copyWith(calorieGoal: kcal);
+    notifyListeners();
+  }
 }

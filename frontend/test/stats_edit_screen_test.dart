@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/stats_edit_screen.dart';
@@ -11,6 +12,7 @@ void main() {
     providers: [
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => DashboardProvider()),
     ],
     child: MaterialApp(
       home: Builder(
@@ -163,5 +165,79 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Open'), findsOneWidget);
+  });
+
+  testWidgets('shows the auto-calculated calorie goal by default', (tester) async {
+    await pumpAndOpen(tester);
+
+    // Dummy profile: 175cm/72kg/28yo/female/maintain_weight -> BMR 1512.75
+    // x1.375 (light activity, default) = 2080.03... -> rounds to 2080.
+    expect(find.text('Daily Calorie Goal'), findsOneWidget);
+    expect(find.text('AUTO'), findsOneWidget);
+    expect(find.text('2080'), findsOneWidget);
+    expect(
+      find.text('Auto-calculated from your height, weight, age and goal.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('switching to CUSTOM pre-fills the auto value and makes it editable', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('CUSTOM'));
+    await tester.pump();
+
+    expect(find.text('2080'), findsOneWidget); // pre-filled from auto
+    expect(
+      find.text('Auto-calculated from your height, weight, age and goal.'),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('2080'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily Calorie Goal (kcal)'), findsOneWidget);
+  });
+
+  testWidgets('custom calorie goal rejects out-of-range values', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('CUSTOM'));
+    await tester.pump();
+    await tester.tap(find.text('2080'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '100');
+    await tester.tap(find.text('Save').last);
+    await tester.pump();
+
+    expect(find.text('Should be between 800-6000 kcal'), findsOneWidget);
+  });
+
+  testWidgets('Save persists the custom calorie goal into the Dashboard provider', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('CUSTOM'));
+    await tester.pump();
+    await tester.tap(find.text('2080'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '1800');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+
+    // The dialog's own Save only updates local screen state — the
+    // ProfileProvider/DashboardProvider don't get the new value until the
+    // app-bar's Save button is tapped.
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final rootContext = tester.element(find.text('Open'));
+    expect(rootContext.read<ProfileProvider>().profile.useCustomCalorieGoal, isTrue);
+    expect(rootContext.read<ProfileProvider>().profile.customCalorieGoalKcal, 1800.0);
+    expect(rootContext.read<DashboardProvider>().data.calorieGoal, 1800);
   });
 }

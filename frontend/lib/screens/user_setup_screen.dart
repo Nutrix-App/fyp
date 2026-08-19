@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/dashboard_provider.dart';
+import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/health_metrics.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/selection_card.dart';
 import '../widgets/setup_progress_header.dart';
@@ -39,8 +43,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   final _weightController = TextEditingController();
 
   String? _gender;
+  ActivityLevel? _activityLevel;
   String? _goal;
   bool _showGenderError = false;
+  bool _showActivityLevelError = false;
   bool _showGoalError = false;
   bool _useImperialHeight = false;
   bool _useImperialWeight = false;
@@ -83,7 +89,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   }
 
   static const _identityFieldCount = 2; // gender, age
-  static const _statsFieldCount = 2; // height, weight
+  static const _statsFieldCount = 3; // height, weight, activityLevel
   static const _goalFieldCount = 1; // goal
   static const _totalFieldCount = _identityFieldCount + _statsFieldCount + _goalFieldCount;
 
@@ -123,6 +129,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         : _heightCmController.text.trim().isNotEmpty;
     if (heightFilled) filled++;
     if (_weightController.text.trim().isNotEmpty) filled++;
+    if (_activityLevel != null) filled++;
     return filled;
   }
 
@@ -262,13 +269,42 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   }
 
   void _onStatsNext() {
-    if (!_statsFormKey.currentState!.validate()) return;
+    final formValid = _statsFormKey.currentState!.validate();
+    setState(() => _showActivityLevelError = _activityLevel == null);
+    if (!formValid || _activityLevel == null) return;
     setState(() => _step = 3);
   }
 
   void _onCompleteSetup() {
     setState(() => _showGoalError = _goal == null);
     if (_goal == null) return;
+
+    final age = int.parse(_ageController.text.trim());
+    final gender = _gender!;
+    final activityLevel = _activityLevel!;
+    final goal = _goal!;
+
+    // Persist into the app-wide dummy Providers (no backend yet — Phase 4
+    // swaps this for a real PUT /api/users/setup call) so BMI/calorie-goal
+    // features on Profile/Home Dashboard reflect what was just collected.
+    context.read<ProfileProvider>()
+      ..updateStats(heightCm: _heightCm, weightKg: _weightKg)
+      ..updateSetupInfo(
+        gender: gender,
+        age: age,
+        activityLevel: activityLevel.storageValue,
+        goal: goal,
+      );
+
+    final calorieGoal = calculateCalorieGoal(
+      heightCm: _heightCm,
+      weightKg: _weightKg,
+      age: age,
+      gender: gender,
+      goal: goal,
+      activityLevel: activityLevel,
+    );
+    context.read<DashboardProvider>().setCalorieGoal(calorieGoal.round());
 
     showDialog<void>(
       context: context,
@@ -285,11 +321,17 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
               style: AppTextStyles.body,
             ),
             const SizedBox(height: 12),
-            Text('Gender: $_gender'),
-            Text('Age: ${_ageController.text}'),
+            Text('Gender: $gender'),
+            Text('Age: $age'),
             Text('Height: ${_heightCm.toStringAsFixed(1)} cm'),
             Text('Weight: ${_weightKg.toStringAsFixed(1)} kg'),
-            Text('Goal: $_goal'),
+            Text('Activity Level: ${activityLevel.label}'),
+            Text('Goal: $goal'),
+            const SizedBox(height: 8),
+            Text(
+              'Calculated Daily Calorie Goal: ${calorieGoal.round()} kcal',
+              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
+            ),
           ],
         ),
         actions: [
@@ -563,6 +605,79 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             textInputAction: TextInputAction.done,
             validator: _validateWeight,
           ),
+          const SizedBox(height: 20),
+          const Text(
+            'ACTIVITY LEVEL',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: SelectionCard(
+                  icon: Icons.weekend_rounded,
+                  title: 'Sedentary',
+                  selected: _activityLevel == ActivityLevel.sedentary,
+                  onTap: () => setState(() {
+                    _activityLevel = ActivityLevel.sedentary;
+                    _showActivityLevelError = false;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SelectionCard(
+                  icon: Icons.directions_walk_rounded,
+                  title: 'Light',
+                  selected: _activityLevel == ActivityLevel.light,
+                  onTap: () => setState(() {
+                    _activityLevel = ActivityLevel.light;
+                    _showActivityLevelError = false;
+                  }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: SelectionCard(
+                  icon: Icons.directions_run_rounded,
+                  title: 'Moderate',
+                  selected: _activityLevel == ActivityLevel.moderate,
+                  onTap: () => setState(() {
+                    _activityLevel = ActivityLevel.moderate;
+                    _showActivityLevelError = false;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SelectionCard(
+                  icon: Icons.bolt_rounded,
+                  title: 'Active',
+                  selected: _activityLevel == ActivityLevel.active,
+                  onTap: () => setState(() {
+                    _activityLevel = ActivityLevel.active;
+                    _showActivityLevelError = false;
+                  }),
+                ),
+              ),
+            ],
+          ),
+          if (_showActivityLevelError) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Please select your activity level',
+              style: TextStyle(color: AppColors.error, fontSize: 12.5),
+            ),
+          ],
           const SizedBox(height: 28),
           ElevatedButton(
             onPressed: _onStatsNext,

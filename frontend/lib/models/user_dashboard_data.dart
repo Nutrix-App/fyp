@@ -35,6 +35,23 @@ class UserDashboardData {
   final String? achievementMessage;
   final List<MealEntry> meals;
 
+  UserDashboardData copyWith({int? calorieGoal}) {
+    return UserDashboardData(
+      userName: userName,
+      dateLabel: dateLabel,
+      calorieGoal: calorieGoal ?? this.calorieGoal,
+      caloriesConsumed: caloriesConsumed,
+      carbsConsumedG: carbsConsumedG,
+      carbsGoalG: carbsGoalG,
+      proteinConsumedG: proteinConsumedG,
+      proteinGoalG: proteinGoalG,
+      fatsConsumedG: fatsConsumedG,
+      fatsGoalG: fatsGoalG,
+      meals: meals,
+      achievementMessage: achievementMessage,
+    );
+  }
+
   static const _weekdayNames = [
     'Monday',
     'Tuesday',

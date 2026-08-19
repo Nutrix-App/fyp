@@ -176,9 +176,10 @@ Total Nutrients Estimated: XXX kcal [edit]
       33/67/100%, "yeh normal hai" confirm kiya gaya tha ek pichle pass mein). Phir
       per-step form-completion (current step ke apne fields ki % — Identity 1/2 filled
       = 50% *us step ke andar*). Ab **TRUE OVERALL progress** hai — saare 3 steps ke
-      total fields (Identity: gender+age=2, Stats: height+weight=2, Goal: goal=1 —
-      total 5) mil kar ek hi 0-100% scale banate hain, jo abhi tak kitne fields fill
-      hue (kisi bhi step mein) uska proportion hai, current step se independent.
+      total fields (Identity: gender+age=2, Stats: height+weight+activityLevel=3, Goal:
+      goal=1 — total 6, activityLevel field 2026-08-19 ko add hui) mil kar ek hi
+      0-100% scale banate hain, jo abhi tak kitne fields fill hue (kisi bhi step
+      mein) uska proportion hai, current step se independent.
       "Step X of 3" label alag/step-number-based hi rehta hai. Progress bar visually
       `totalSteps` segments mein bata hai (ek segment per step) taake 33%/67%/100%
       step-boundaries dikhte rahein — `SetupProgressHeader._segmentFill(i)` har
@@ -223,6 +224,68 @@ Total Nutrients Estimated: XXX kcal [edit]
       between 50-250 cm" ya ft/in mode mein "1'8" and 8'2""). Stats Edit screen ke
       tap-to-edit dialogs mein inline error text hai (StatefulBuilder se), Save button
       out-of-range value pe dialog band nahi karta.
+
+## BMI + Daily Calorie-Goal (Automatic + Manual Override)
+
+**Add ho gaya (2026-08-19).** Naya `lib/utils/health_metrics.dart` — pure functions,
+koi Provider dependency nahi, isliye standalone unit-tested (`test/health_metrics_test.dart`):
+
+- **BMI**: `weight_kg / height_m²`, WHO categories — Underweight <18.5, Healthy
+  18.5-25, Overweight 25-30, Obese 30+. Har category ka apna color hai
+  (`AppColors.info`/`primary`/`warning`/`error` — do naye colors add kiye,
+  `info` aur `warning`, jo already `home_screen.dart` ke macro-bars mein
+  inline use ho rahe thay, ab named constants hain).
+- **Daily Calorie Goal**: Mifflin-St Jeor BMR formula
+  (`10×weight_kg + 6.25×height_cm − 5×age + 5` male ke liye, `−161` female
+  ke liye) × activity-factor = TDEE, phir goal ke hisab se adjust: lose_weight
+  `−500 kcal`, gain_weight `+400 kcal`, maintain_weight koi adjustment nahi.
+  Result hamesha `800-6000 kcal` (`minCalorieGoal`/`maxCalorieGoal`) ke beech
+  clamp hota hai.
+
+**Activity-level assumption — RESOLVED (2026-08-19).** Pehle User Setup koi
+"activity level" question collect nahi karta tha, isliye `calculateCalorieGoal`
+fixed "light activity" factor (1.375) default use karta tha (flagged as an
+assumption). Ab **Stats step mein real "ACTIVITY LEVEL" field hai** — 4 options
+(Sedentary/Light/Moderate/Active, `SelectionCard` 2×2 grid), gender selection
+jaisi required-selection validation ke sath (`_showActivityLevelError`, Next
+Step block karta hai jab tak select na ho). BMR-calculation ab user-selected
+value se hoti hai, hardcoded default sirf tab use hota hai jab profile purani
+ho (activityLevel kabhi set hi nahi hua — `activityLevelFromStorage()` null-safe
+fallback deta hai). `ActivityLevel` enum mein `veryActive` bhi maujood hai
+(5th value) lekin Setup UI mein sirf 4 options surface kiye — user ne explicitly
+yehi 4 maange thay.
+
+**Data flow (koi backend nahi, sab Provider-based, existing dummy-data pattern
+jaisa):**
+- `UserProfile` model mein `age`/`gender`/`activityLevel`/`goal` fields add hue
+  (pehle sirf User Setup collect karta tha, kahin store nahi hota tha) —
+  `.dummy()` factory mein `age: 28, gender: 'female', activityLevel: 'light',
+  goal: 'maintain_weight'` (175cm/72kg dummy stats ke sath consistent, BMI
+  ~23.5 "Healthy" nikalta hai).
+- User Setup ka "Complete Setup" ab collected gender/age/height/weight/
+  activityLevel/goal ko `ProfileProvider.updateSetupInfo()` + `.updateStats()`
+  se save karta hai, aur calculated calorie-goal ko
+  `DashboardProvider.setCalorieGoal()` se — demo dialog mein "Activity Level"
+  aur "Calculated Daily Calorie Goal: XXXX kcal" lines bhi dikhti hain.
+- **Backend**: `backend/models/User.js` mein `activityLevel` field add hui
+  ("Setup — Stats" group mein, height/weight ke sath — enum
+  `['sedentary','light','moderate','active']`). `userRoutes.js`'s
+  `PUT /api/users/setup` validator aur `userController.js`'s `updateSetup`
+  (destructure + `isSetupComplete` completeness-check) dono update kiye taake
+  existing pattern se consistent rahein — yeh endpoint abhi Flutter se call
+  nahi hota (Phase 4 wiring baaki hai), lekin schema/route/controller teeno
+  sync mein hone chahiye thay.
+- **BMI card**: Profile screen pe, "Current Stats" card ke turant baad
+  (`_BmiCard` widget) — Home Dashboard pe nahi (dono jagah ki jagah scope
+  control ke liye sirf Profile choose kiya, jaha height/weight already dikh
+  rahe hain).
+- **Manual override**: Profile → Edit Stats screen mein naya "Daily Calorie
+  Goal" section, AUTO/CUSTOM pill toggle (`_UnitSegment` widget reuse kiya).
+  CUSTOM mode mein tap-to-edit dialog hai (800-6000 kcal bounds, `_editValue`
+  ka wahi generic helper jo Height/Weight edit karta hai). Save button
+  `ProfileProvider.setCalorieGoalOverride()` aur `DashboardProvider.setCalorieGoal()`
+  dono ko effective value se update karta hai — Home Dashboard turant naya
+  goal reflect karta hai.
 
 ## Status Tracker
 

@@ -45,6 +45,16 @@ void main() {
     expect(find.text('Sign Out'), findsOneWidget);
   });
 
+  testWidgets('shows the BMI card computed from height/weight, color-coded by category', (
+    tester,
+  ) async {
+    await pumpTall(tester);
+
+    // Dummy profile: 175cm/72kg -> BMI 23.5 -> Healthy range.
+    expect(find.text('Body Mass Index (BMI)'), findsOneWidget);
+    expect(find.text('BMI: 23.5 — Healthy range'), findsOneWidget);
+  });
+
   testWidgets('Add Condition shows a coming-soon snackbar, no medical logic', (tester) async {
     await pumpTall(tester);
 

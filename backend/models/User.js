@@ -13,6 +13,11 @@ const userSchema = new mongoose.Schema(
     // Setup — Stats
     height: { type: Number, default: null }, // cm
     weight: { type: Number, default: null }, // kg
+    activityLevel: {
+      type: String,
+      enum: ['sedentary', 'light', 'moderate', 'active'],
+      default: null,
+    },
 
     // Setup — Goal
     goal: {

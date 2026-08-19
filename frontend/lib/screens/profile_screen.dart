@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/initials_avatar.dart';
@@ -211,6 +212,8 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
+              _BmiCard(heightCm: profile.heightCm, weightKg: profile.weightKg),
+              const SizedBox(height: 20),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
@@ -343,6 +346,69 @@ class ProfileScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BmiCard extends StatelessWidget {
+  const _BmiCard({required this.heightCm, required this.weightKg});
+
+  final double heightCm;
+  final double weightKg;
+
+  @override
+  Widget build(BuildContext context) {
+    final bmi = calculateBmi(heightCm: heightCm, weightKg: weightKg);
+    final category = bmiCategory(bmi);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: category.color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(Icons.monitor_weight_outlined, color: category.color, size: 24),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Body Mass Index (BMI)',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'BMI: ${bmi.toStringAsFixed(1)} — ${category.label}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: category.color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
