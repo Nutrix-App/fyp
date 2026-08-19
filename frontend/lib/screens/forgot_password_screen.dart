@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/loading_button_child.dart';
 
 /// Figma's design shows a "Send Reset Link" flow, but the backend (Phase 1)
 /// is OTP-based: POST /api/auth/forgot-password emails a code, then
@@ -10,7 +12,10 @@ import '../widgets/app_text_field.dart';
 /// screen implements that as a 2-step flow inside one route instead of the
 /// single-step link-based design.
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  const ForgotPasswordScreen({super.key, this.authService});
+
+  /// Injectable for tests — defaults to a real [AuthService] in production.
+  final AuthService? authService;
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -31,6 +36,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isLoading = false;
+
+  late final AuthService _authService = widget.authService ?? AuthService();
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   static final _otpRegex = RegExp(r'^\d{6}$');
@@ -68,21 +76,48 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return null;
   }
 
-  void _onSendOtpPressed() {
+  Future<void> _onSendOtpPressed() async {
     if (!_emailFormKey.currentState!.validate()) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Demo mode: OTP sending comes in Phase 4 — enter any 6 digits.")),
-    );
-    setState(() => _step = _Step.reset);
+    setState(() => _isLoading = true);
+    try {
+      final message = await _authService.forgotPassword(email: _emailController.text.trim());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      setState(() => _step = _Step.reset);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  void _onResetPasswordPressed() {
+  Future<void> _onResetPasswordPressed() async {
     if (!_resetFormKey.currentState!.validate()) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Looks good! Backend integration comes in Phase 4.')),
-    );
+    setState(() => _isLoading = true);
+    try {
+      final message = await _authService.resetPassword(
+        email: _emailController.text.trim(),
+        otp: _otpController.text.trim(),
+        newPassword: _newPasswordController.text,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      // canPop is only true on the email step (see PopScope below) — flip
+      // back to it first so the pop this triggers is actually allowed to
+      // leave the screen, once that rebuild has landed.
+      setState(() => _step = _Step.email);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _onBackPressed() {
@@ -193,14 +228,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: _onSendOtpPressed,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: const [
-                Text('Send OTP'),
-                SizedBox(width: 8),
-                Icon(Icons.send_rounded, size: 18),
-              ],
+            onPressed: _isLoading ? null : _onSendOtpPressed,
+            child: LoadingButtonChild(
+              isLoading: _isLoading,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const [
+                  Text('Send OTP'),
+                  SizedBox(width: 8),
+                  Icon(Icons.send_rounded, size: 18),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 28),
@@ -281,8 +319,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: _onResetPasswordPressed,
-            child: const Text('Reset Password'),
+            onPressed: _isLoading ? null : _onResetPasswordPressed,
+            child: LoadingButtonChild(
+              isLoading: _isLoading,
+              child: const Text('Reset Password'),
+            ),
           ),
         ],
       ),

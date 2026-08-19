@@ -1,16 +1,21 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:nutrix/screens/forgot_password_screen.dart';
+import 'package:nutrix/services/auth_service.dart';
 
 void main() {
-  Widget wrapPushed() => MaterialApp(
+  Widget wrapPushed({AuthService? authService}) => MaterialApp(
     home: Builder(
       builder: (context) => Scaffold(
         body: Center(
           child: ElevatedButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+              MaterialPageRoute(builder: (_) => ForgotPasswordScreen(authService: authService)),
             ),
             child: const Text('Open'),
           ),
@@ -19,17 +24,56 @@ void main() {
     ),
   );
 
-  Future<void> pumpTallAndOpen(WidgetTester tester) async {
+  Future<void> pumpTallAndOpen(WidgetTester tester, {AuthService? authService}) async {
     tester.view.physicalSize = const Size(400, 1300);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrapPushed());
+    await tester.pumpWidget(wrapPushed(authService: authService));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }
 
-  Future<void> goToResetStep(WidgetTester tester, {String email = 'jane@nutrix.com'}) async {
+  AuthService mockForgotPasswordSuccess({
+    String message = 'If that email is registered, an OTP has been sent',
+    Duration delay = Duration.zero,
+  }) {
+    return AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+        if (request.url.path == '/api/auth/forgot-password') {
+          return http.Response(jsonEncode({'message': message}), 200);
+        }
+        return http.Response(jsonEncode({'message': 'unexpected path'}), 404);
+      }),
+    );
+  }
+
+  AuthService mockResetPasswordResult({
+    required int statusCode,
+    required String message,
+    Duration delay = Duration.zero,
+  }) {
+    return AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+        if (request.url.path == '/api/auth/forgot-password') {
+          return http.Response(
+            jsonEncode({'message': 'If that email is registered, an OTP has been sent'}),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'message': message}), statusCode);
+      }),
+    );
+  }
+
+  Future<void> goToResetStep(
+    WidgetTester tester, {
+    String email = 'jane@nutrix.com',
+  }) async {
     await tester.enterText(find.byType(TextFormField).first, email);
     await tester.tap(find.text('Send OTP'));
     await tester.pumpAndSettle();
@@ -67,8 +111,8 @@ void main() {
     expect(find.text('Enter a valid email address'), findsOneWidget);
   });
 
-  testWidgets('valid email advances to the reset step', (tester) async {
-    await pumpTallAndOpen(tester);
+  testWidgets('valid email calls forgot-password and advances to the reset step', (tester) async {
+    await pumpTallAndOpen(tester, authService: mockForgotPasswordSuccess());
     await goToResetStep(tester);
 
     expect(find.text('Enter Code & New Password'), findsOneWidget);
@@ -78,8 +122,42 @@ void main() {
     expect(find.text('Reset Password'), findsOneWidget);
   });
 
+  testWidgets('shows a spinner on Send OTP while the request is in flight', (tester) async {
+    await pumpTallAndOpen(
+      tester,
+      authService: mockForgotPasswordSuccess(delay: const Duration(milliseconds: 200)),
+    );
+
+    await tester.enterText(find.byType(TextFormField).first, 'jane@nutrix.com');
+    await tester.tap(find.text('Send OTP'));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a forgot-password network failure keeps the user on the email step', (
+    tester,
+  ) async {
+    final authService = AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        throw http.ClientException('Connection refused');
+      }),
+    );
+    await pumpTallAndOpen(tester, authService: authService);
+
+    await tester.enterText(find.byType(TextFormField).first, 'jane@nutrix.com');
+    await tester.tap(find.text('Send OTP'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Could not connect to the server'), findsOneWidget);
+    expect(find.text('Enter Code & New Password'), findsNothing);
+  });
+
   testWidgets('reset step empty submission shows validation errors', (tester) async {
-    await pumpTallAndOpen(tester);
+    await pumpTallAndOpen(tester, authService: mockForgotPasswordSuccess());
     await goToResetStep(tester);
 
     await tester.tap(find.text('Reset Password'));
@@ -91,7 +169,7 @@ void main() {
   });
 
   testWidgets('non-6-digit OTP shows format error', (tester) async {
-    await pumpTallAndOpen(tester);
+    await pumpTallAndOpen(tester, authService: mockForgotPasswordSuccess());
     await goToResetStep(tester);
 
     await tester.enterText(find.byType(TextFormField).at(0), '123');
@@ -102,7 +180,7 @@ void main() {
   });
 
   testWidgets('mismatched new passwords show error', (tester) async {
-    await pumpTallAndOpen(tester);
+    await pumpTallAndOpen(tester, authService: mockForgotPasswordSuccess());
     await goToResetStep(tester);
 
     await tester.enterText(find.byType(TextFormField).at(0), '123456');
@@ -114,23 +192,48 @@ void main() {
     expect(find.text('Passwords do not match'), findsOneWidget);
   });
 
-  testWidgets('valid reset form submits without validation errors', (tester) async {
-    await pumpTallAndOpen(tester);
+  testWidgets('valid reset form calls reset-password and returns to the previous screen', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(
+      tester,
+      authService: mockResetPasswordResult(statusCode: 200, message: 'Password reset successful'),
+    );
     await goToResetStep(tester);
 
     await tester.enterText(find.byType(TextFormField).at(0), '123456');
     await tester.enterText(find.byType(TextFormField).at(1), 'password123');
     await tester.enterText(find.byType(TextFormField).at(2), 'password123');
     await tester.tap(find.text('Reset Password'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
     expect(find.text('Passwords do not match'), findsNothing);
-    expect(find.textContaining('Backend integration comes in Phase 4'), findsOneWidget);
+    // Successful reset pops back to whatever pushed this screen ("Open").
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Enter Code & New Password'), findsNothing);
+  });
+
+  testWidgets('an invalid/expired OTP (400) shows the backend error and stays on the reset step', (
+    tester,
+  ) async {
+    await pumpTallAndOpen(
+      tester,
+      authService: mockResetPasswordResult(statusCode: 400, message: 'Invalid or expired OTP'),
+    );
+    await goToResetStep(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '000000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'password123');
+    await tester.enterText(find.byType(TextFormField).at(2), 'password123');
+    await tester.tap(find.text('Reset Password'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Invalid or expired OTP'), findsOneWidget);
+    expect(find.text('Enter Code & New Password'), findsOneWidget);
   });
 
   testWidgets('back arrow on reset step returns to the email step', (tester) async {
-    await pumpTallAndOpen(tester);
+    await pumpTallAndOpen(tester, authService: mockForgotPasswordSuccess());
     await goToResetStep(tester);
 
     expect(find.text('Enter Code & New Password'), findsOneWidget);

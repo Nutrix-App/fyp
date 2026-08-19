@@ -4,7 +4,12 @@ const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    password: { type: String, required: true },
+    // Optional — Google-signin users (see googleId) have no password.
+    password: { type: String, required: function () { return !this.googleId; } },
+
+    // Google Sign-In — sparse so multiple password-only users (googleId:
+    // null) don't collide on the unique index.
+    googleId: { type: String, default: null, unique: true, sparse: true },
 
     // Setup — Identity
     gender: { type: String, enum: ['male', 'female', 'other'], default: null },

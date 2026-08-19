@@ -253,6 +253,14 @@ Total Nutrients Estimated: XXX kcal [edit]
       ho raha tha submit-validation (`Next Step` → `Form.validate()`) ke through —
       empirically test likh kar verify kiya (`age of 0 is rejected...` test) — is
       symptom ka koi separate bug nahi mila, sirf "." allow hona hi asal masla tha.
+- [x] "Apple" sign-in button — **REMOVE ho gaya** (2026-08-19). Signup/Login
+      dono screens ka `SocialAuthRow` widget pehle Google + Apple do buttons
+      dikhata tha (dono hi dummy — "coming soon" snackbar). Apple button
+      hata diya kyunke Sign in with Apple ke liye paid ($99/year) Apple
+      Developer account chahiye, jo FYP-scope se bahar hai. Sirf "Google"
+      button bacha hai, ab full-width (`SizedBox(width: double.infinity)`
+      mein wrap, pehle do buttons ek `Row` mein `Expanded` se half-half
+      the).
 
 ## BMI + Daily Calorie-Goal (Automatic + Manual Override)
 
@@ -477,6 +485,226 @@ hai. (Chhota side-fix: "MEAL REMINDERS" header row ko `Expanded`+ellipsis
 mein wrap karna pada — naya trigger add hone se narrow-width test-viewports
 [400px] par 2px `RenderFlex` overflow ho raha tha.)
 
+## Phase 4 (Shuru) — Auth Screens Real Backend Se Connect
+
+**Add ho gaya (2026-08-19).** Signup/Login/Forgot-Password/Reset-Password —
+inke sirf yehi 4 flows Phase 4 mein connect hue hain (User Setup ka
+`PUT /api/users/setup` abhi bhi dummy/Provider-only hai, jaan-boojh kar
+touch nahi kiya — woh alag task hai).
+
+- `lib/config/api_config.dart` — `ApiConfig.baseUrl` (`http://localhost:5000`),
+  ek jagah se change karne ke liye (deploy ya Android-emulator ke `10.0.2.2`
+  jaisa host badalna ho to).
+- `lib/services/auth_service.dart` — `AuthService` (`http` package, injectable
+  `http.Client` taake tests `package:http/testing.dart`'s `MockClient` de
+  sakein), `signup()`/`login()`/`forgotPassword()`/`resetPassword()`.
+  Errors `AuthException(message)` throw karte hain — `message` hamesha
+  seedha user ko dikhane layak hai: backend ka apna `message` field
+  (401 "Invalid email or password", 409 duplicate-email, 429 rate-limit,
+  400 reset "Invalid or expired OTP") ya 400 validation-failure ka pehla
+  field-specific `errors[0].msg`, ya network/timeout/malformed-response ke
+  liye generic fallback ("Could not connect to the server...").
+- `lib/services/token_storage.dart` — `TokenStorage` abstract interface +
+  `SecureTokenStorage` (flutter_secure_storage-backed) impl. Screens mein
+  injectable (`TokenStorage?` constructor param) taake widget tests real
+  secure-storage platform-channel na chuein (jo `flutter test` mein
+  available nahi hai) — tests `test/support/fake_token_storage.dart`'s
+  in-memory `FakeTokenStorage` use karte hain.
+- `lib/widgets/loading_button_child.dart` — chhota shared widget, button
+  ke label ko spinner se swap karta hai jab `isLoading` true ho (Signup/
+  Login/Forgot-Password ke 4 submit buttons — Send OTP/Reset Password
+  dono — isay use karte hain).
+- **SignupScreen/LoginScreen** dono ab `AuthService?`/`TokenStorage?`
+  optional constructor params lete hain (production mein default real
+  instances, tests mein mock/fake inject hote hain) — same pattern jo
+  Reminders/Profile jaisi screens mein pehle se establish hai testability
+  ke liye.
+  - Signup success: token save hota hai, `UserSetupScreen` pe navigate
+    (fresh account ka `isSetupComplete` hamesha false hota hai).
+  - Login success: token save hota hai, phir `response.isSetupComplete`
+    ke hisab se branch — `true` → `HomeScreen` (`pushAndRemoveUntil`, stack
+    clear, taake back-button se wapas Login pe na aa sake), `false` →
+    `UserSetupScreen` (`pushReplacement`).
+- **ForgotPasswordScreen** — email step `forgotPassword()` call karta hai
+  (backend ka generic "If that email is registered..." message SnackBar
+  mein dikha kar reset step pe advance), reset step `resetPassword()` call
+  karta hai. Success par screen **pop** hoti hai (jahan se push hui thi,
+  waha wapis — typically Login) — lekin yeh `PopScope(canPop: _step ==
+  _Step.email)` ke through guarded hai (hardware-back ke liye already
+  tha), isliye seedha `Navigator.pop()` reset-step se kaam nahi karta.
+  Fix: pehle `_step` ko `.email` pe set karo (`canPop` true ho jaye),
+  phir `WidgetsBinding.instance.addPostFrameCallback` mein pop karo —
+  taake pop tabhi fire ho jab woh rebuild land ho chuka ho jisne `canPop`
+  ko true kiya.
+- **Tests**: `test/services/auth_service_test.dart` (naya, 10 tests) —
+  `MockClient` se signup/login/forgot-password/reset-password ke success
+  aur error paths (409, 400-validation, 401, network-failure, malformed-
+  JSON, invalid-OTP). Teeno screen-test files (`signup_screen_test.dart`,
+  `login_screen_test.dart`, `forgot_password_screen_test.dart`) update
+  hue — purane "Backend integration comes in Phase 4" placeholder-text
+  assertions hata kar real success/error/loading-spinner assertions se
+  replace kiye, `MockClient`-backed `AuthService` aur `FakeTokenStorage`
+  inject karte hain. `login_screen_test.dart` ko `MultiProvider`
+  (Dashboard/History/Profile Providers) mein wrap karna pada kyunke
+  `isSetupComplete: true` path `HomeScreen` render karta hai, jo un
+  Providers ko `context.watch` karta hai.
+- **Live smoke-test** (2026-08-19, backend `node index.js` chalate hue):
+  signup → 201 + token, duplicate-signup → 409, login (sahi password) →
+  200 + token, login (galat password) → 401 generic message — sab
+  expected shape/status ke sath match hue.
+- **SMTP gap — RESOLVED (2026-08-19).** Pehle live smoke-test mein
+  `forgot-password` ne 500 diya tha (`SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`
+  set nahi thay, `connect ECONNREFUSED 127.0.0.1:587`). User ne Gmail
+  app-password se `.env` update kiya (`SMTP_HOST=smtp.gmail.com`,
+  `SMTP_USER=nutrixapp.fyp@gmail.com`), backend restart kiya — poora
+  forgot/reset-password flow end-to-end live-verify hua (real OTP email
+  deliver hua — spam folder mein mila —, `reset-password` us OTP se
+  successful hua, naye password se login hua, purane password se login
+  401 reject hua). Ek OTP expire (10-min window) ho gaya tha retry-attempt
+  ke darmiyan delay ki wajah se — woh bug nahi tha, expected behavior.
+
+## Google Sign-In (Android + iOS)
+
+**Add ho gaya (2026-08-19).** Signup/Login dono screens ka "Google" button
+ab functional hai (pehle "coming soon" snackbar dikhata tha). "Apple"
+button poori tarah hata diya gaya hai (`social_auth_row.dart` se) — Sign
+in with Apple ke liye paid ($99/year) Apple Developer account chahiye,
+FYP-scope se bahar.
+
+**Frontend:**
+- `google_sign_in: ^6.2.2` package add kiya (resolved 6.3.0 — v7 jaanbojh
+  kar avoid kiya via caret-constraint, uska API surface bohot different
+  hai).
+- `lib/services/google_auth_service.dart` — naya `GoogleAuthService`
+  abstract interface + `RealGoogleAuthService` impl, taake widget tests
+  real plugin (jo platform-channel maangta hai, `flutter test` mein
+  available nahi) ke bajaye fake inject kar sakein — `TokenStorage`/
+  `AuthService` jaisa hi established injection pattern. `signIn()` Google
+  ka interactive flow chalata hai, `serverClientId` (Web Client ID,
+  `ApiConfig.googleWebClientId`) pass karta hai taake idToken har platform
+  (Android/iOS/web) pe milay, phir sirf idToken return karta hai (ya
+  `null` agar user ne cancel kiya — yeh error nahi hai, koi banner nahi
+  dikhta).
+- `AuthService.googleSignIn({idToken})` naya method — `POST
+  /api/auth/google-signin` ko idToken bhejta hai, normal `AuthResponse`
+  return karta hai (same shape jo signup/login se aati hai).
+- **Signup aur Login dono** screens mein wire hua — dono ke apne
+  `_onGoogleSignInPressed()` hain jo `GoogleAuthService.signIn()` →
+  `AuthService.googleSignIn()` → `TokenStorage.saveToken()` →
+  `_navigateAfterAuth()` chain follow karte hain. `_navigateAfterAuth()`
+  dono screens mein shared helper hai (Signup mein bhi ab yehi
+  `isSetupComplete`-based branch use hoti hai email/password success ke
+  liye bhi) — kyunke Google sign-in Signup screen se bhi ek **existing**
+  (already-set-up) account pe land ho sakta hai, isliye "fresh signup =
+  hamesha Setup" wala purana assumption safe nahi raha.
+- **Do independent loading-flags per screen** (`_isLoading` email/password
+  ke liye, `_isGoogleLoading` Google ke liye) — sirf jis button ko press
+  kiya gaya woh apna spinner dikhata hai, doosra sirf disable hota hai
+  (spin nahi karta). Pehle ek hi shared `_isLoading` tha jo dono buttons
+  ko spin kara deta tha chahe sirf ek action chal raha ho — bug tha,
+  test likhte waqt pakड़ा gaya (`CircularProgressIndicator` do widgets
+  mil rahe thay jaha ek expected tha).
+- `SocialAuthRow` widget ab do params leta hai: `isLoading` (iska apna
+  Google-request in-flight hai, spinner dikhao) aur `isDisabled` (koi
+  *doosra* action chal raha hai, sirf disable karo spin mat karo).
+- `lib/widgets/loading_button_child.dart` mein optional `color` param add
+  hua (default white, `ElevatedButton` ke filled style ke liye) — Google
+  button ka `OutlinedButton` light-background hai, isliye `AppColors.
+  textPrimary` (dark) spinner-color pass hoti hai warna white spinner
+  invisible hota.
+
+**iOS config**: `ios/Runner/Info.plist` mein `GIDClientID` key (iOS
+Client-ID) + `CFBundleURLTypes` mein reversed-client-id URL scheme
+(`com.googleusercontent.apps.878338227333-...`) add kiye,
+google_sign_in package docs ke mutabiq. **Sirf config-level verify hua**
+— Mac na hone ki wajah se iOS build/run nahi ho saka is machine se.
+
+**Backend** (`backend/`):
+- `google-auth-library` npm install kiya. `backend/models/User.js` mein
+  `password` ab optional hai (`required: function() { return
+  !this.googleId; }` — Google-signin users ke paas password nahi hota),
+  naya `googleId` field (`unique: true, sparse: true` — sparse isliye
+  taake multiple password-only users, jinki `googleId: null` hai, unique
+  index pe collide na karein).
+- `authController.js`'s `login()` mein guard add kiya — `!user.password`
+  (Google-only account) ko bhi generic "Invalid email or password" hi
+  deta hai (wrong-password jaisa), warna `bcrypt.compare(password,
+  undefined)` crash karta.
+- Naya `googleSignin` controller (`POST /api/auth/google-signin`) —
+  `google-auth-library`'s `OAuth2Client.verifyIdToken()` se idToken
+  verify karta hai (audience = `GOOGLE_WEB_CLIENT_ID` env var — **Web**
+  Client ID, kyunke Flutter side `serverClientId` isi ko pass karta hai,
+  isliye idToken ka `aud` claim hamesha yehi hota hai, platform se
+  independent). `googleId` se user dhoondta hai; na mile to naya user
+  create karta hai. **DECISION (user ne explicitly "simple rakho" kaha)**:
+  agar wohi email pehle se ek password-based account pe registered hai,
+  accounts link NAHI hote — naya insert MongoDB ke unique-email index se
+  reject hota hai (duplicate-key error), jisay catch kar ke ek clear 409
+  message diya jata hai ("...log in with your password instead") bajaye
+  raw Mongo error leak karne ke. Yeh ek chhota defensive addition tha
+  (linking-logic nahi), taake raw DB-error client tak na pahunche.
+- `backend/.env` mein `GOOGLE_WEB_CLIENT_ID` add hui.
+- `google-services.json` **zaroorat nahi padi** — `google_sign_in`
+  package (Firebase Auth se alag) Android pe seedha Google Cloud
+  Console-registered OAuth client (package + SHA1 match) use karta hai,
+  Firebase setup ki zaroorat nahi. User ne already Android OAuth client
+  bana rakha tha (`com.nutrix.nutrix` ke liye), aur is session mein
+  `./gradlew signingReport` se debug SHA1 nikaal kar console mein add
+  karne ke liye di thi.
+
+**Tests**: `test/services/auth_service_test.dart` mein 3 naye
+`googleSignIn` tests (success, 409 duplicate-account, 401 invalid-token).
+`test/support/fake_google_auth_service.dart` naya — `GoogleAuthService`
+ka fake (`.returning(idToken)` / `.cancelled()` / `.throwing(exception)`
+factory constructors). `signup_screen_test.dart`/`login_screen_test.dart`
+dono mein naya "Google sign-in" test group (success → Setup/Home branch
+dono, user-cancel → koi error nahi, backend-error → banner, spinner sirf
+Google button pe, doosra button disabled-not-spinning). Dono screens ke
+`wrap()` helpers ab `MultiProvider` (Dashboard/History/Profile) mein
+wrap hain kyunke Google-success `HomeScreen` render kar sakta hai
+(Signup screen se bhi, agar Google account pehle se set-up hai).
+
+Android-side `flutter build apk --debug` se build-verify hua (naya
+dependency compile hota hai, koi Gradle/config error nahi).
+
+**Chrome/web — DECISION + BUG FIX (2026-08-20).** User ne khud dono
+platforms pe live-test kiya (Android emulator, phir Chrome). Chrome pe
+Google button tap karte hi ek uncaught `AssertionError` aaya:
+`google_sign_in_web` `serverClientId` ko bilkul ignore karta hai (web
+plugin ka apna limitation, docs mein likha hai) aur `clientId` na milne
+par assert() fail hota hai — is se button chup-chaap spinner se wapis
+normal ho jata tha, koi error-banner nahi dikhta tha (silent failure,
+`AssertionError` `PlatformException` nahi hai isliye purana `on
+PlatformException catch` isay pakadta hi nahi tha).
+
+Fix (`lib/services/google_auth_service.dart`): `GoogleSignIn(...)` mein
+ab `clientId: kIsWeb ? ApiConfig.googleWebClientId : null` bhi pass hota
+hai (Web Client ID hi reuse kiya — is app ke Cloud Console setup mein
+yehi sahi value hai). Catch bhi broaden kiya — `on PlatformException`
+ke baad ek generic `catch (e)` bhi add hua taake koi bhi anjaan
+plugin-error (AssertionError sameet) hamesha ek clean, catchable
+`AuthException` bane, kabhi unhandled/silent na rahe.
+
+**Fir bhi — DECISION**: yeh fix sirf "clean error dikhna" guarantee
+karta hai, "Chrome pe Google sign-in kaam karna" nahi. `clientId` set
+hone ke baad bhi, Google Identity Services (GIS) web SDK ka `signIn()`
+sirf `accessToken` deta hai, `idToken` kabhi nahi (yeh fundamental web-
+platform limitation hai, plugin bug nahi — humara backend idToken hi
+verify karta hai). Isliye Chrome pe ab expected/clean behavior yeh hai:
+"Could not get a Google sign-in token. Please try again." banner dikhta
+hai — crash nahi, silent-fail nahi, lekin poora sign-in bhi complete
+nahi hota. **Android emulator hi hai jaha yeh flow genuinely end-to-end
+complete ho sakta hai** (`google_sign_in_android` ka `signIn()` asli
+idToken deta hai) — is session mein Android emulator pe successfully
+launch/install hua, user ne wahi flow test kiya.
+
+Agar future mein Chrome/web pe bhi genuinely-working Google sign-in
+chahiye ho, woh alag/bara kaam hai: `web/index.html` mein
+`google-signin-client_id` meta-tag, Cloud Console mein localhost
+Authorized JavaScript origins, aur `signInSilently` +
+`google_sign_in_web`'s `renderButton()` widget (custom button ki jagah)
+use karna hoga — abhi scope mein nahi tha.
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -490,5 +718,8 @@ mein wrap karna pada — naya trigger add hone se narrow-width test-viewports
       Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
       (UI shell only). Sab Provider-backed dummy/static data pe hain, koi backend call nahi.
 - [ ] Backend setup (Node backend still needs to call ml_service's /analyze endpoint — that's Phase 4)
-- [ ] Frontend-backend integration
+- [~] Frontend-backend integration — Signup/Login/Forgot-Password/Reset-Password
+      connected (2026-08-19, see "Phase 4 (Shuru)" section above). Baaki abhi
+      dummy hain: User Setup (`PUT /api/users/setup`), Home/History/Profile
+      data-fetch, `/analyze` call from Confirm & Log.
 - [ ] Testing

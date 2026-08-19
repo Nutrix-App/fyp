@@ -1,17 +1,60 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 
+import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/signup_screen.dart';
+import 'package:nutrix/services/auth_service.dart';
+import 'package:nutrix/services/google_auth_service.dart';
+
+import 'support/fake_google_auth_service.dart';
+import 'support/fake_token_storage.dart';
 
 void main() {
-  Widget wrap() => const MaterialApp(home: SignupScreen());
+  // HomeScreen (the isSetupComplete:true destination for Google sign-in)
+  // reads from these providers, same as main.dart's MultiProvider.
+  Widget wrap({
+    AuthService? authService,
+    FakeTokenStorage? tokenStorage,
+    GoogleAuthService? googleAuthService,
+  }) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+    ],
+    child: MaterialApp(
+      home: SignupScreen(
+        authService: authService,
+        tokenStorage: tokenStorage,
+        googleAuthService: googleAuthService,
+      ),
+    ),
+  );
 
-  Future<void> pumpTall(WidgetTester tester) async {
+  Future<void> pumpTall(
+    WidgetTester tester, {
+    AuthService? authService,
+    FakeTokenStorage? tokenStorage,
+    GoogleAuthService? googleAuthService,
+  }) async {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(
+      wrap(
+        authService: authService,
+        tokenStorage: tokenStorage,
+        googleAuthService: googleAuthService,
+      ),
+    );
   }
 
   Future<void> fillForm(
@@ -27,6 +70,61 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(3), confirmPassword);
   }
 
+  AuthService mockSignupSuccess({
+    String token = 'jwt-token',
+    bool isSetupComplete = false,
+    Duration delay = Duration.zero,
+  }) {
+    return AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+        return http.Response(
+          jsonEncode({
+            'token': token,
+            'user': {
+              'id': '1',
+              'name': 'Jane Doe',
+              'email': 'jane@nutrix.com',
+              'isSetupComplete': isSetupComplete,
+            },
+          }),
+          201,
+        );
+      }),
+    );
+  }
+
+  AuthService mockSignupFailure(int statusCode, String message) {
+    return AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        return http.Response(jsonEncode({'message': message}), statusCode);
+      }),
+    );
+  }
+
+  AuthService mockGoogleSignInSuccess({bool isSetupComplete = false, Duration delay = Duration.zero}) {
+    return AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+        return http.Response(
+          jsonEncode({
+            'token': 'jwt-token',
+            'user': {
+              'id': '1',
+              'name': 'Jane',
+              'email': 'jane@nutrix.com',
+              'isSetupComplete': isSetupComplete,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+  }
+
   testWidgets('shows all fields and the SignUp button', (tester) async {
     await pumpTall(tester);
 
@@ -34,7 +132,7 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(4));
     expect(find.text('SignUp'), findsOneWidget);
     expect(find.text('Google'), findsOneWidget);
-    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('Apple'), findsNothing);
   });
 
   testWidgets('empty submission shows validation errors', (tester) async {
@@ -113,8 +211,11 @@ void main() {
     expect(find.text('Passwords do not match'), findsOneWidget);
   });
 
-  testWidgets('valid form submits without validation errors', (tester) async {
-    await pumpTall(tester);
+  testWidgets('valid form calls the signup API, saves the token, and advances to Setup', (
+    tester,
+  ) async {
+    final tokenStorage = FakeTokenStorage();
+    await pumpTall(tester, authService: mockSignupSuccess(token: 'jwt-token'), tokenStorage: tokenStorage);
     await fillForm(tester);
 
     await tester.tap(find.text('SignUp'));
@@ -124,6 +225,104 @@ void main() {
     expect(find.text('Enter a valid email address'), findsNothing);
     expect(find.text('Passwords do not match'), findsNothing);
     expect(find.text('Tell us about yourself'), findsOneWidget);
+    expect(tokenStorage.savedToken, 'jwt-token');
+  });
+
+  testWidgets('shows a spinner on the button while the request is in flight', (tester) async {
+    await pumpTall(
+      tester,
+      authService: mockSignupSuccess(delay: const Duration(milliseconds: 200)),
+      tokenStorage: FakeTokenStorage(),
+    );
+    await fillForm(tester);
+
+    await tester.tap(find.text('SignUp'));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('SignUp'), findsNothing);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'duplicate-email (409) response shows the backend error as an inline banner and stays on the form',
+    (tester) async {
+      await pumpTall(
+        tester,
+        authService: mockSignupFailure(409, 'An account with this email already exists'),
+        tokenStorage: FakeTokenStorage(),
+      );
+
+      expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
+
+      await fillForm(tester);
+      await tester.tap(find.text('SignUp'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('An account with this email already exists'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      expect(find.text('Create an Account'), findsOneWidget);
+      // Shown as an inline banner, not a SnackBar.
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  testWidgets('a previous error banner clears once a retry succeeds', (tester) async {
+    var shouldFail = true;
+    final authService = AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        if (shouldFail) {
+          return http.Response(
+            jsonEncode({'message': 'An account with this email already exists'}),
+            409,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'token': 'jwt-token',
+            'user': {
+              'id': '1',
+              'name': 'Jane Doe',
+              'email': 'jane@nutrix.com',
+              'isSetupComplete': false,
+            },
+          }),
+          201,
+        );
+      }),
+    );
+    await pumpTall(tester, authService: authService, tokenStorage: FakeTokenStorage());
+    await fillForm(tester);
+
+    await tester.tap(find.text('SignUp'));
+    await tester.pumpAndSettle();
+    expect(find.text('An account with this email already exists'), findsOneWidget);
+
+    shouldFail = false;
+    await tester.tap(find.text('SignUp'));
+    await tester.pump(); // the retry starts — the stale banner should clear immediately
+
+    expect(find.text('An account with this email already exists'), findsNothing);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a network failure shows a connection error message', (tester) async {
+    final authService = AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        throw http.ClientException('Connection refused');
+      }),
+    );
+    await pumpTall(tester, authService: authService, tokenStorage: FakeTokenStorage());
+    await fillForm(tester);
+
+    await tester.tap(find.text('SignUp'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Could not connect to the server'), findsOneWidget);
   });
 
   testWidgets('password visibility toggle switches the obscure icon', (tester) async {
@@ -144,5 +343,120 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome Back'), findsOneWidget);
+  });
+
+  group('Google sign-in', () {
+    testWidgets('success posts the idToken, saves the token, and advances to Setup', (
+      tester,
+    ) async {
+      final tokenStorage = FakeTokenStorage();
+      await pumpTall(
+        tester,
+        authService: mockGoogleSignInSuccess(),
+        tokenStorage: tokenStorage,
+        googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
+      );
+
+      await tester.tap(find.text('Google'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tell us about yourself'), findsOneWidget);
+      expect(tokenStorage.savedToken, 'jwt-token');
+    });
+
+    testWidgets('success for an already-set-up Google account goes to Home instead', (
+      tester,
+    ) async {
+      await pumpTall(
+        tester,
+        authService: mockGoogleSignInSuccess(isSetupComplete: true),
+        tokenStorage: FakeTokenStorage(),
+        googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
+      );
+
+      await tester.tap(find.text('Google'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Create an Account'), findsNothing);
+      expect(find.text('Tell us about yourself'), findsNothing);
+    });
+
+    testWidgets('user cancelling the Google picker shows no error and stays on the form', (
+      tester,
+    ) async {
+      await pumpTall(
+        tester,
+        tokenStorage: FakeTokenStorage(),
+        googleAuthService: FakeGoogleAuthService.cancelled(),
+      );
+
+      await tester.tap(find.text('Google'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Create an Account'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
+    });
+
+    testWidgets('a Google sign-in failure shows the error as an inline banner', (tester) async {
+      await pumpTall(
+        tester,
+        tokenStorage: FakeTokenStorage(),
+        googleAuthService: FakeGoogleAuthService.throwing(
+          const AuthException('Google sign-in failed. Please try again.'),
+        ),
+      );
+
+      await tester.tap(find.text('Google'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Google sign-in failed. Please try again.'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a duplicate-account (409) response from the backend shows that error as a banner',
+      (tester) async {
+        await pumpTall(
+          tester,
+          authService: mockSignupFailure(
+            409,
+            'An account with this email already exists. Please log in with your password instead.',
+          ),
+          tokenStorage: FakeTokenStorage(),
+          googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
+        );
+
+        await tester.tap(find.text('Google'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('An account with this email already exists. Please log in with your password instead.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('shows a spinner on the Google button while the request is in flight', (
+      tester,
+    ) async {
+      await pumpTall(
+        tester,
+        authService: mockGoogleSignInSuccess(delay: const Duration(milliseconds: 200)),
+        tokenStorage: FakeTokenStorage(),
+        googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
+      );
+
+      await tester.tap(find.text('Google'));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      // The email/password SignUp button is disabled too — only one auth
+      // action can run at a time.
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNull,
+      );
+
+      await tester.pumpAndSettle();
+    });
   });
 }

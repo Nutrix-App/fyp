@@ -1,15 +1,32 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
+import '../services/google_auth_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_error_banner.dart';
 import '../widgets/brand_avatar.dart';
+import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
+import 'home_screen.dart';
 import 'login_screen.dart';
 import 'user_setup_screen.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({super.key});
+  const SignupScreen({
+    super.key,
+    this.authService,
+    this.tokenStorage,
+    this.googleAuthService,
+  });
+
+  /// Injectable for tests — defaults to real [AuthService]/
+  /// [SecureTokenStorage]/[RealGoogleAuthService] in production.
+  final AuthService? authService;
+  final TokenStorage? tokenStorage;
+  final GoogleAuthService? googleAuthService;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -25,6 +42,14 @@ class _SignupScreenState extends State<SignupScreen> {
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isLoading = false;
+  bool _isGoogleLoading = false;
+  String? _errorMessage;
+
+  late final AuthService _authService = widget.authService ?? AuthService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+  late final GoogleAuthService _googleAuthService =
+      widget.googleAuthService ?? RealGoogleAuthService();
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -60,20 +85,78 @@ class _SignupScreenState extends State<SignupScreen> {
     return null;
   }
 
-  void _onSignUpPressed() {
+  Future<void> _onSignUpPressed() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Backend wiring (POST /api/auth/signup) comes in Phase 4 — for now,
-    // validation passing takes the user straight into the Setup flow so
-    // the app's navigation is demonstrable end-to-end.
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (_, animation, __) => const UserSetupScreen(),
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final response = await _authService.signup(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      await _tokenStorage.saveToken(response.token);
+      if (!mounted) return;
+      _navigateAfterAuth(response);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      // e.g. "An account with this email already exists" — specific and
+      // safe to show for signup, unlike login where email-existence must
+      // stay hidden.
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _onGoogleSignInPressed() async {
+    setState(() {
+      _isGoogleLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final idToken = await _googleAuthService.signIn();
+      if (idToken == null) return; // user cancelled — not an error
+
+      final response = await _authService.googleSignIn(idToken: idToken);
+      await _tokenStorage.saveToken(response.token);
+      if (!mounted) return;
+      _navigateAfterAuth(response);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
+    }
+  }
+
+  /// Shared by the email/password and Google flows — Google sign-in from
+  /// this screen can still land on an *existing* (already set-up) account,
+  /// so it isn't safe to assume Setup like a fresh signup would be.
+  void _navigateAfterAuth(AuthResponse response) {
+    if (response.isSetupComplete) {
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) => const HomeScreen(),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+        (route) => false,
+      );
+    } else {
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) => const UserSetupScreen(),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      );
+    }
   }
 
   void _goToLogin() {
@@ -115,6 +198,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   style: AppTextStyles.body,
                 ),
                 const SizedBox(height: 28),
+                AuthErrorBanner(message: _errorMessage),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -190,11 +274,18 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                       const SizedBox(height: 24),
                       ElevatedButton(
-                        onPressed: _onSignUpPressed,
-                        child: const Text('SignUp'),
+                        onPressed: (_isLoading || _isGoogleLoading) ? null : _onSignUpPressed,
+                        child: LoadingButtonChild(
+                          isLoading: _isLoading,
+                          child: const Text('SignUp'),
+                        ),
                       ),
                       const SizedBox(height: 24),
-                      const SocialAuthRow(),
+                      SocialAuthRow(
+                        onGooglePressed: _onGoogleSignInPressed,
+                        isLoading: _isGoogleLoading,
+                        isDisabled: _isLoading,
+                      ),
                     ],
                   ),
                 ),

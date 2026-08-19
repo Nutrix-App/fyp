@@ -1,14 +1,32 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
+import '../services/google_auth_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_error_banner.dart';
+import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
 import 'forgot_password_screen.dart';
+import 'home_screen.dart';
 import 'signup_screen.dart';
+import 'user_setup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.authService,
+    this.tokenStorage,
+    this.googleAuthService,
+  });
+
+  /// Injectable for tests — defaults to real [AuthService]/
+  /// [SecureTokenStorage]/[RealGoogleAuthService] in production.
+  final AuthService? authService;
+  final TokenStorage? tokenStorage;
+  final GoogleAuthService? googleAuthService;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -20,6 +38,14 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
+  bool _isGoogleLoading = false;
+  String? _errorMessage;
+
+  late final AuthService _authService = widget.authService ?? AuthService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+  late final GoogleAuthService _googleAuthService =
+      widget.googleAuthService ?? RealGoogleAuthService();
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -41,13 +67,73 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
-  void _onLoginPressed() {
+  Future<void> _onLoginPressed() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Backend wiring (POST /api/auth/login) comes in Phase 4.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Looks good! Backend integration comes in Phase 4.')),
-    );
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final response = await _authService.login(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      await _tokenStorage.saveToken(response.token);
+      if (!mounted) return;
+      _navigateAfterAuth(response);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      // Always the backend's generic "Invalid email or password" — never
+      // reveal whether the email is registered.
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _onGoogleSignInPressed() async {
+    setState(() {
+      _isGoogleLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final idToken = await _googleAuthService.signIn();
+      if (idToken == null) return; // user cancelled — not an error
+
+      final response = await _authService.googleSignIn(idToken: idToken);
+      await _tokenStorage.saveToken(response.token);
+      if (!mounted) return;
+      _navigateAfterAuth(response);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
+    }
+  }
+
+  void _navigateAfterAuth(AuthResponse response) {
+    if (response.isSetupComplete) {
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) => const HomeScreen(),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+        (route) => false,
+      );
+    } else {
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) => const UserSetupScreen(),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      );
+    }
   }
 
   void _goToForgotPassword() {
@@ -109,6 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: AppTextStyles.body,
                 ),
                 const SizedBox(height: 24),
+                AuthErrorBanner(message: _errorMessage),
                 AppTextField(
                   label: 'Email',
                   hint: 'name@example.com',
@@ -158,11 +245,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
-                  onPressed: _onLoginPressed,
-                  child: const Text('Login'),
+                  onPressed: (_isLoading || _isGoogleLoading) ? null : _onLoginPressed,
+                  child: LoadingButtonChild(
+                    isLoading: _isLoading,
+                    child: const Text('Login'),
+                  ),
                 ),
                 const SizedBox(height: 24),
-                const SocialAuthRow(),
+                SocialAuthRow(
+                  onGooglePressed: _onGoogleSignInPressed,
+                  isLoading: _isGoogleLoading,
+                  isDisabled: _isLoading,
+                ),
                 const SizedBox(height: 24),
                 Wrap(
                   alignment: WrapAlignment.center,

@@ -1,6 +1,12 @@
 const express = require('express');
 const { body } = require('express-validator');
-const { signup, login, forgotPassword, resetPassword } = require('../controllers/authController');
+const {
+  signup,
+  login,
+  forgotPassword,
+  resetPassword,
+  googleSignin,
+} = require('../controllers/authController');
 const validateRequest = require('../middleware/validateRequest');
 const { loginLimiter, forgotPasswordLimiter } = require('../middleware/rateLimiter');
 
@@ -46,6 +52,13 @@ router.post(
   ],
   validateRequest,
   resetPassword
+);
+
+router.post(
+  '/google-signin',
+  [body('idToken').notEmpty().withMessage('idToken is required')],
+  validateRequest,
+  googleSignin
 );
 
 module.exports = router;

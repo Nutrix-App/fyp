@@ -49,5 +49,18 @@
 	<string>NutriX needs camera access to photograph your meals for nutrition analysis.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>NutriX needs photo library access so you can select a meal photo to analyze.</string>
+	<key>GIDClientID</key>
+	<string>878338227333-1tpp7edmcp98k9hn3evesklddk2b5f6q.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.878338227333-1tpp7edmcp98k9hn3evesklddk2b5f6q</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
