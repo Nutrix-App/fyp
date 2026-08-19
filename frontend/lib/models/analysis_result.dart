@@ -57,3 +57,122 @@ const dummyAnalysisResult = AnalysisResult(
   source: 'secondary_estimate',
   confidence: 92.4,
 );
+
+class DishNutritionPer100g {
+  const DishNutritionPer100g({
+    required this.calories,
+    required this.carbs,
+    required this.protein,
+    required this.fats,
+    required this.source,
+  });
+
+  final double calories;
+  final double carbs;
+  final double protein;
+  final double fats;
+  final String source; // 'USDA_FoodData_Central' | 'secondary_estimate'
+}
+
+/// Mirrors ml_service/config/reference_data.py's REFERENCE_DATA per_100g +
+/// source values exactly. Used to locally recalculate calories/macros when
+/// the user manually corrects the predicted dish on Confirm & Log — there's
+/// no backend call for this yet (Phase 4 wires the real endpoint).
+const Map<String, DishNutritionPer100g> dishReferenceData = {
+  'biryani': DishNutritionPer100g(
+    calories: 165,
+    carbs: 20,
+    protein: 9,
+    fats: 6,
+    source: 'secondary_estimate',
+  ),
+  'aloo_gobi': DishNutritionPer100g(
+    calories: 125,
+    carbs: 15,
+    protein: 3,
+    fats: 6,
+    source: 'secondary_estimate',
+  ),
+  'aloo_mutter': DishNutritionPer100g(
+    calories: 110,
+    carbs: 13,
+    protein: 4,
+    fats: 5,
+    source: 'secondary_estimate',
+  ),
+  'bhindi': DishNutritionPer100g(
+    calories: 130,
+    carbs: 10,
+    protein: 3,
+    fats: 8,
+    source: 'secondary_estimate',
+  ),
+  'gulab_jamun': DishNutritionPer100g(
+    calories: 320,
+    carbs: 45,
+    protein: 4,
+    fats: 14,
+    source: 'secondary_estimate',
+  ),
+  'gajar_ka_halwa': DishNutritionPer100g(
+    calories: 270,
+    carbs: 28,
+    protein: 4,
+    fats: 16,
+    source: 'secondary_estimate',
+  ),
+  'bhutta': DishNutritionPer100g(
+    calories: 100,
+    carbs: 21,
+    protein: 3,
+    fats: 1,
+    source: 'secondary_estimate',
+  ),
+  'mutton_chops': DishNutritionPer100g(
+    calories: 280,
+    carbs: 3,
+    protein: 25,
+    fats: 19,
+    source: 'secondary_estimate',
+  ),
+  'chicken_wings': DishNutritionPer100g(
+    calories: 290,
+    carbs: 0,
+    protein: 26.86,
+    fats: 19.46,
+    source: 'USDA_FoodData_Central',
+  ),
+  'chicken_roast': DishNutritionPer100g(
+    calories: 237,
+    carbs: 0,
+    protein: 27.07,
+    fats: 13.49,
+    source: 'USDA_FoodData_Central',
+  ),
+};
+
+/// Recalculates calories/macros for [newDish], keeping [current]'s
+/// weightGrams constant — mirrors reference_data.py's calculate_nutrition()
+/// (per_100g x weight/100, rounded to 1 decimal). methodUsed and confidence
+/// are left as-is: they describe the photo's weight estimate, not the dish
+/// identity, so a manual dish correction doesn't change them. `source` DOES
+/// change, since it's a per-dish reference-data property.
+AnalysisResult recalculateForDish({required AnalysisResult current, required String newDish}) {
+  final per100g = dishReferenceData[newDish];
+  if (per100g == null) return current;
+
+  final factor = current.weightGrams / 100.0;
+  double round1(double value) => (value * 10).round() / 10;
+
+  return AnalysisResult(
+    dish: newDish,
+    weightGrams: current.weightGrams,
+    calories: round1(per100g.calories * factor),
+    carbs: round1(per100g.carbs * factor),
+    protein: round1(per100g.protein * factor),
+    fats: round1(per100g.fats * factor),
+    methodUsed: current.methodUsed,
+    source: per100g.source,
+    confidence: current.confidence,
+  );
+}

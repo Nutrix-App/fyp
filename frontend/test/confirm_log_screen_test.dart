@@ -94,6 +94,63 @@ void main() {
     expect(find.text('600 kcal'), findsOneWidget);
   });
 
+  testWidgets('changing the dish via the pencil icon recalculates weight-consistent macros', (
+    tester,
+  ) async {
+    await pumpTall(tester);
+
+    expect(find.text('Chicken Biryani'), findsOneWidget);
+    expect(find.text('92% Match'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit_rounded).first); // dish pencil, not calories
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not right? Change dish'), findsOneWidget);
+    await tester.tap(find.text('Chicken Wings'));
+    await tester.pumpAndSettle();
+
+    // Weight stays 300g; chicken_wings per_100g (290/0/26.86/19.46) x3.
+    expect(find.text('Chicken Wings'), findsOneWidget);
+    expect(find.text('Manually selected'), findsOneWidget);
+    expect(find.text('92% Match'), findsNothing);
+    expect(find.text('300g'), findsOneWidget); // weight unchanged
+    expect(find.text('870 kcal'), findsOneWidget);
+    expect(find.text('81g'), findsOneWidget); // protein, 80.6 rounds to 81
+    expect(find.text('0g'), findsOneWidget); // carbs
+    expect(find.text('58g'), findsOneWidget); // fats, 58.4 rounds to 58
+  });
+
+  testWidgets('the dish picker search filters the list', (tester) async {
+    await pumpTall(tester);
+
+    await tester.tap(find.byIcon(Icons.edit_rounded).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aloo Gobi'), findsOneWidget);
+    expect(find.text('Gulab Jamun'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'gulab');
+    await tester.pump();
+
+    expect(find.text('Gulab Jamun'), findsOneWidget);
+    expect(find.text('Aloo Gobi'), findsNothing);
+  });
+
+  testWidgets('picking the already-selected dish is a no-op (no manual-correction badge)', (
+    tester,
+  ) async {
+    await pumpTall(tester);
+
+    await tester.tap(find.byIcon(Icons.edit_rounded).first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chicken Biryani').last); // the sheet's ListTile
+    await tester.pumpAndSettle();
+
+    expect(find.text('92% Match'), findsOneWidget);
+    expect(find.text('Manually selected'), findsNothing);
+  });
+
   testWidgets('Confirm & Log shows the info snackbar', (tester) async {
     await pumpTall(tester);
 

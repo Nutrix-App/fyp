@@ -149,6 +149,22 @@ Total Nutrients Estimated: XXX kcal [edit]
   `models/analysis_result.dart` ka `dummyAnalysisResult` (single constant,
   ab `PortionSize` enum/`biryaniPortionPresets` map nahi) preview ke liye
   use hota hai jab screen bina real result ke khulti hai.
+- **Dish correction (manual)** — ADD ho gaya (2026-08-19). Dish-name ke
+  pehle se maujood Edit icon (jo "Dish correction comes in Phase 4."
+  snackbar dikhata tha) ab ek search-list bottom sheet kholta hai (10
+  supported dishes, `dishDisplayNames` se). Naya dish select karne par
+  calories/macros turant recalculate hote hain — `weight_grams` constant
+  rehta hai, sirf dish-identity badalti hai (`recalculateForDish()`,
+  `analysis_result.dart` mein), `ml_service/config/reference_data.py`'s
+  `calculate_nutrition()` (per_100g × weight/100) ka exact mirror. Naya
+  `dishReferenceData` const map bhi wahi per_100g/source values rakhta hai
+  jo Python side pe hain — dono files manually sync rakhni hongi jab tak
+  Phase 4 mein yeh call backend se na ho. Correction ke baad confidence
+  badge "XX% Match" ki jagah "Manually selected" dikhata hai (purani
+  confidence ab irrelevant hai, kyunke woh originally-predicted dish ke
+  liye thi). `source` field bhi naye dish ke hisab se update hota hai
+  (USDA vs secondary_estimate); `methodUsed`/`confidence` unchanged rehte
+  hain (weight-estimation method dish-identity se independent hai).
 
 "Confirm & Log" backend call abhi nahi karta (Phase 4 kaam hai).
 

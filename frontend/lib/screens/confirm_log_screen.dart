@@ -35,14 +35,107 @@ const _mealTypes = {
 };
 
 class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
-  late final AnalysisResult _result;
+  late AnalysisResult _result;
   String _mealType = 'dinner';
   double? _manualCalories;
+  bool _isManuallyCorrected = false;
 
   @override
   void initState() {
     super.initState();
     _result = widget.initialResult ?? dummyAnalysisResult;
+  }
+
+  Future<void> _pickDish() async {
+    final searchController = TextEditingController();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final query = searchController.text.trim().toLowerCase();
+          final matches = dishDisplayNames.entries
+              .where((entry) => entry.value.toLowerCase().contains(query))
+              .toList();
+
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Not right? Change dish', style: AppTextStyles.heading),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: TextField(
+                      controller: searchController,
+                      autofocus: true,
+                      onChanged: (_) => setSheetState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Search dishes...',
+                        prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted),
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.45,
+                    ),
+                    child: matches.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'No dishes match "${searchController.text}"',
+                              style: AppTextStyles.body,
+                            ),
+                          )
+                        : ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final entry in matches)
+                                ListTile(
+                                  title: Text(entry.value),
+                                  trailing: entry.key == _result.dish
+                                      ? const Icon(Icons.check_rounded, color: AppColors.primary)
+                                      : null,
+                                  onTap: () => Navigator.of(context).pop(entry.key),
+                                ),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (selected != null && selected != _result.dish) {
+      setState(() {
+        _result = recalculateForDish(current: _result, newDish: selected);
+        _isManuallyCorrected = true;
+        _manualCalories = null;
+      });
+    }
   }
 
   Future<void> _editCalories() async {
@@ -147,7 +240,9 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                                 Text(displayName, style: AppTextStyles.heading),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${_result.confidence.round()}% Match',
+                                  _isManuallyCorrected
+                                      ? 'Manually selected'
+                                      : '${_result.confidence.round()}% Match',
                                   style: const TextStyle(
                                     color: AppColors.primary,
                                     fontWeight: FontWeight.w700,
@@ -160,13 +255,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                           _RoundIconButton(
                             icon: Icons.edit_rounded,
                             small: true,
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Dish correction comes in Phase 4.'),
-                                ),
-                              );
-                            },
+                            onTap: _pickDish,
                           ),
                         ],
                       ),
