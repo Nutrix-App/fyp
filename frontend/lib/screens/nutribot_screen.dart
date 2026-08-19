@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/chat_message.dart';
+import '../navigation/route_names.dart';
 import '../providers/profile_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -95,9 +96,10 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
     });
   }
 
-  void _push(BuildContext context, Widget screen) {
+  void _push(BuildContext context, Widget screen, {String? name}) {
     Navigator.of(context).push(
       PageRouteBuilder(
+        settings: name != null ? RouteSettings(name: name) : null,
         transitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (_, animation, __) => screen,
         transitionsBuilder: (_, animation, __, child) =>
@@ -124,7 +126,7 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
         onHistoryTap: () => _push(context, const HistoryScreen()),
         onNutriBotTap: () {},
-        onProfileTap: () => _push(context, const ProfileScreen()),
+        onProfileTap: () => _push(context, const ProfileScreen(), name: profileRouteName),
       ),
       body: SafeArea(
         bottom: false,

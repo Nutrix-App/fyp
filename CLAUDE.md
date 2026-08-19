@@ -331,6 +331,46 @@ functions, koi Provider dependency nahi, standalone unit-tested
 - Phase 4 mein `days` list real logged-meals se aayegi, formula khud-ba-khud
   kaam karega — koi extra logic nahi likhni hogi.
 
+## Bottom-Nav "Home" Bug — Root Cause aur Fix
+
+**Fix ho gaya (2026-08-19).** Bug report: History (aur Profile) screen se
+"Home" tab tap karne pe kabhi NutriBot khulta tha, kabhi Profile — path-
+dependent, isliye manual testing mein random/inconsistent lagta tha.
+
+**Root cause — CONFIRMED, koi shared/static/global state nahi hai:**
+`AppTab` sirf ek plain `enum` hai, `AppBottomNav` (`app_bottom_nav.dart`)
+ek pure `StatelessWidget` hai jiska `current` field sirf ek immutable
+constructor-parameter hai — har screen apna khud ka literal
+`current: AppTab.xxx` hardcode karti hai. Poori codebase grep ki, koi
+static/global nav-index variable exist nahi karta — is design mein
+race-condition structurally possible hi nahi hai.
+
+Asal masla: `history_screen.dart` aur `profile_screen.dart` ka
+`onHomeTap` `Navigator.of(context).pop()` use kar raha tha — jo sirf EK
+route hataata hai aur jo neeche ho wahi reveal ho jata hai. Yeh
+**path-dependent** hai: Home→NutriBot→History→Home pe `pop()` NutriBot
+dikhata, Home→Profile→History→Home pe `pop()` Profile dikhata — dono
+"sahi" tha apne hi logic ke hisab se, bas dono GALAT the (Home nahi tha).
+Baaki saari screens (`nutribot_screen.dart`, `account_security_screen.dart`,
+`reminders_screen.dart`, `stats_edit_screen.dart`) already
+`popUntil((route) => route.isFirst)` use kar rahi thin (depth/path-
+independent, hamesha true root/HomeScreen tak wapis jata hai — Home
+`pushAndRemoveUntil` se sole root banta hai jab User Setup complete hota
+hai) — sirf History aur Profile miss thi.
+
+**Related fix**: `nutribot_screen.dart`'s "Profile" tab `ProfileScreen()`
+push karte waqt `name: profileRouteName` pass nahi kar raha tha (Home/
+History dono karte hain) — isse ChangeEmail/StatsEdit ka
+`popUntil(name == profileRouteName)` pattern NutriBot→Profile path se
+break ho sakta tha. `_push()` helper mein optional `name` param add kiya.
+
+**Test coverage**: `test/bottom_nav_navigation_test.dart` (naya, 24
+tests) — Home/History/NutriBot/Profile ke beech har pairwise combination
+(direct + multi-hop), exact bug-reproduction scenario
+(Home→NutriBot→History→Home = Home, NutriBot nahi), aur 4 Profile-
+sub-screens (Reminders/Account & Security/Change-Email-nested/Stats
+Edit) ka Home-return + Profile-return dono check karta hai.
+
 ## Status Tracker
 
 - [x] Classification model trained

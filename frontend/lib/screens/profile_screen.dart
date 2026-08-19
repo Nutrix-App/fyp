@@ -87,7 +87,7 @@ class ProfileScreen extends StatelessWidget {
       ),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
-        onHomeTap: () => Navigator.of(context).pop(),
+        onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
         onHistoryTap: () => _push(context, const HistoryScreen()),
         onNutriBotTap: () => _push(context, const NutriBotScreen()),
         onProfileTap: () {},

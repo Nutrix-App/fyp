@@ -106,7 +106,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.history,
-        onHomeTap: () => Navigator.of(context).pop(),
+        onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
         onHistoryTap: () {},
         onNutriBotTap: () => _push(const NutriBotScreen()),
         onProfileTap: () => _push(const ProfileScreen(), name: profileRouteName),

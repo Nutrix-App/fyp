@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/screens/home_screen.dart';
+
+/// Exercises the bottom-nav bar across every screen that has one, the way
+/// the real app is structured: HomeScreen as the true navigator root (it
+/// becomes the sole route via pushAndRemoveUntil once User Setup finishes
+/// in production), with every other tab screen pushed on top of it.
+///
+/// The bug this guards against: a screen's "Home" tab used `Navigator.pop()`
+/// instead of `popUntil((route) => route.isFirst)`, which only worked when
+/// that screen happened to be one push away from Home. Reached via a
+/// different tab (e.g. Home -> NutriBot -> History), "Home" would instead
+/// pop back to whatever screen was actually underneath it.
+void main() {
+  Widget wrap() => MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+    ],
+    child: const MaterialApp(home: HomeScreen()),
+  );
+
+  Future<void> pumpTall(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap());
+  }
+
+  Future<void> tapNav(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  // Content unique to each destination screen, used to assert where the
+  // navigator actually landed (not just which route *should* be current).
+  const homeMarker = 'Hi Scheeza!';
+  const historyMarker = 'Weekly Progress';
+  const nutriBotMarker = 'Personal AI Dietitian • Online';
+  const profileMarker = 'Current Stats';
+
+  group('direct tab navigation from Home', () {
+    testWidgets('Home -> History', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'History');
+      expect(find.text(historyMarker), findsOneWidget);
+    });
+
+    testWidgets('Home -> NutriBot', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'NutriBot');
+      expect(find.text(nutriBotMarker), findsOneWidget);
+    });
+
+    testWidgets('Home -> Profile', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+    });
+  });
+
+  group('cross-tab navigation works directly between History/NutriBot/Profile', () {
+    testWidgets('History -> NutriBot', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'History');
+      await tapNav(tester, 'NutriBot');
+      expect(find.text(nutriBotMarker), findsOneWidget);
+    });
+
+    testWidgets('History -> Profile', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'History');
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+    });
+
+    testWidgets('NutriBot -> History', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'History');
+      expect(find.text(historyMarker), findsOneWidget);
+    });
+
+    testWidgets('NutriBot -> Profile', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+    });
+
+    testWidgets('Profile -> History', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'Profile');
+      await tapNav(tester, 'History');
+      expect(find.text(historyMarker), findsOneWidget);
+    });
+
+    testWidgets('Profile -> NutriBot', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'Profile');
+      await tapNav(tester, 'NutriBot');
+      expect(find.text(nutriBotMarker), findsOneWidget);
+    });
+  });
+
+  group('"Home" always lands on the true Home, regardless of the path taken to get there', () {
+    testWidgets('Home -> History -> Home', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'History');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    testWidgets('Home -> NutriBot -> Home', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    testWidgets('Home -> Profile -> Home', (tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'Profile');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    // The reported bug, reproduced exactly: History reached via NutriBot
+    // (not directly from Home) used to have its "Home" tap pop() back to
+    // NutriBot instead of the real Home screen.
+    testWidgets('Home -> NutriBot -> History -> Home lands on Home, not NutriBot', (
+      tester,
+    ) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'History');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(historyMarker), findsNothing);
+    });
+
+    testWidgets('Home -> History -> NutriBot -> Home lands on Home, not History', (
+      tester,
+    ) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'History');
+      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+      expect(find.text(historyMarker), findsNothing);
+      expect(find.text(nutriBotMarker), findsNothing);
+    });
+
+    testWidgets('Home -> NutriBot -> Profile -> Home lands on Home, not NutriBot', (
+      tester,
+    ) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Profile');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(profileMarker), findsNothing);
+    });
+
+    testWidgets('Home -> History -> Profile -> Home lands on Home, not History', (
+      tester,
+    ) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'History');
+      await tapNav(tester, 'Profile');
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+      expect(find.text(historyMarker), findsNothing);
+      expect(find.text(profileMarker), findsNothing);
+    });
+  });
+
+  group('Profile sub-screens (Reminders/Account & Security/Change Email/Stats Edit)', () {
+    Future<void> goToProfile(WidgetTester tester) async {
+      await pumpTall(tester);
+      await tapNav(tester, 'Profile');
+    }
+
+    testWidgets('Reminders: Home tab returns to the true Home', (tester) async {
+      await goToProfile(tester);
+      await tapNav(tester, 'Reminders');
+      expect(find.text('MEAL REMINDERS'), findsOneWidget);
+
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    testWidgets('Reminders: Profile tab returns to Profile', (tester) async {
+      await goToProfile(tester);
+      await tapNav(tester, 'Reminders');
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+    });
+
+    testWidgets('Account & Security: Home tab returns to the true Home', (tester) async {
+      await goToProfile(tester);
+      await tapNav(tester, 'Account & Security');
+      expect(find.text('Two-Factor Authentication'), findsOneWidget);
+
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    testWidgets('Account & Security: Profile tab returns to Profile', (tester) async {
+      await goToProfile(tester);
+      await tapNav(tester, 'Account & Security');
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+    });
+
+    testWidgets('Change Email (nested under Account & Security): Home tab returns to the true Home', (
+      tester,
+    ) async {
+      await goToProfile(tester);
+      await tapNav(tester, 'Account & Security');
+      await tapNav(tester, 'Change Email');
+      expect(find.text('CURRENT EMAIL'), findsOneWidget);
+
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    testWidgets('Change Email (nested under Account & Security): Profile tab returns to Profile, skipping Account & Security', (
+      tester,
+    ) async {
+      await goToProfile(tester);
+      await tapNav(tester, 'Account & Security');
+      await tapNav(tester, 'Change Email');
+
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+      expect(find.text('Two-Factor Authentication'), findsNothing); // skipped Account & Security
+    });
+
+    testWidgets('Stats Edit: Home tab returns to the true Home', (tester) async {
+      await goToProfile(tester);
+      await tester.tap(find.byIcon(Icons.edit_rounded).first); // Current Stats pencil
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Stats'), findsOneWidget);
+
+      await tapNav(tester, 'Home');
+      expect(find.text(homeMarker), findsOneWidget);
+    });
+
+    testWidgets('Stats Edit: Profile tab returns to Profile', (tester) async {
+      await goToProfile(tester);
+      await tester.tap(find.byIcon(Icons.edit_rounded).first);
+      await tester.pumpAndSettle();
+
+      await tapNav(tester, 'Profile');
+      expect(find.text(profileMarker), findsOneWidget);
+    });
+  });
+}
