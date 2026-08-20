@@ -135,3 +135,28 @@ double calculateCalorieGoal({
   };
   return adjusted.clamp(minCalorieGoal, maxCalorieGoal);
 }
+
+/// Daily macro-gram targets derived from a calorie goal.
+class MacroGoals {
+  const MacroGoals({
+    required this.carbsGoalG,
+    required this.proteinGoalG,
+    required this.fatsGoalG,
+  });
+
+  final int carbsGoalG;
+  final int proteinGoalG;
+  final int fatsGoalG;
+}
+
+/// Splits [calorieGoal] into daily macro-gram targets using a fixed
+/// 50/20/30 carbs/protein/fat calorie split (carbs and protein = 4 kcal/g,
+/// fat = 9 kcal/g). A general-purpose split, not personalized beyond the
+/// calorie goal itself — there's no per-user macro-preference input yet.
+MacroGoals calculateMacroGoals(int calorieGoal) {
+  return MacroGoals(
+    carbsGoalG: (calorieGoal * 0.50 / 4).round(),
+    proteinGoalG: (calorieGoal * 0.20 / 4).round(),
+    fatsGoalG: (calorieGoal * 0.30 / 9).round(),
+  );
+}

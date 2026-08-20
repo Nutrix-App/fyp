@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/health_metrics.dart';
 import 'meal_entry.dart';
 
 class UserDashboardData {
@@ -40,8 +41,11 @@ class UserDashboardData {
     int? calorieGoal,
     int? caloriesConsumed,
     int? carbsConsumedG,
+    int? carbsGoalG,
     int? proteinConsumedG,
+    int? proteinGoalG,
     int? fatsConsumedG,
+    int? fatsGoalG,
     List<MealEntry>? meals,
     String? achievementMessage,
     bool clearAchievementMessage = false,
@@ -52,11 +56,11 @@ class UserDashboardData {
       calorieGoal: calorieGoal ?? this.calorieGoal,
       caloriesConsumed: caloriesConsumed ?? this.caloriesConsumed,
       carbsConsumedG: carbsConsumedG ?? this.carbsConsumedG,
-      carbsGoalG: carbsGoalG,
+      carbsGoalG: carbsGoalG ?? this.carbsGoalG,
       proteinConsumedG: proteinConsumedG ?? this.proteinConsumedG,
-      proteinGoalG: proteinGoalG,
+      proteinGoalG: proteinGoalG ?? this.proteinGoalG,
       fatsConsumedG: fatsConsumedG ?? this.fatsConsumedG,
-      fatsGoalG: fatsGoalG,
+      fatsGoalG: fatsGoalG ?? this.fatsGoalG,
       meals: meals ?? this.meals,
       achievementMessage: clearAchievementMessage
           ? null
@@ -98,17 +102,19 @@ class UserDashboardData {
   /// Phase 4 replaces the rest with real values loaded from the backend and
   /// pushed into DashboardProvider.
   factory UserDashboardData.dummy() {
+    const dummyCalorieGoal = 2000;
+    final macroGoals = calculateMacroGoals(dummyCalorieGoal);
     return UserDashboardData(
       userName: 'Scheeza',
       dateLabel: _todayLabel(),
-      calorieGoal: 2000,
+      calorieGoal: dummyCalorieGoal,
       caloriesConsumed: 760,
       carbsConsumedG: 145,
-      carbsGoalG: 250,
+      carbsGoalG: macroGoals.carbsGoalG,
       proteinConsumedG: 120,
-      proteinGoalG: 120,
+      proteinGoalG: macroGoals.proteinGoalG,
       fatsConsumedG: 42,
-      fatsGoalG: 70,
+      fatsGoalG: macroGoals.fatsGoalG,
       achievementMessage: 'Great job! You hit your protein goal today.',
       meals: [
         MealEntry(

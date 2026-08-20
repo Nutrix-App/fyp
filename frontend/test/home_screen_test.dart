@@ -155,9 +155,11 @@ void main() {
     expect(find.text('Carbs'), findsOneWidget);
     expect(find.text('110 / 250g'), findsOneWidget);
     expect(find.text('Protein'), findsOneWidget);
-    expect(find.text('70 / 120g'), findsOneWidget);
+    // calculateMacroGoals(2000): proteinGoalG = round(2000*0.20/4) = 100.
+    expect(find.text('70 / 100g'), findsOneWidget);
     expect(find.text('Fats'), findsOneWidget);
-    expect(find.text('30 / 70g'), findsOneWidget);
+    // calculateMacroGoals(2000): fatsGoalG = round(2000*0.30/9) = 67.
+    expect(find.text('30 / 67g'), findsOneWidget);
   });
 
   testWidgets('does not show the old static achievement message with real data', (tester) async {

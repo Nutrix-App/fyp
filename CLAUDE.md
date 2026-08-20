@@ -370,10 +370,14 @@ functions, koi Provider dependency nahi, standalone unit-tested
 - **Simple rule-based comparison, koi ML/AI nahi**: `DailyCalorieEntry` ab
   per-day `proteinG`/`carbsG`/`fatsG` bhi rakhta hai (pehle sirf `calories`
   tha). `HistoryData` mein 3 naye daily-goal fields hain
-  (`proteinGoalG`/`carbsGoalG`/`fatsGoalG` — dummy values Home Dashboard ke
-  dummy goals se numerically consistent hain: 120g/250g/70g, lekin actual
-  cross-Provider wiring nahi hai, har screen apni dummy data self-contained
-  rakhta hai jaisa established pattern hai).
+  (`proteinGoalG`/`carbsGoalG`/`fatsGoalG` — **2026-08-20 se** `health_
+  metrics.dart`'s `calculateMacroGoals()` (50/20/30 split) se apne dummy
+  `goalKcal` (2000) se derive hote hain, Home Dashboard ke goals se same
+  formula/same input ki wajah se numerically match karte hain, lekin
+  actual cross-Provider wiring ab bhi nahi hai — har screen apni dummy
+  data self-contained rakhta hai jaisa established pattern hai. Pehle yeh
+  literal hardcoded 120g/250g/70g the, `calorieGoal` se bilkul disconnect —
+  see "Macro Goal Targets" section neeche).
 - `calculateWeeklyNutrientAverages()` 7 dino ka average nikalta hai har
   macro ke liye. Agar average apne daily-goal ka **80% se kam** ho
   (`lowNutrientThreshold`), woh nutrient "consistently low" flag hota hai.
@@ -383,11 +387,64 @@ functions, koi Provider dependency nahi, standalone unit-tested
 - **History screen** pe "Weekly Progress" card ke turant baad ek subtle
   card dikhta hai (agar koi deficiency ho) — `AppColors.warning` tinted
   background, info-icon, "NUTRIENT INSIGHT" label. Dummy week mein protein
-  deliberately low rakha (65g avg vs 120g target, ~54%) taake feature
+  deliberately low rakha (65g avg vs 100g target, ~65%) taake feature
   dummy-data pe bhi demonstrate ho sake; carbs/fats apne goals ke qareeb
   hain (flag nahi hote).
 - Phase 4 mein `days` list real logged-meals se aayegi, formula khud-ba-khud
   kaam karega — koi extra logic nahi likhni hogi.
+
+## Macro Goal Targets (Carbs/Protein/Fats Grams) — Bug Fix
+
+**Fix ho gaya (2026-08-20).** Home Dashboard ke macro-progress-bars
+(Carbs/Protein/Fats, jaise "70 / 120g") apne **goal** (denominator) ke
+liye pehle literal hardcoded constants use kar rahe thay
+(`UserDashboardData.dummy()` mein `carbsGoalG: 250, proteinGoalG: 120,
+fatsGoalG: 70`) — `copyWith()` mein in teeno fields ke liye koi parameter
+hi nahi tha, isliye `DashboardProvider.setCalorieGoal()` (jo real,
+user-specific `calorieGoal` set karta hai — User Setup/Home-load/Edit
+Stats teeno jagah se) sirf `calorieGoal` khud update karta tha, macro
+goals hamesha 2000-kcal-wale dummy scenario pe frozen reh jaate — chahe
+user ka asal calorie goal 800 ho ya 6000, Home hamesha same "250g/120g/
+70g" dikhata tha.
+
+**Fix**: naya `lib/utils/health_metrics.dart`'s `calculateMacroGoals(int
+calorieGoal) -> MacroGoals` — fixed **50/20/30 carbs/protein/fat calorie
+split** (carbs/protein = 4 kcal/g, fat = 9 kcal/g):
+```
+carbsGoalG   = round(calorieGoal * 0.50 / 4)
+proteinGoalG = round(calorieGoal * 0.20 / 4)
+fatsGoalG    = round(calorieGoal * 0.30 / 9)
+```
+Yeh ek general-purpose split hai, per-user personalized nahi (koi
+macro-preference input abhi exist nahi karta) — sirf `calorieGoal` se
+proportional banata hai jo pehle bilkul nahi tha.
+
+- `UserDashboardData.copyWith()` mein `carbsGoalG`/`proteinGoalG`/
+  `fatsGoalG` ab proper nullable parameters hain (pehle missing the,
+  bare field-name unconditionally `this.field` resolve karta tha).
+- `DashboardProvider.setCalorieGoal(int kcal)` ab `calculateMacroGoals(kcal)`
+  call karta hai aur teeno macro goals bhi recompute kar ke `copyWith()`
+  ko deta hai — isi ek jagah se User Setup/Home-load/Edit-Stats teeno
+  paths automatically consistent ho gaye (koi alag call-site update nahi
+  karni padi).
+- `UserDashboardData.dummy()` aur `HistoryData.dummy()` (jo pehle bhi
+  hardcoded 120/250/70 the) dono ab apne dummy `calorieGoal`/`goalKcal`
+  (2000) pe `calculateMacroGoals()` apply karte hain — is se dummy values
+  thoda badal gaye: proteinGoalG 120→100, fatsGoalG 70→67 (carbsGoalG
+  250→250, coincidentally same). Isi wajah se `home_screen_test.dart`
+  aur `history_screen_test.dart` ke kuch literal-value assertions update
+  karni padin (Nutrient Insight ka "120g target" text bhi "100g target"
+  ho gaya).
+- Naya `test/health_metrics_test.dart`'s `calculateMacroGoals` group —
+  known-input exact values, do alag calorieGoals different outputs dete
+  hain (fixed-value bug regression check), aur ek "implied kcal from
+  grams roughly equals calorieGoal" round-trip test.
+
+**HistoryProvider abhi bhi** koi `setCalorieGoal`-jaisa method nahi
+rakhta (History screen data-fetch abhi bhi poori tarah dummy hai, jaisa
+Status Tracker mein already flagged) — is task ne sirf `HistoryData.
+dummy()` ko internally-consistent banaya (apne khud ke dummy `goalKcal`
+se), koi live cross-wiring add nahi ki (woh scope mein nahi tha).
 
 ## Bottom-Nav "Home" Bug — Root Cause aur Fix
 

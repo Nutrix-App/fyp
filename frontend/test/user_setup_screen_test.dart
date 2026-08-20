@@ -462,6 +462,14 @@ void main() {
     // (maintain_weight ignores the current/target weight gap entirely.)
     final dashboardData = context.read<DashboardProvider>().data;
     expect(dashboardData.calorieGoal, 2301);
+
+    // Macro goals must track this non-default calorieGoal too (regression
+    // check for the bug where they stayed frozen at the 2000-kcal dummy
+    // values regardless of the real calorieGoal) — calculateMacroGoals(2301)
+    // via the 50/20/30 split.
+    expect(dashboardData.carbsGoalG, 288);
+    expect(dashboardData.proteinGoalG, 115);
+    expect(dashboardData.fatsGoalG, 77);
   });
 
   testWidgets('shows a spinner on Complete Setup while the request is in flight', (tester) async {

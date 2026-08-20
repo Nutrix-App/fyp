@@ -110,11 +110,12 @@ void main() {
   testWidgets('shows a Nutrient Insight card for the dummy week\'s low protein', (tester) async {
     await pumpTallAndOpen(tester);
 
-    // Dummy week: protein averages 65g vs a 120g goal (~54%), well under
-    // the 80% "consistently low" threshold; carbs/fats stay near goal.
+    // Dummy week: protein averages 65g vs the 100g goal calculateMacroGoals(2000)
+    // derives (~65%), well under the 80% "consistently low" threshold;
+    // carbs/fats stay near goal.
     expect(find.text('NUTRIENT INSIGHT'), findsOneWidget);
     expect(
-      find.text('Protein intake was a bit low this week — 65g average vs 120g target.'),
+      find.text('Protein intake was a bit low this week — 65g average vs 100g target.'),
       findsOneWidget,
     );
   });

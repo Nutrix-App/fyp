@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/meal_entry.dart';
 import '../models/user_dashboard_data.dart';
+import '../utils/health_metrics.dart';
 
 /// Holds the Home Dashboard's data. Seeded with dummy values for now —
 /// Phase 4 replaces the source with a real API call and calls [setData]
@@ -48,9 +49,17 @@ class DashboardProvider extends ChangeNotifier {
 
   /// Called after User Setup completes (auto-calculated) or whenever the
   /// user changes their calorie-goal preference in Profile -> Edit Stats
-  /// (auto or custom).
+  /// (auto or custom). Macro-gram targets are recomputed alongside it (see
+  /// utils/health_metrics.dart's calculateMacroGoals) so they always stay
+  /// proportional to whatever the current calorie goal actually is.
   void setCalorieGoal(int kcal) {
-    _data = _data.copyWith(calorieGoal: kcal);
+    final macroGoals = calculateMacroGoals(kcal);
+    _data = _data.copyWith(
+      calorieGoal: kcal,
+      carbsGoalG: macroGoals.carbsGoalG,
+      proteinGoalG: macroGoals.proteinGoalG,
+      fatsGoalG: macroGoals.fatsGoalG,
+    );
     notifyListeners();
   }
 

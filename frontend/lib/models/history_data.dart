@@ -1,3 +1,4 @@
+import '../utils/health_metrics.dart';
 import 'daily_calorie_entry.dart';
 import 'log_entry.dart';
 
@@ -15,9 +16,11 @@ class HistoryData {
   final int weeklyAverageKcal;
   final int goalKcal;
 
-  // Daily macro targets — matches the Home Dashboard's dummy goals (kept
-  // numerically consistent, not actually cross-wired to DashboardProvider).
-  // Used by the Nutrient Insight card to judge the week's per-day averages.
+  // Daily macro targets — derived from goalKcal via the same 50/20/30
+  // calculateMacroGoals() split DashboardProvider uses, so they stay
+  // internally consistent (not actually cross-wired to DashboardProvider —
+  // History has its own separate dummy goalKcal). Used by the Nutrient
+  // Insight card to judge the week's per-day averages.
   final int proteinGoalG;
   final int carbsGoalG;
   final int fatsGoalG;
@@ -28,17 +31,20 @@ class HistoryData {
   /// Static placeholder data. Phase 4 replaces this with real values loaded
   /// from the backend and pushed into HistoryProvider.
   factory HistoryData.dummy() {
-    return const HistoryData(
+    const dummyGoalKcal = 2000;
+    final macroGoals = calculateMacroGoals(dummyGoalKcal);
+    return HistoryData(
       weeklyAverageKcal: 1850,
-      goalKcal: 2000,
-      proteinGoalG: 120,
-      carbsGoalG: 250,
-      fatsGoalG: 70,
-      days: [
-        // Protein is consistently under target this week (avg 65g vs
-        // 120g goal, ~54%) — deliberately dips below the 80% threshold so
-        // the Nutrient Insight card has something real to demonstrate on
-        // dummy data. Carbs/fats stay close to their goals (not flagged).
+      goalKcal: dummyGoalKcal,
+      proteinGoalG: macroGoals.proteinGoalG,
+      carbsGoalG: macroGoals.carbsGoalG,
+      fatsGoalG: macroGoals.fatsGoalG,
+      days: const [
+        // Protein is consistently under target this week (avg 65g vs the
+        // 100g goal calculateMacroGoals(2000) derives, ~65%) —
+        // deliberately dips below the 80% threshold so the Nutrient
+        // Insight card has something real to demonstrate on dummy data.
+        // Carbs/fats stay close to their goals (not flagged).
         DailyCalorieEntry(
           dayLabel: 'M',
           calories: 1800,

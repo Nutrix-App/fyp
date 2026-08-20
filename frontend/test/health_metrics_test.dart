@@ -221,4 +221,37 @@ void main() {
       expect(high, maxCalorieGoal);
     });
   });
+
+  group('calculateMacroGoals', () {
+    test('2000 kcal -> 250g carbs / 100g protein / 67g fats (50/20/30 split)', () {
+      final goals = calculateMacroGoals(2000);
+      expect(goals.carbsGoalG, 250);
+      expect(goals.proteinGoalG, 100);
+      expect(goals.fatsGoalG, 67);
+    });
+
+    test('1500 kcal scales proportionally', () {
+      final goals = calculateMacroGoals(1500);
+      expect(goals.carbsGoalG, 188); // round(1500*0.50/4) = round(187.5)
+      expect(goals.proteinGoalG, 75); // round(1500*0.20/4)
+      expect(goals.fatsGoalG, 50); // round(1500*0.30/9) = round(50.0)
+    });
+
+    test('a different calorieGoal produces different macro targets, not fixed values', () {
+      final low = calculateMacroGoals(800);
+      final high = calculateMacroGoals(3500);
+      expect(low.carbsGoalG, isNot(high.carbsGoalG));
+      expect(low.proteinGoalG, isNot(high.proteinGoalG));
+      expect(low.fatsGoalG, isNot(high.fatsGoalG));
+    });
+
+    test('calories implied by the split roughly reconstruct calorieGoal, allowing for rounding', () {
+      for (final calorieGoal in [800, 1200, 1800, 2000, 2500, 3200, 6000]) {
+        final goals = calculateMacroGoals(calorieGoal);
+        final impliedKcal =
+            goals.carbsGoalG * 4 + goals.proteinGoalG * 4 + goals.fatsGoalG * 9;
+        expect(impliedKcal, closeTo(calorieGoal, 5));
+      }
+    });
+  });
 }

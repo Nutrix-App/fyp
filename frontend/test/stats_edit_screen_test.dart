@@ -271,6 +271,15 @@ void main() {
     final rootContext = tester.element(find.text('Open'));
     expect(rootContext.read<ProfileProvider>().profile.useCustomCalorieGoal, isTrue);
     expect(rootContext.read<ProfileProvider>().profile.customCalorieGoalKcal, 1800.0);
-    expect(rootContext.read<DashboardProvider>().data.calorieGoal, 1800);
+    final dashboardData = rootContext.read<DashboardProvider>().data;
+    expect(dashboardData.calorieGoal, 1800);
+
+    // Macro goals must track this custom-override goal too — regression
+    // check for the bug where they stayed frozen at the 2000-kcal dummy
+    // values regardless of the real calorieGoal. calculateMacroGoals(1800)
+    // via the 50/20/30 split.
+    expect(dashboardData.carbsGoalG, 225);
+    expect(dashboardData.proteinGoalG, 90);
+    expect(dashboardData.fatsGoalG, 60);
   });
 }
