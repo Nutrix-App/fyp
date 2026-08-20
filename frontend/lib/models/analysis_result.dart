@@ -33,7 +33,35 @@ class AnalysisResult {
   /// [methodUsed] already encodes this 1:1 ("plate_calibrated" iff a
   /// plate was found) — a getter avoids storing the same fact twice.
   bool get plateDetected => methodUsed == 'plate_calibrated';
+
+  /// Parses ml_service's real `POST /analyze` JSON response (snake_case
+  /// keys) — see this file's top docstring for the exact shape.
+  factory AnalysisResult.fromJson(Map<String, dynamic> json) {
+    return AnalysisResult(
+      dish: json['dish'] as String? ?? '',
+      weightGrams: (json['weight_grams'] as num?)?.toDouble() ?? 0,
+      calories: (json['calories'] as num?)?.toDouble() ?? 0,
+      carbs: (json['carbs'] as num?)?.toDouble() ?? 0,
+      protein: (json['protein'] as num?)?.toDouble() ?? 0,
+      fats: (json['fats'] as num?)?.toDouble() ?? 0,
+      methodUsed: json['method_used'] as String? ?? 'estimated',
+      source: json['source'] as String? ?? 'secondary_estimate',
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
+      portionSize: json['portion_size'] as String? ?? 'medium',
+      foodRatio: (json['food_ratio'] as num?)?.toDouble() ?? 0,
+    );
+  }
 }
+
+/// Below this confidence (0-100), the classifier's best guess isn't
+/// trustworthy enough to show as a result. The model has no "not food"
+/// class — predict_dish() always forces a pick among its 10 known
+/// dishes, even for a photo of something else entirely — so a low score
+/// is the only signal available that the photo probably isn't one of
+/// them. Not tuned against real photos yet (same pending-tuning caveat
+/// as reference_data.py's get_portion_grams() thresholds and
+/// plate_detection.py's filters) — a reasonable starting value.
+const minConfidenceForResult = 40.0;
 
 /// dish key -> human-readable name, matching CLAUDE.md's 10 target classes.
 const Map<String, String> dishDisplayNames = {

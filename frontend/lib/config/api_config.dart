@@ -11,6 +11,13 @@ class ApiConfig {
   // the backend), or `10.0.2.2` for the Android emulator.
   static const String baseUrl = 'http://192.168.1.107:5000';
 
+  // ml_service (Python/FastAPI) base URL — POST /analyze is called
+  // directly from the app, not proxied through the Node backend (see
+  // CLAUDE.md's "Camera/Log Flow -> ml_service Connect" section for the
+  // reasoning). Same host/LAN-IP caveat as [baseUrl] applies; ml_service
+  // listens on its own port (8000), separate from the Node backend.
+  static const String mlServiceBaseUrl = 'http://192.168.1.107:8000';
+
   // Google Cloud Console "Web application" OAuth client — passed as
   // google_sign_in's `serverClientId` on every platform (Android/iOS/web),
   // so the ID token's `aud` claim is always this value. The backend

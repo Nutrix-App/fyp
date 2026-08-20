@@ -32,7 +32,7 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 | Frontend | Flutter |
 | State Management | **Provider** |
 | Backend (main API) | **Node.js / Express** — auth, MongoDB, business logic, routing |
-| ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. Node backend isay internally call karta hai jab image analyze karni ho. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai) |
+| ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **CORRECTION (2026-08-20)**: yeh line pehle kehti thi "Node backend isay internally call karta hai" — woh kabhi implement nahi hua tha (dead `ML_SERVICE_URL` config tha, Node se koi call nahi thi). Ab **Flutter app seedha ml_service ko call karta hai** `POST /analyze` ke liye (Node bypass), dekho "Camera/Log Flow → ml_service Connect" section neeche. |
 | Database | MongoDB Atlas |
 | Classification Model | EfficientNet-B0 (timm), 10 classes, **94.86% test accuracy** — TRAINED |
 | Segmentation Model | SMP UNet + ResNet34 encoder, binary mask, **91.85% IoU** — TRAINED |
@@ -1189,6 +1189,106 @@ hai, `test-image/test_iamge.jpg`, jo aloo-mutter-jaisi hai). Isliye gulab
 jamun pe real-photo verification nahi ho saki — agar zaroori ho to user
 se ek gulab jamun photo supply karwani hogi future verification ke liye.
 
+## Camera/Log Flow → ml_service Connect
+
+**Add ho gaya (2026-08-20).** Camera capture → Analyzing → Confirm & Log
+flow ab poori tarah real hai — pehle poora flow mock tha
+(`dummyAnalysisResult` hardcoded constant), `Analyzing` screen ka 2.5s
+delay bhi simulated tha, koi real network call nahi thi (yeh gap
+explicitly confirm kiya gaya tha is session ke ek pehle "ml_service
+connectivity investigation" mein).
+
+**Architecture decision — DEVIATION FLAGGED**: task-spec ne explicitly
+kaha "image ko ml_service ke POST /analyze endpoint pe bhejo" — matlab
+**Flutter app seedha ml_service ko call karta hai**, Node backend ko
+bypass karke. Yeh Tech Stack table ki purani line se deviate karta hai
+(jo kehti thi "Node backend internally call karta hai") — us line ko
+upar correct kar diya gaya hai. Practically farq nahi parta kyunke woh
+purani line kabhi implement hi nahi hui thi (dead `ML_SERVICE_URL` env
+var, koi Node→ml_service call kabhi nahi thi — confirm kiya gaya tha is
+session ke connectivity-investigation mein), lekin **flag kar rahe hain
+taake yeh silent-drift na lage** — agar future mein Node-proxied
+architecture chahiye ho (e.g. auth/rate-limiting ml_service call pe
+lagani ho, ya ml_service ka URL client se hide karna ho), woh alag task
+hai.
+
+**`lib/config/api_config.dart`** — naya `ApiConfig.mlServiceBaseUrl`
+(`http://192.168.1.107:8000`) — same LAN-IP jo `baseUrl` (Node) use
+karta hai, alag port (8000, ml_service ka apna). Physical-device testing
+ke liye same caveat jo `baseUrl` ka hai.
+
+**`lib/services/analyze_service.dart`** (naya) — `AnalyzeService`,
+established pattern follow karta hai (`AuthService`/`UserService`/
+`MealService` jaisa): injectable `http.Client`, `AuthException` reuse
+kiya (naya exception-type nahi banaya, jaisa `MealService`/`UserService`
+bhi karte hain — "API call fail hui" hi represent karta hai, auth-specific
+nahi). `analyzeImage(Uint8List)` — `http.MultipartRequest` se image
+`multipart/form-data` mein POST karta hai (`file` field), koi Bearer
+token nahi (ml_service ka apna auth nahi hai). **Error-shape farq**:
+Node backend `{message, errors}` deta hai, lekin FastAPI ka
+`HTTPException` default `{detail: "..."}` deta hai — `AnalyzeService`
+ka apna `_errorMessage()` isi `detail` field ko parse karta hai (Node
+services ke `message`-based parser se alag).
+
+**`lib/models/analysis_result.dart`** — naya `AnalysisResult.fromJson()`
+factory, ml_service ke real `/analyze` response (snake_case keys:
+`dish`, `weight_grams`, `calories`, `carbs`, `protein`, `fats`,
+`method_used`, `source`, `confidence`, `portion_size`, `food_ratio`)
+parse karta hai. Naya `minConfidenceForResult` const (40.0) —
+**heuristic, real photos se abhi tune nahi hua** (reference_data.py ke
+`get_portion_grams()` thresholds aur plate_detection.py ke filters jaisa
+hi flagged/pending-tuning caveat). Zaroori tha kyunke ml_service ka
+`predict_dish()` **kabhi "not food" nahi bolta** — hamesha apne 10 fixed
+classes mein se ek best-guess deta hai, chahe photo mein koi supported
+dish ho ya na ho. Isliye "koi food detect na ho" ka koi real backend
+signal exist nahi karta — low-confidence hi sirf available proxy hai.
+
+**`lib/screens/analyzing_screen.dart`** (rewrite) — purana simulated
+2.5s `Future.delayed` hata diya, ab `AnalyzeService.analyzeImage()`
+real call karta hai `initState()` se. Teen states:
+- **Loading** — purani "AI ANALYZING..." badge UI unchanged.
+- **Success (confidence >= 40%)** — `ConfirmLogScreen(imageBytes:,
+  initialResult: result)` pe `pushReplacement` (Analyzing screen ko
+  stack se hata deta hai, back-button se wapis Analyzing pe na aaye).
+- **Error** (backend down, unreadable image, ya low-confidence) — naya
+  `_AnalysisErrorCard` widget (dark-themed, existing photo-overlay ke
+  sath consistent) — error message + "Retry" (`_runAnalysis()` dobara)
+  + "Back" (`Navigator.pop()`, LogScreen pe wapis, dobara photo lene ke
+  liye) buttons. **Koi crash nahi** — `AuthException` catch hoti hai,
+  aur low-confidence case explicitly check hoti hai (crash/exception
+  nahi, bas ek alag branch).
+
+**`POST /api/meals` — ALREADY EXISTED, naya endpoint nahi banaya.**
+Task-spec ne poochha tha "check karo... agar nahi hai to banao" —
+verify kiya (`backend/routes/mealRoutes.js` mein already tha, pichle
+"Meal Logging Backend + Dashboard Integration" task se, 2026-08-20 ka hi
+ek pehla pass) — poori tarah functional hai, koi naya kaam nahi kiya.
+"Confirm & Log" button bhi already `MealService.logMeal()` se wired tha
+usi pehle pass mein — is task ne sirf uska INPUT (real `AnalysisResult`
+vs dummy) badla, button ki apni wiring untouched hai.
+
+**Tests**: `test/services/analyze_service_test.dart` (naya, 4 tests —
+multipart-request shape + full-response parsing, FastAPI `detail`-shape
+400 error, generic-message 500, network-failure). `test/
+analyzing_screen_test.dart` (naya, 7 tests — loading badge, high-
+confidence success navigates with real data, low-confidence shows error
+without navigating, backend-down shows clear error/no-crash, 400
+unreadable-image shows specific detail message, Retry-after-failure
+succeeds, Back pops to camera). `test/support/fake_analyze_service.dart`
+(naya test-double, established `fakeMealService`/`fakeUserService`
+pattern). Poori suite (296 tests) pass, `flutter analyze` clean.
+
+**Live end-to-end verification (2026-08-20)** — real ml_service server
+(`uvicorn`) + real Node backend dono chala kar poora chain curl se test
+kiya: `POST /analyze` (real test-image/test_iamge.jpg) → real result
+(`aloo_mutter`, 99.6% confidence, `plate_calibrated`, 250g/275kcal) →
+usi result se `POST /api/meals` (throwaway test-account) → `GET
+/api/meals` confirm karta hai sahi totals ke sath → account delete
+(cleanup). Sab expected shape/values ke sath match hua, koi manual
+Flutter-app run zaroori nahi tha kyunke poori chain (ml_service se
+Node tak) independently curl se verify ho gayi — Flutter side ka apna
+hissa (AnalyzeService → MealService) already unit/widget-tested hai.
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -1201,18 +1301,21 @@ se ek gulab jamun photo supply karwani hogi future verification ke liye.
       User Setup, Home Dashboard, History, Camera capture (Log -> Analyzing -> Confirm & Log),
       Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
       (UI shell only). Sab Provider-backed dummy/static data pe hain, koi backend call nahi.
-- [ ] Backend setup (Node backend still needs to call ml_service's /analyze endpoint — that's Phase 4)
+- [x] Backend setup — **DECISION**: Node backend ml_service ko internally
+      call NAHI karta (purana plan tha, kabhi implement nahi hua) —
+      Flutter app seedha ml_service ko `POST /analyze` call karta hai,
+      dekho "Camera/Log Flow → ml_service Connect" section above.
 - [~] Frontend-backend integration — Signup/Login/Google-Sign-In/Forgot-
       Password/Reset-Password/User-Setup/Home-Dashboard-load/Session-
       Persistence(Splash-routing)/Sign-Out/Account-Deletion/Meal-Logging
       (POST-GET-PATCH-DELETE /api/meals + Home Dashboard consumption
-      data) connected (2026-08-19/20, see "Phase 4 (Shuru)", "User Setup
-      + Home Dashboard Real Backend Se Connect", "Session Persistence,
-      Setup-State Routing, Sign Out Fix, Account Deletion", aur "Meal
-      Logging Backend + Dashboard Integration" sections above). Baaki
-      abhi dummy hain: History screen data-fetch, Profile screen ke
+      data)/Camera-Log-Flow (real `POST /analyze` -> Confirm & Log ->
+      real meal-log persist) connected (2026-08-19/20, see "Phase 4
+      (Shuru)", "User Setup + Home Dashboard Real Backend Se Connect",
+      "Session Persistence, Setup-State Routing, Sign Out Fix, Account
+      Deletion", "Meal Logging Backend + Dashboard Integration", aur
+      "Camera/Log Flow → ml_service Connect" sections above). Baaki abhi
+      dummy hain: History screen data-fetch, Profile screen ke
       settings-only fields (theme/2FA/biometrics/reminders — backend
-      mein exist hi nahi karte abhi), `/analyze` call from Confirm & Log
-      (photo abhi bhi dummy `AnalysisResult` use karti hai — is task ne
-      sirf uske baad ka persistence-step wire kiya).
+      mein exist hi nahi karte abhi).
 - [ ] Testing

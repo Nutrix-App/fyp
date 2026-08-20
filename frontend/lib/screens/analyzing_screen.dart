@@ -2,41 +2,67 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../models/analysis_result.dart';
+import '../services/analyze_service.dart';
+import '../services/auth_service.dart' show AuthException;
 import '../theme/app_colors.dart';
 import 'confirm_log_screen.dart';
 
-/// Analyzing/loading step between Capture and Result. The delay here is
-/// simulated (2.5s, matching CLAUDE.md's documented real backend latency
-/// of 2-3s) — Phase 4 replaces this with the actual POST /analyze call
-/// and shows this same UI while awaiting the response.
+/// Analyzing/loading step between Capture and Result — calls ml_service's
+/// real `POST /analyze` while showing this UI (see CLAUDE.md's "Camera/Log
+/// Flow -> ml_service Connect" section).
 class AnalyzingScreen extends StatefulWidget {
-  const AnalyzingScreen({super.key, required this.imageBytes});
+  const AnalyzingScreen({super.key, required this.imageBytes, this.analyzeService});
 
   final Uint8List imageBytes;
+
+  /// Injectable for tests — defaults to a real [AnalyzeService] in production.
+  final AnalyzeService? analyzeService;
 
   @override
   State<AnalyzingScreen> createState() => _AnalyzingScreenState();
 }
 
 class _AnalyzingScreenState extends State<AnalyzingScreen> {
+  late final AnalyzeService _analyzeService = widget.analyzeService ?? AnalyzeService();
+
+  String? _errorMessage;
+
   @override
   void initState() {
     super.initState();
-    _simulateAnalysis();
+    _runAnalysis();
   }
 
-  Future<void> _simulateAnalysis() async {
-    await Future.delayed(const Duration(milliseconds: 2500));
-    if (!mounted) return;
+  Future<void> _runAnalysis() async {
+    setState(() => _errorMessage = null);
 
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (_, animation, __) => ConfirmLogScreen(imageBytes: widget.imageBytes),
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
+    try {
+      final result = await _analyzeService.analyzeImage(widget.imageBytes);
+      if (!mounted) return;
+
+      if (result.confidence < minConfidenceForResult) {
+        setState(() {
+          _errorMessage =
+              "Couldn't confidently identify a supported dish in this photo. "
+              'Try a clearer, closer shot of the food.';
+        });
+        return;
+      }
+
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (_, animation, __) =>
+              ConfirmLogScreen(imageBytes: widget.imageBytes, initialResult: result),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    }
   }
 
   @override
@@ -48,7 +74,15 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
         children: [
           Image.memory(widget.imageBytes, fit: BoxFit.cover),
           Container(color: Colors.black.withValues(alpha: 0.55)),
-          const Center(child: _AnalyzingBadge()),
+          Center(
+            child: _errorMessage != null
+                ? _AnalysisErrorCard(
+                    message: _errorMessage!,
+                    onRetry: _runAnalysis,
+                    onBack: () => Navigator.of(context).pop(),
+                  )
+                : const _AnalyzingBadge(),
+          ),
         ],
       ),
     );
@@ -84,6 +118,55 @@ class _AnalyzingBadge extends StatelessWidget {
               fontSize: 13,
               letterSpacing: 0.5,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AnalysisErrorCard extends StatelessWidget {
+  const _AnalysisErrorCard({required this.message, required this.onRetry, required this.onBack});
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 32),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 32),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              OutlinedButton(
+                onPressed: onBack,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white38),
+                ),
+                child: const Text('Back'),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
           ),
         ],
       ),
