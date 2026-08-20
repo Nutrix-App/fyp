@@ -15,6 +15,9 @@ ml_service/__pycache__/
 *.pyc
 ml_service/*.egg-info/
 
+# Ad-hoc/personal test scripts — not part of the committed test suite
+ml_service/batch_test.py
+
 # --- Trained model weights (too large for git) ---
 *.pth
 *.pt
