@@ -3,16 +3,35 @@
 Estimation section for the pipeline this implements.
 """
 
+from fastapi import HTTPException
 from PIL import Image
 
 from config.reference_data import REFERENCE_DATA, calculate_nutrition, get_portion_grams
 from services.inference import predict_dish, predict_mask
 from services.plate_detection import detect_plate, plate_mask
 
+# predict_dish() has no "not food" class — it always force-picks one of its
+# 10 known dishes, even for a photo with no food in it at all. The
+# segmentation model's mask coverage is a much better signal for that case:
+# spot-checked against 4 genuinely non-food images (app UI screenshots) and
+# 5 real food photos (in-scope and out-of-scope dishes alike) — coverage
+# was exactly 0.00% every time for the non-food images and 13-38% every
+# time for real food. Not validated against a large/diverse dataset yet
+# (same pending-tuning caveat as this project's other heuristic
+# thresholds), but the separation was clean enough to act on.
+NOT_FOOD_MASK_COVERAGE_THRESHOLD = 0.03
+
 
 def analyze_image(image: Image.Image) -> dict:
     dish_key, confidence = predict_dish(image)
     mask = predict_mask(image)  # 256x256 binary, food=1
+
+    food_pixel_coverage = mask.sum() / mask.size
+    if food_pixel_coverage < NOT_FOOD_MASK_COVERAGE_THRESHOLD:
+        raise HTTPException(
+            status_code=422,
+            detail="No food detected in this photo. Please take a clear photo of a plate of food.",
+        )
 
     plate = detect_plate(image, size=mask.shape[0])
 

@@ -109,6 +109,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a photo with no food in it (422, ml_service\'s segmentation-mask check) shows a clear error',
+    (tester) async {
+      await pumpAndOpen(
+        tester,
+        analyzeService: failingAnalyzeService(
+          statusCode: 422,
+          detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No food detected in this photo. Please take a clear photo of a plate of food.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Back'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('an unreadable-image 400 shows the backend\'s specific detail message', (
     tester,
   ) async {

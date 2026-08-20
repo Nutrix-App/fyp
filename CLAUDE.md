@@ -1289,6 +1289,101 @@ Flutter-app run zaroori nahi tha kyunke poori chain (ml_service se
 Node tak) independently curl se verify ho gayi — Flutter side ka apna
 hissa (AnalyzeService → MealService) already unit/widget-tested hai.
 
+## Out-of-Scope-Dish Misclassification — Investigation + Tier-1 Fix
+
+**Investigate + fix ho gaya (2026-08-20).** User ne khud manual testing
+mein pakda — apne curated 12-image out-of-scope test-set (haleem, plain
+pulao, motichoor laddu, paneer jamun, rasgulla, sooji halwa — koi bhi in
+10 supported classes mein nahi hai) pe app **haleem ko biryani** aur
+**paneer-jamun/rasgulla/laddu ko gulab jamun** bata raha tha.
+
+**Root cause verify kiya real data se** (guess nahi, actual classifier
+run kiya sab 12 images pe): `predict_dish()` (`ml_service/services/
+inference.py`) mein **koi "not food"/"unknown dish" class exist nahi
+karta** — softmax hamesha apne fixed 10 classes mein se ek best-guess
+force-pick karta hai, chahe photo mein koi supported dish ho ya bilkul
+kuch aur. Results:
+
+| Actual dish | Predicted | Confidence |
+|---|---|---|
+| Haleem (x3) | **biryani** | 95.9%, 90.7%, 57.2% |
+| Haleem (x1) | aloo_mutter | 66.0% |
+| Plain chicken pulao (x2) | **biryani** | 99.8%, 99.9% |
+| Motichoor laddu | **gulab_jamun** | 100.0% |
+| Paneer jamun (pink) | **gulab_jamun** | 93.3% |
+| Rasgulla | **gulab_jamun** | 99.9% |
+| Sooji halwa (x3) | aloo_mutter / gajar_ka_halwa | 94.8%, 96.0%, 96.5% |
+
+**Critical finding — confidence-threshold approach (jo pichle task mein
+banaya gaya tha, `minConfidenceForResult = 40.0`) is problem ko catch
+NAHI karta.** 11 of these 12 misclassifications 57%+ confidence pe aate
+hain — kayi 90-100% pe. Model out-of-scope dishes pe **confidently
+galat** hota hai, uncertain nahi. Top-2 softmax margin bhi try kiya
+(kya model do classes ke beech "torn" tha) — usme bhi koi farq nahi
+mila (confident-right aur confident-wrong dono ~90-99pt margins dikhate
+hain). Yeh well-known deep-learning phenomenon hai (overconfidence on
+out-of-distribution inputs) — koi bug nahi, expected behavior hai closed-
+set classifiers ka bina explicit "other" class ke.
+
+**Related, separate finding**: isi investigation mein ek GENUINE
+in-scope image (`Aloo_Mutter_6.jpg` — clear, well-lit, textbook aloo
+mutter photo) bhi **gulab_jamun** (68.6%) predict hui, sahi
+`aloo_mutter` sirf 28.3% pe doosre number pe tha. Yeh out-of-scope
+problem se alag hai — real accuracy gap hai kisi in-scope photos pe bhi,
+flagged for FYP report/future retraining discussion, is task ka scope
+nahi tha ise fix karna.
+
+**Tier 1 — "Is there food in this photo at all?" — FIXED, free, koi
+retraining nahi.** `predict_mask()` (UNet segmentation) ka whole-image
+food-pixel-coverage already ek strong, already-computed signal nikla:
+4 genuinely non-food images (`design/` folder ke app UI screenshots) pe
+coverage **0.00%** har baar, aur 5 real food photos (in-scope aur
+out-of-scope dono) pe **13-38%** har baar — clean separation, spot-
+checked real data se (large dataset pe validated nahi, same pending-
+tuning caveat jo project ke baaki heuristic thresholds ka hai).
+
+`ml_service/services/analyze.py` mein naya `NOT_FOOD_MASK_COVERAGE_
+THRESHOLD = 0.03` (3%) — agar `mask.sum()/mask.size` isse kam ho,
+`HTTPException(422, detail="No food detected in this photo. Please
+take a clear photo of a plate of food.")` raise hoti hai, classification
+onward (plate-detect, nutrition-calc) skip ho jata hai. **Flutter side
+koi naya code nahi likhna para** — `AnalyzeService`/`AnalyzingScreen`
+ka pehle se bana error-handling (pichle task se) 422 ko generically
+handle kar leta hai (`AuthException` + `_AnalysisErrorCard` UI, Retry/
+Back). Naya test add hua (`analyzing_screen_test.dart`, "a photo with
+no food in it (422)...") is exact scenario ko explicitly lock karta hai.
+Live-verify kiya real HTTP endpoint se: non-food screenshot → 422 sahi
+message ke sath; haleem (real food, out-of-scope) → still 200 (Tier 1
+sahi se sirf "no food" case pe trigger hota hai, real-food-wrong-dish
+case ko through jaane deta hai, jo Tier 2 ka scope hai).
+
+**Tier 2 — "Food hai, lekin supported 10 mein se nahi" — UNSOLVED, user
+se decision chahiye.** Confidence/margin dono proven-unreliable hain is
+ke liye (upar dekho). Reliable fix ke liye **training data/embeddings
+is repo mein available nahi** (koi training notebook/dataset checked-in
+nahi hai — models kahin aur train hue thay) — isliye embedding-distance
+/Mahalanobis-style OOD detection is session mein feasible nahi tha.
+Asal/correct fix: classifier ko ek 11th **"other"** class ke sath
+retrain/fine-tune karna, negative examples use karke (yehi haleem/
+laddu/rasgulla/pulao photos jo already `test-image/` mein hain, exactly
+is purpose ke liye acha starting set hain) — lekin yeh naya training
+data, training pipeline (jo is repo mein nahi hai), retraining time, aur
+re-evaluation maangta hai — is session ka scope nahi, **user se explicit
+go-ahead chahiye** agar yeh pursue karna ho (data-collection + retrain +
+re-evaluate, alag task).
+
+**Filhal ka safety net**: `ConfirmLogScreen`'s existing "Not right?
+Change dish" manual-correction picker (pichle "Confirm & Log Screen"
+task se) hi Tier-2-miss ka real fallback hai — user result dekh kar
+khud correct kar sakta hai. `minConfidenceForResult` (40%) unchanged
+chhoda — genuinely-low-confidence cases (chahe rare hon) ke liye abhi
+bhi kaam ka hai, sirf iske "OOD-detection" wale intended-use ko yahan
+explicitly disprove kiya gaya hai data se.
+
+**Tests**: `analyzing_screen_test.dart` mein naya 422/"no food" test
+(8 tests total ab is file mein). Poori suite (297 tests) pass,
+`flutter analyze` clean.
+
 ## Status Tracker
 
 - [x] Classification model trained

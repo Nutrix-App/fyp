@@ -18,6 +18,10 @@ ml_service/*.egg-info/
 # Ad-hoc/personal test scripts — not part of the committed test suite
 ml_service/batch_test.py
 
+# batch_test.py's local-testing working copies — not part of the
+# committed test-image set
+ml_service/test-image/testimage*.jpg
+
 # --- Trained model weights (too large for git) ---
 *.pth
 *.pt
