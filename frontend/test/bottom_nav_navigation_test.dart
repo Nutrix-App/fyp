@@ -7,6 +7,7 @@ import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 
+import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 
@@ -40,6 +41,7 @@ void main() {
             'isSetupComplete': true,
           },
         ),
+        mealService: fakeMealService(),
         tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
       ),
     ),

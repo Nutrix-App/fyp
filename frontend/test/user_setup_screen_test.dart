@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/user_setup_screen.dart';
+import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 
+import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 
@@ -15,14 +17,20 @@ void main() {
 
   // HomeScreen (navigated to right after a successful "Complete Setup")
   // reads from these providers, same as main.dart's MultiProvider, and
-  // fires its own GET /api/users/me — [userService] backs that too.
+  // fires its own GET /api/users/me + GET /api/meals — [userService]/
+  // [mealService] back those too.
   //
-  // userService/tokenStorage default to safe fakes (never the real,
-  // network/platform-channel-touching services) — only tests that reach
-  // _onCompleteSetup's backend call need to think about this at all, but
-  // defaulting it here means an unrelated future test can't accidentally
-  // hang on a real network call just by tapping "Complete Setup".
-  Widget wrapPushed({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
+  // userService/mealService/tokenStorage default to safe fakes (never the
+  // real, network/platform-channel-touching services) — only tests that
+  // reach _onCompleteSetup's backend call need to think about this at all,
+  // but defaulting it here means an unrelated future test can't
+  // accidentally hang on a real network call just by tapping "Complete
+  // Setup".
+  Widget wrapPushed({
+    UserService? userService,
+    MealService? mealService,
+    FakeTokenStorage? tokenStorage,
+  }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
@@ -36,6 +44,7 @@ void main() {
                 MaterialPageRoute(
                   builder: (_) => UserSetupScreen(
                     userService: userService ?? fakeUserService(),
+                    mealService: mealService ?? fakeMealService(),
                     tokenStorage: tokenStorage ?? loggedInTokenStorage(),
                   ),
                 ),
@@ -51,13 +60,16 @@ void main() {
   Future<void> pumpTallAndOpen(
     WidgetTester tester, {
     UserService? userService,
+    MealService? mealService,
     FakeTokenStorage? tokenStorage,
   }) async {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrapPushed(userService: userService, tokenStorage: tokenStorage));
+    await tester.pumpWidget(
+      wrapPushed(userService: userService, mealService: mealService, tokenStorage: tokenStorage),
+    );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }

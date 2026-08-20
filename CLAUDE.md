@@ -883,6 +883,161 @@ backend-error (SnackBar + no-navigate), aur Sign-Out cancel bhi cover
 karte hain. `auth_service_test.dart`/`user_service_test.dart` mein
 `statusCode` aur `deleteAccount` ke naye tests add hue.
 
+## Meal Logging Backend + Dashboard Integration
+
+**Add ho gaya (2026-08-20).** Home Dashboard ka `caloriesConsumed`/macros/
+`Today's Meals` pehle `DashboardProvider`'s hardcoded dummy data se aata
+tha (koi meal-log endpoint hi nahi tha). Ab poori tarah real hai — ek
+meal `Confirm & Log` se save hoti hai, aur Home usay `GET /api/meals` se
+fetch karta hai.
+
+**FoodNutrition collection — audit finding (check kiya, assume nahi
+kiya).** Task ne explicitly puchha tha ke ek `FoodNutrition` collection
+already MongoDB mein maujood thi (account-deletion audit mein pehle
+dikhi thi) — kya woh `reference_data.py` se overlap karti hai. Live
+Atlas cluster query kiya: `foodnutritions` collection **empty hai (0
+docs)**, aur poori backend codebase mein `require(...FoodNutrition...)`
+sirf model-file ke andar hi hai, kahin aur nahi. Matlab yeh dead/unused
+code hai — kabhi wire hi nahi hua, `ml_service/config/reference_data.py`
+hi asal source-of-truth hai. Delete nahi kiya (yeh is task ka call nahi
+tha), lekin future cleanup ke liye flag kiya hua hai.
+
+**MealLog schema** (`backend/models/MealLog.js`) — `userId` (indexed,
+required), `dishName`, `confidence`, `portionSize` (enum
+small/medium/large, required), `foodRatio`, `plateDetected`,
+`estimatedGrams` (required), `calories` (required), `protein`/`carbs`/
+`fats`, `mealType` (enum breakfast/lunch/dinner/snack, required —
+**task-spec se deliberate addition**, spec ki field-list mein nahi tha,
+lekin Confirm & Log screen already meal-type collect karti hai aur Home
+ke per-meal-type cards ko iske bina populate nahi kiya ja sakta),
+`imageUrl`, `isManuallyAdjusted` (default false), `loggedAt` (default
+now, indexed). Compound index `(userId, loggedAt)`.
+
+**Nutrition values immutable snapshot hain** — jaise task ne kaha,
+calculate hone ke baad kabhi recompute nahi hoti (na `PATCH` pe, na
+kisi read pe) — jo values save hui woh permanently wahi rehti hain.
+
+**PKT timezone decision** (`backend/utils/pktDate.js`) — "today's
+meals" ka day-boundary **PKT (UTC+5, fixed, no DST)** se decide hota
+hai, UTC se nahi (project Pakistan-targeted hai). `loggedAt` khud normal
+UTC `Date` hi rehta hai (koi schema change nahi) — sirf query-range
+construction PKT-aware hai (`pktDayRange(dateStr)` ek PKT calendar-day
+ko sahi UTC instant-range mein convert karta hai). Write aur read dono
+isi logic se consistent hain (verified: ek meal `23:59:59 PKT` pe aur
+ek `00:00:01 PKT` pe — dono apne sahi din mein aate hain, Jest tests aur
+live curl dono se confirm kiya).
+
+**Endpoints** (`backend/routes/mealRoutes.js` + `mealController.js`,
+sab `protect` middleware ke peeche, response `id` field use karta hai
+`_id` ki jagah, `__v` hata diya):
+- `POST /api/meals` — dishName/portionSize/estimatedGrams/calories
+  validate karta hai, created meal return karta hai.
+- `GET /api/meals?date=YYYY-MM-DD` — omit ho to aaj (PKT) default,
+  `{ meals: [...], totals: {calories, protein, carbs, fats} }` return
+  karta hai.
+- `DELETE /api/meals/:id` — ownership check, dusre user ki meal ke liye
+  **404 deta hai, 403 nahi** (established pattern, `deleteMe`/account-
+  deletion se — taake IDs enumerate na ho sakein).
+- `PATCH /api/meals/:id` — dish/portion correction ke liye,
+  `isManuallyAdjusted = true` set karta hai. **Decision**: Node
+  ml_service ka `reference_data.py` call nahi kar sakta (alag language/
+  process), isliye recalculated values **client se accept** hoti hain
+  (Flutter side `dishReferenceData` const map se, jaisa Confirm & Log
+  screen ka dish-correction feature already karta hai) — backend sirf
+  persist karta hai, dobara calculate nahi karta.
+
+**ml_service `/analyze` response extension** (`ml_service/services/
+analyze.py`) — `portion_size`/`food_ratio`/`plate_detected` fields add
+hue response mein (values already internally compute ho rahi thin,
+sirf return nahi ho rahi thin) — **additive-only change**, classification/
+segmentation/plate-detection/nutrition-math ka koi logic nahi chheda.
+
+**`app.js`/`index.js` refactor** — Express app ab `app.js` mein hai
+(no `.listen()`/`connectDB()`), `index.js` sirf thin bootstrapper hai.
+Yeh isliye kiya taake Jest/Supertest `app.js` ko real server start kiye
+bina test kar sakein (`mongodb-memory-server` ke sath). Live-verified
+refactor ke baad bhi sab endpoints identically kaam kar rahe hain.
+
+**Backend tests** — naya test-infra (`jest`, `mongodb-memory-server`,
+`supertest` add hue, pehle koi backend test hi nahi tha).
+`tests/mealLog.model.test.js` (schema validation) +
+`tests/meals.routes.test.js` (sab 4 endpoints, auth-failures, ownership
+checks, PKT-boundary edge cases, account-deletion cascade regression) —
+**45/45 pass**.
+
+**Frontend — MealService** (`lib/services/meal_service.dart`) —
+`AuthService`/`UserService` jaisa hi pattern (injectable `http.Client`,
+`AuthException` with `statusCode`). `logMeal()`/`getMealsForDate()`/
+`deleteMeal()`/`updateMeal()`.
+
+**Frontend — Dashboard refresh** — `HomeScreen._loadDashboard()` (pehle
+`_loadProfile()` tha) ab `GET /api/users/me` ke baad `GET /api/meals`
+bhi fetch karta hai, `meal_aggregation.dart`'s `aggregateMealCards()`
+(pure function, `health_metrics.dart`/`nutrient_insight.dart` jaisa
+pattern) se 4 fixed meal-type cards banata hai. Loading/error+Retry
+state HomeScreen ke apne `_isLoading`/`_errorMessage` mein hi hai
+(`DashboardProvider` passive data-holder hi rehta hai, jaisa har doosra
+provider is codebase mein) — task ke "loading/error states" requirement
+ko isi tarah satisfy kiya.
+
+**`recommendedKcal` per-meal-type** — koi real backend concept nahi hai
+is ke liye abhi. Client-side fixed proportional split hai
+(`calorieGoal` ka 20/30/35/15% — Breakfast/Lunch/Dinner/Snack),
+purani dummy-data ke exact same ratios preserve karta hai — explicit
+design decision, kyunke koi per-meal-type budget backend mein exist
+nahi karta.
+
+**Achievement message** — `applyMealsForToday()` real data load hone
+par purana static "Great job..." achievement banner hamesha clear kar
+deta hai (`clearAchievementMessage: true`). Koi real achievement-system
+nahi hai abhi, isliye woh hardcoded claim unconditionally dikhana
+misleading hota.
+
+**Cross-screen refresh mechanism** — `ConfirmLogScreen` meal log karne
+ke baad sirf `Navigator.popUntil((route) => route.isFirst)` karta hai;
+`HomeScreen` Flutter ka standard `RouteAware`/`RouteObserver` pattern
+use karta hai (`routeObserver`, `lib/navigation/route_names.dart` mein
+define hua, `main.dart`'s `MaterialApp.navigatorObservers` mein wired)
+— `didPopNext()` fire hote hi `_loadDashboard()` dobara chalta hai.
+Isi wajah se naya-logged meal aur updated totals **app-restart ke
+bina** dikhte hain, chahe Home tak wapis kisi bhi route se aaya ho.
+
+**Confirm & Log screen** — `_confirmAndLog()` ab real
+`MealService.logMeal()` call karta hai (confidence/foodRatio/
+plateDetected sab pass hote hain, kuch bhi drop nahi hota), loading
+spinner (button ke andar) aur error banner (`AuthErrorBanner`) ke
+sath. Purana "Backend integration comes in Phase 4" snackbar poori
+tarah hata diya gaya.
+
+**Live end-to-end verification (2026-08-20)** — throwaway test-account
+se poora cycle curl se chalaya: signup → POST meal → GET shows it with
+correct totals → PATCH (isManuallyAdjusted becomes true, fields update)
+→ DELETE → GET confirms gone → account delete → confirm token 401'd →
+MongoDB directly query kiya, us user ki 0 MealLogs bachi (cascade
+verified). Flutter side: `flutter analyze` clean, poori `flutter test`
+suite (283 tests) pass.
+
+**Frontend tests** — `meal_service_test.dart` (10 tests), `meal_
+aggregation_test.dart` (7 tests), `test/support/fake_meal_service.dart`
+(naya test-double, `fakeUserService`/`fakeGoogleAuthService` jaisa
+pattern). `home_screen_test.dart` mein poori tarah rewrite hui — purani
+dummy-data assertions (760 kcal, 145/250g carbs, static achievement
+banner) hata di gayin kyunke ab real `mealService`-driven data hai; naya
+fixed 2-meal fixture (Breakfast 350kcal + Lunch 600kcal) use karta hai
+jo purane dummy meal-card numbers (400/350, 600/600, 700/-, 300/-)
+reproduce karta hai taake minimal-disruption rahe. `GET /api/meals
+wiring` group naya add hua (error+Retry, aur `RouteAware`/`didPopNext`
+refresh-on-return behavior). `splash_screen_test.dart`/
+`login_screen_test.dart`/`signup_screen_test.dart`/
+`user_setup_screen_test.dart`/`bottom_nav_navigation_test.dart` sab mein
+`mealService` param thread kiya (established `userService`/
+`tokenStorage` injection pattern follow karte hue) taake koi bhi test
+jo Home tak pahunchti hai real network call pe hang na ho.
+`confirm_log_screen_test.dart` mein purana "shows info snackbar" test
+replace ho gaya real logging-behavior tests se (success→pops to root +
+exact POST-body assertion, loading spinner, backend-error banner,
+missing-token handling).
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -898,12 +1053,15 @@ karte hain. `auth_service_test.dart`/`user_service_test.dart` mein
 - [ ] Backend setup (Node backend still needs to call ml_service's /analyze endpoint — that's Phase 4)
 - [~] Frontend-backend integration — Signup/Login/Google-Sign-In/Forgot-
       Password/Reset-Password/User-Setup/Home-Dashboard-load/Session-
-      Persistence(Splash-routing)/Sign-Out/Account-Deletion connected
-      (2026-08-19/20, see "Phase 4 (Shuru)", "User Setup + Home
-      Dashboard Real Backend Se Connect", aur "Session Persistence,
-      Setup-State Routing, Sign Out Fix, Account Deletion" sections
-      above). Baaki abhi dummy hain: History screen data-fetch, Profile
-      screen ke settings-only fields (theme/2FA/biometrics/reminders — backend mein exist
-      hi nahi karte abhi), meal-log consumption data (Home ke
-      calories-consumed/macros/meals), `/analyze` call from Confirm & Log.
+      Persistence(Splash-routing)/Sign-Out/Account-Deletion/Meal-Logging
+      (POST-GET-PATCH-DELETE /api/meals + Home Dashboard consumption
+      data) connected (2026-08-19/20, see "Phase 4 (Shuru)", "User Setup
+      + Home Dashboard Real Backend Se Connect", "Session Persistence,
+      Setup-State Routing, Sign Out Fix, Account Deletion", aur "Meal
+      Logging Backend + Dashboard Integration" sections above). Baaki
+      abhi dummy hain: History screen data-fetch, Profile screen ke
+      settings-only fields (theme/2FA/biometrics/reminders — backend
+      mein exist hi nahi karte abhi), `/analyze` call from Confirm & Log
+      (photo abhi bhi dummy `AnalysisResult` use karti hai — is task ne
+      sirf uske baad ka persistence-step wire kiya).
 - [ ] Testing

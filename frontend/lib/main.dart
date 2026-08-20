@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'navigation/route_names.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/history_provider.dart';
 import 'providers/profile_provider.dart';
@@ -26,6 +27,7 @@ class NutriXApp extends StatelessWidget {
         title: 'NutriX',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        navigatorObservers: [routeObserver],
         home: const SplashScreen(),
       ),
     );

@@ -1,7 +1,8 @@
 /// Shape matches ml_service's POST /analyze response:
 /// {dish, weight_grams, calories, carbs, protein, fats, method_used,
-/// source, confidence}. `dish` is the reference_data.py key (e.g.
-/// "biryani"), not a display name. `confidence` is 0-100.
+/// source, confidence, portion_size, food_ratio, plate_detected}. `dish`
+/// is the reference_data.py key (e.g. "biryani"), not a display name.
+/// `confidence` is 0-100.
 class AnalysisResult {
   const AnalysisResult({
     required this.dish,
@@ -13,6 +14,8 @@ class AnalysisResult {
     required this.methodUsed,
     required this.source,
     required this.confidence,
+    required this.portionSize,
+    required this.foodRatio,
   });
 
   final String dish;
@@ -24,6 +27,12 @@ class AnalysisResult {
   final String methodUsed; // "plate_calibrated" | "estimated"
   final String source; // "USDA_FoodData_Central" | "secondary_estimate"
   final double confidence; // 0-100
+  final String portionSize; // "small" | "medium" | "large"
+  final double foodRatio; // 0-1, raw food/plate (or food/image) pixel ratio
+
+  /// [methodUsed] already encodes this 1:1 ("plate_calibrated" iff a
+  /// plate was found) — a getter avoids storing the same fact twice.
+  bool get plateDetected => methodUsed == 'plate_calibrated';
 }
 
 /// dish key -> human-readable name, matching CLAUDE.md's 10 target classes.
@@ -56,6 +65,8 @@ const dummyAnalysisResult = AnalysisResult(
   methodUsed: 'plate_calibrated',
   source: 'secondary_estimate',
   confidence: 92.4,
+  portionSize: 'medium', // matches biryani's 300g "medium" tier
+  foodRatio: 0.22, // synthetic — within the medium tier's 0.15-0.30 band
 );
 
 class DishNutritionPer100g {
@@ -153,10 +164,11 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
 
 /// Recalculates calories/macros for [newDish], keeping [current]'s
 /// weightGrams constant — mirrors reference_data.py's calculate_nutrition()
-/// (per_100g x weight/100, rounded to 1 decimal). methodUsed and confidence
-/// are left as-is: they describe the photo's weight estimate, not the dish
-/// identity, so a manual dish correction doesn't change them. `source` DOES
-/// change, since it's a per-dish reference-data property.
+/// (per_100g x weight/100, rounded to 1 decimal). methodUsed, confidence,
+/// portionSize, and foodRatio are left as-is: they describe the photo's
+/// weight estimate, not the dish identity, so a manual dish correction
+/// doesn't change them. `source` DOES change, since it's a per-dish
+/// reference-data property.
 AnalysisResult recalculateForDish({required AnalysisResult current, required String newDish}) {
   final per100g = dishReferenceData[newDish];
   if (per100g == null) return current;
@@ -174,5 +186,7 @@ AnalysisResult recalculateForDish({required AnalysisResult current, required Str
     methodUsed: current.methodUsed,
     source: per100g.source,
     confidence: current.confidence,
+    portionSize: current.portionSize,
+    foodRatio: current.foodRatio,
   );
 }

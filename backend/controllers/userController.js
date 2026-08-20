@@ -77,15 +77,16 @@ const updateSetup = async (req, res) => {
 // @route DELETE /api/users/me
 // Deletes the authenticated user's account and all data tied to it.
 // MealLog is the only collection referencing users (see MealLog.js's
-// `user` field) — FoodNutrition is a global reference table, not
-// per-user, so nothing to cascade there. Meal-log photos are referenced
-// by URL only (MealLog.imageUrl); there's no image-storage integration
-// wired up yet (Cloudinary is still unconfirmed — see CLAUDE.md), so
-// there's nothing else to clean up on that front.
+// `userId` field) — FoodNutrition is a global reference table, not
+// per-user, so nothing to cascade there (it's also currently unused/empty
+// — see CLAUDE.md). Meal-log photos are referenced by URL only
+// (MealLog.imageUrl); there's no image-storage integration wired up yet
+// (Cloudinary is still unconfirmed), so there's nothing else to clean up
+// on that front.
 const deleteMe = async (req, res) => {
   const userId = req.user._id;
 
-  await MealLog.deleteMany({ user: userId });
+  await MealLog.deleteMany({ userId });
   await User.findByIdAndDelete(userId);
 
   res.status(200).json({ message: 'Account deleted successfully' });

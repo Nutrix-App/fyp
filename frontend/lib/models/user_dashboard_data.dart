@@ -35,20 +35,32 @@ class UserDashboardData {
   final String? achievementMessage;
   final List<MealEntry> meals;
 
-  UserDashboardData copyWith({String? userName, int? calorieGoal}) {
+  UserDashboardData copyWith({
+    String? userName,
+    int? calorieGoal,
+    int? caloriesConsumed,
+    int? carbsConsumedG,
+    int? proteinConsumedG,
+    int? fatsConsumedG,
+    List<MealEntry>? meals,
+    String? achievementMessage,
+    bool clearAchievementMessage = false,
+  }) {
     return UserDashboardData(
       userName: userName ?? this.userName,
       dateLabel: dateLabel,
       calorieGoal: calorieGoal ?? this.calorieGoal,
-      caloriesConsumed: caloriesConsumed,
-      carbsConsumedG: carbsConsumedG,
+      caloriesConsumed: caloriesConsumed ?? this.caloriesConsumed,
+      carbsConsumedG: carbsConsumedG ?? this.carbsConsumedG,
       carbsGoalG: carbsGoalG,
-      proteinConsumedG: proteinConsumedG,
+      proteinConsumedG: proteinConsumedG ?? this.proteinConsumedG,
       proteinGoalG: proteinGoalG,
-      fatsConsumedG: fatsConsumedG,
+      fatsConsumedG: fatsConsumedG ?? this.fatsConsumedG,
       fatsGoalG: fatsGoalG,
-      meals: meals,
-      achievementMessage: achievementMessage,
+      meals: meals ?? this.meals,
+      achievementMessage: clearAchievementMessage
+          ? null
+          : (achievementMessage ?? this.achievementMessage),
     );
   }
 

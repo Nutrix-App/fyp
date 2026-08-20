@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
@@ -24,14 +25,16 @@ import 'home_screen.dart';
 /// progress header here reflects the real 3-step flow instead of Figma's
 /// "Step X of 4".
 class UserSetupScreen extends StatefulWidget {
-  const UserSetupScreen({super.key, this.userService, this.tokenStorage});
+  const UserSetupScreen({super.key, this.userService, this.tokenStorage, this.mealService});
 
   /// Injectable for tests — defaults to real [UserService]/
-  /// [SecureTokenStorage] in production. Also forwarded to the [HomeScreen]
-  /// this screen navigates to on success, so its own GET /api/users/me
-  /// fetch uses the same (test-controllable) instances.
+  /// [SecureTokenStorage]/[MealService] in production. Also forwarded to
+  /// the [HomeScreen] this screen navigates to on success, so its own
+  /// GET /api/users/me + GET /api/meals fetches use the same
+  /// (test-controllable) instances.
   final UserService? userService;
   final TokenStorage? tokenStorage;
+  final MealService? mealService;
 
   @override
   State<UserSetupScreen> createState() => _UserSetupScreenState();
@@ -67,6 +70,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   late final UserService _userService = widget.userService ?? UserService();
   late final TokenStorage _tokenStorage =
       widget.tokenStorage ?? SecureTokenStorage();
+  late final MealService _mealService = widget.mealService ?? MealService();
 
   static const _cmPerInch = 2.54;
   static const _kgPerLb = 0.45359237;
@@ -433,6 +437,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           pageBuilder: (_, animation, __) => HomeScreen(
             userService: _userService,
             tokenStorage: _tokenStorage,
+            mealService: _mealService,
           ),
           transitionsBuilder: (_, animation, __, child) =>
               FadeTransition(opacity: animation, child: child),

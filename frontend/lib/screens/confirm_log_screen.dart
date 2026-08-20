@@ -3,16 +3,29 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../models/analysis_result.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/auth_error_banner.dart';
+import '../widgets/loading_button_child.dart';
 
 /// Post-analysis confirm/edit screen — design/confirm and log.png.
 /// Loaded with a dummy AnalysisResult shaped exactly like ml_service's
-/// POST /analyze response; Phase 4 replaces the dummy source with the
-/// real API call. "Confirm & Log" doesn't hit the backend yet (Phase 4
-/// wires POST /api/meals or similar) — it just confirms locally.
+/// POST /analyze response — the real /analyze call still isn't wired
+/// into the app (that's separate, not-yet-started work; see CLAUDE.md).
+/// "Confirm & Log" itself IS wired to the real backend (POST
+/// /api/meals), so whatever AnalysisResult this screen currently holds
+/// (dummy or, once /analyze is wired, real) gets persisted.
 class ConfirmLogScreen extends StatefulWidget {
-  const ConfirmLogScreen({super.key, this.initialResult, this.imageBytes});
+  const ConfirmLogScreen({
+    super.key,
+    this.initialResult,
+    this.imageBytes,
+    this.mealService,
+    this.tokenStorage,
+  });
 
   /// Defaults to the dummy Chicken Biryani result if not provided (e.g.
   /// when opened directly for preview/testing purposes).
@@ -21,6 +34,11 @@ class ConfirmLogScreen extends StatefulWidget {
   /// The photo captured on the previous (real) capture step, if any.
   /// Falls back to a placeholder banner when null.
   final Uint8List? imageBytes;
+
+  /// Injectable for tests — defaults to real [MealService]/
+  /// [SecureTokenStorage] in production.
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   @override
   State<ConfirmLogScreen> createState() => _ConfirmLogScreenState();
@@ -39,6 +57,11 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   String _mealType = 'dinner';
   double? _manualCalories;
   bool _isManuallyCorrected = false;
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  late final MealService _mealService = widget.mealService ?? MealService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
 
   @override
   void initState() {
@@ -169,10 +192,48 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     }
   }
 
-  void _confirmAndLog() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Logged! Backend integration comes in Phase 4.')),
-    );
+  Future<void> _confirmAndLog() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) {
+        throw const AuthException('Please log in again.');
+      }
+
+      final displayName = dishDisplayNames[_result.dish] ?? _result.dish;
+      final displayCalories = _manualCalories ?? _result.calories;
+
+      await _mealService.logMeal(
+        token: token,
+        dishName: displayName,
+        portionSize: _result.portionSize,
+        estimatedGrams: _result.weightGrams,
+        calories: displayCalories,
+        protein: _result.protein,
+        carbs: _result.carbs,
+        fats: _result.fats,
+        confidence: _result.confidence,
+        foodRatio: _result.foodRatio,
+        plateDetected: _result.plateDetected,
+        mealType: _mealType,
+        isManuallyAdjusted: _isManuallyCorrected || _manualCalories != null,
+      );
+      if (!mounted) return;
+
+      // Back to Home (skips the Log/Analyzing screens still on the
+      // stack) — HomeScreen's RouteAware.didPopNext() picks up from
+      // here and refetches, so the new meal and updated totals show up
+      // without needing an app restart.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -350,16 +411,20 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
+                      AuthErrorBanner(message: _errorMessage),
                       ElevatedButton(
-                        onPressed: _confirmAndLog,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(Icons.check_circle_outline_rounded, size: 20),
-                            SizedBox(width: 8),
-                            Text('Confirm & Log'),
-                          ],
+                        onPressed: _isLoading ? null : _confirmAndLog,
+                        child: LoadingButtonChild(
+                          isLoading: _isLoading,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: const [
+                              Icon(Icons.check_circle_outline_rounded, size: 20),
+                              SizedBox(width: 8),
+                              Text('Confirm & Log'),
+                            ],
+                          ),
                         ),
                       ),
                     ],

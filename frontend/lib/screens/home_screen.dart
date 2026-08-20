@@ -5,11 +5,13 @@ import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
+import '../utils/meal_aggregation.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/macro_progress_bar.dart';
@@ -20,21 +22,23 @@ import 'nutribot_screen.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.userService, this.tokenStorage});
+  const HomeScreen({super.key, this.userService, this.tokenStorage, this.mealService});
 
   /// Injectable for tests — defaults to real [UserService]/
-  /// [SecureTokenStorage] in production.
+  /// [SecureTokenStorage]/[MealService] in production.
   final UserService? userService;
   final TokenStorage? tokenStorage;
+  final MealService? mealService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with RouteAware {
   late final UserService _userService = widget.userService ?? UserService();
   late final TokenStorage _tokenStorage =
       widget.tokenStorage ?? SecureTokenStorage();
+  late final MealService _mealService = widget.mealService ?? MealService();
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -42,10 +46,34 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    _loadDashboard();
   }
 
-  Future<void> _loadProfile() async {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<void>) {
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  /// Fires when a route pushed on top of Home gets popped and Home
+  /// becomes visible again (e.g. Log -> Analyzing -> Confirm & Log ->
+  /// back to Home after logging a meal) — refetch so the new meal and
+  /// updated totals show up without needing an app restart.
+  @override
+  void didPopNext() {
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -80,6 +108,19 @@ class _HomeScreenState extends State<HomeScreen> {
         );
         dashboard.setCalorieGoal(calorieGoal.round());
       }
+
+      final mealsForDate = await _mealService.getMealsForDate(token: token);
+      if (!mounted) return;
+      dashboard.applyMealsForToday(
+        caloriesConsumed: mealsForDate.totals.calories.round(),
+        carbsConsumedG: mealsForDate.totals.carbs.round(),
+        proteinConsumedG: mealsForDate.totals.protein.round(),
+        fatsConsumedG: mealsForDate.totals.fats.round(),
+        mealCards: aggregateMealCards(
+          meals: mealsForDate.meals,
+          calorieGoal: dashboard.data.calorieGoal,
+        ),
+      );
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -147,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: _loadProfile,
+                onPressed: _loadDashboard,
                 child: const Text('Retry'),
               ),
             ],

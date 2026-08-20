@@ -1,0 +1,260 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../config/api_config.dart';
+import 'auth_service.dart' show AuthException;
+
+/// Mirrors the `meal` object `backend/controllers/mealController.js`
+/// returns from every endpoint (`id` not `_id`, no internal fields).
+class MealLogEntry {
+  const MealLogEntry({
+    required this.id,
+    required this.dishName,
+    this.confidence,
+    required this.portionSize,
+    this.foodRatio,
+    this.plateDetected,
+    required this.estimatedGrams,
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fats,
+    required this.mealType,
+    this.imageUrl,
+    required this.isManuallyAdjusted,
+    required this.loggedAt,
+  });
+
+  final String id;
+  final String dishName;
+  final double? confidence;
+  final String portionSize; // "small" | "medium" | "large"
+  final double? foodRatio;
+  final bool? plateDetected;
+  final double estimatedGrams;
+  final double calories;
+  final double protein;
+  final double carbs;
+  final double fats;
+  final String mealType; // "breakfast" | "lunch" | "dinner" | "snack"
+  final String? imageUrl;
+  final bool isManuallyAdjusted;
+  final DateTime loggedAt;
+
+  factory MealLogEntry.fromJson(Map<String, dynamic> json) {
+    return MealLogEntry(
+      id: json['id']?.toString() ?? '',
+      dishName: json['dishName'] as String? ?? '',
+      confidence: (json['confidence'] as num?)?.toDouble(),
+      portionSize: json['portionSize'] as String? ?? '',
+      foodRatio: (json['foodRatio'] as num?)?.toDouble(),
+      plateDetected: json['plateDetected'] as bool?,
+      estimatedGrams: (json['estimatedGrams'] as num?)?.toDouble() ?? 0,
+      calories: (json['calories'] as num?)?.toDouble() ?? 0,
+      protein: (json['protein'] as num?)?.toDouble() ?? 0,
+      carbs: (json['carbs'] as num?)?.toDouble() ?? 0,
+      fats: (json['fats'] as num?)?.toDouble() ?? 0,
+      mealType: json['mealType'] as String? ?? '',
+      imageUrl: json['imageUrl'] as String?,
+      isManuallyAdjusted: json['isManuallyAdjusted'] as bool? ?? false,
+      loggedAt: DateTime.tryParse(json['loggedAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+    );
+  }
+}
+
+class MealTotals {
+  const MealTotals({
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fats,
+  });
+
+  final double calories;
+  final double protein;
+  final double carbs;
+  final double fats;
+
+  factory MealTotals.fromJson(Map<String, dynamic> json) {
+    return MealTotals(
+      calories: (json['calories'] as num?)?.toDouble() ?? 0,
+      protein: (json['protein'] as num?)?.toDouble() ?? 0,
+      carbs: (json['carbs'] as num?)?.toDouble() ?? 0,
+      fats: (json['fats'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class MealsForDate {
+  const MealsForDate({required this.meals, required this.totals});
+
+  final List<MealLogEntry> meals;
+  final MealTotals totals;
+
+  factory MealsForDate.fromJson(Map<String, dynamic> json) {
+    final mealsJson = json['meals'] as List<dynamic>? ?? const [];
+    return MealsForDate(
+      meals: mealsJson.map((m) => MealLogEntry.fromJson(m as Map<String, dynamic>)).toList(),
+      totals: MealTotals.fromJson(json['totals'] as Map<String, dynamic>? ?? const {}),
+    );
+  }
+}
+
+/// Talks to the Node/Express meal-log API (`backend/routes/mealRoutes.js`)
+/// — same injectable-[http.Client], `AuthException`-with-`statusCode`,
+/// Bearer-token pattern as [AuthService]/[UserService].
+class MealService {
+  MealService({http.Client? client, String? baseUrl})
+    : _client = client ?? http.Client(),
+      _baseUrl = baseUrl ?? ApiConfig.baseUrl;
+
+  final http.Client _client;
+  final String _baseUrl;
+
+  Future<MealLogEntry> logMeal({
+    required String token,
+    required String dishName,
+    required String portionSize,
+    required double estimatedGrams,
+    required double calories,
+    double? protein,
+    double? carbs,
+    double? fats,
+    double? confidence,
+    double? foodRatio,
+    bool? plateDetected,
+    required String mealType,
+    String? imageUrl,
+    bool? isManuallyAdjusted,
+  }) async {
+    final json = await _send(
+      'POST',
+      '/api/meals',
+      token: token,
+      body: {
+        'dishName': dishName,
+        'portionSize': portionSize,
+        'estimatedGrams': estimatedGrams,
+        'calories': calories,
+        if (protein != null) 'protein': protein,
+        if (carbs != null) 'carbs': carbs,
+        if (fats != null) 'fats': fats,
+        if (confidence != null) 'confidence': confidence,
+        if (foodRatio != null) 'foodRatio': foodRatio,
+        if (plateDetected != null) 'plateDetected': plateDetected,
+        'mealType': mealType,
+        if (imageUrl != null) 'imageUrl': imageUrl,
+        if (isManuallyAdjusted != null) 'isManuallyAdjusted': isManuallyAdjusted,
+      },
+    );
+    return MealLogEntry.fromJson(json['meal'] as Map<String, dynamic>);
+  }
+
+  /// [date] is a YYYY-MM-DD string (PKT calendar day) — omit for today.
+  Future<MealsForDate> getMealsForDate({required String token, String? date}) async {
+    final path = date != null ? '/api/meals?date=$date' : '/api/meals';
+    final json = await _send('GET', path, token: token);
+    return MealsForDate.fromJson(json);
+  }
+
+  Future<void> deleteMeal({required String token, required String id}) async {
+    await _send('DELETE', '/api/meals/$id', token: token);
+  }
+
+  /// Only the fields being corrected need to be passed — mirrors
+  /// [UserService.updateSetup]'s partial-update shape. The backend can't
+  /// recompute macros itself (that logic lives in ml_service's
+  /// reference_data.py), so recalculated values must come from the
+  /// caller (see `recalculateForDish()` in analysis_result.dart).
+  Future<MealLogEntry> updateMeal({
+    required String token,
+    required String id,
+    String? dishName,
+    String? portionSize,
+    double? estimatedGrams,
+    double? calories,
+    double? protein,
+    double? carbs,
+    double? fats,
+    String? mealType,
+    String? imageUrl,
+  }) async {
+    final json = await _send(
+      'PATCH',
+      '/api/meals/$id',
+      token: token,
+      body: {
+        if (dishName != null) 'dishName': dishName,
+        if (portionSize != null) 'portionSize': portionSize,
+        if (estimatedGrams != null) 'estimatedGrams': estimatedGrams,
+        if (calories != null) 'calories': calories,
+        if (protein != null) 'protein': protein,
+        if (carbs != null) 'carbs': carbs,
+        if (fats != null) 'fats': fats,
+        if (mealType != null) 'mealType': mealType,
+        if (imageUrl != null) 'imageUrl': imageUrl,
+      },
+    );
+    return MealLogEntry.fromJson(json['meal'] as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    required String token,
+    Map<String, dynamic>? body,
+  }) async {
+    final headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'};
+    final uri = Uri.parse('$_baseUrl$path');
+
+    late final http.Response response;
+    try {
+      final Future<http.Response> future;
+      switch (method) {
+        case 'GET':
+          future = _client.get(uri, headers: headers);
+        case 'DELETE':
+          future = _client.delete(uri, headers: headers);
+        case 'PATCH':
+          future = _client.patch(uri, headers: headers, body: jsonEncode(body ?? const {}));
+        default:
+          future = _client.post(uri, headers: headers, body: jsonEncode(body ?? const {}));
+      }
+      response = await future.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw const AuthException('The request timed out. Please try again.');
+    } on http.ClientException {
+      throw const AuthException(
+        'Could not connect to the server. Check your connection and try again.',
+      );
+    }
+
+    Map<String, dynamic> json;
+    try {
+      json = response.body.isEmpty
+          ? const {}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw const AuthException('Unexpected server response. Please try again.');
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json;
+    }
+
+    throw AuthException(_errorMessage(json), statusCode: response.statusCode);
+  }
+
+  String _errorMessage(Map<String, dynamic> json) {
+    final errors = json['errors'];
+    if (errors is List && errors.isNotEmpty) {
+      final first = errors.first;
+      if (first is Map && first['msg'] is String) {
+        return first['msg'] as String;
+      }
+    }
+    return json['message'] as String? ?? 'Something went wrong. Please try again.';
+  }
+}

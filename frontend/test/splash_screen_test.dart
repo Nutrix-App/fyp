@@ -10,32 +10,47 @@ import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/splash_screen.dart';
+import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 
+import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 
 void main() {
   // HomeScreen/UserSetupScreen (both possible Splash destinations for a
   // logged-in user) read from these providers, same as main.dart's
-  // MultiProvider.
-  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
+  // MultiProvider. HomeScreen also fires its own GET /api/meals on load,
+  // hence the default [mealService] — otherwise a test landing on Home
+  // would hit the real network and hang.
+  Widget wrap({
+    UserService? userService,
+    MealService? mealService,
+    FakeTokenStorage? tokenStorage,
+  }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
     ],
     child: MaterialApp(
-      home: SplashScreen(userService: userService, tokenStorage: tokenStorage),
+      home: SplashScreen(
+        userService: userService,
+        mealService: mealService ?? fakeMealService(),
+        tokenStorage: tokenStorage,
+      ),
     ),
   );
 
   Future<void> pumpAndWaitForSplash(
     WidgetTester tester, {
     UserService? userService,
+    MealService? mealService,
     FakeTokenStorage? tokenStorage,
   }) async {
-    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage));
+    await tester.pumpWidget(
+      wrap(userService: userService, mealService: mealService, tokenStorage: tokenStorage),
+    );
     // The splash's own 2s timer, then the resulting network call settling.
     await tester.pumpAndSettle(const Duration(seconds: 3));
   }

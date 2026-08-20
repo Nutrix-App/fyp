@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/meal_entry.dart';
 import '../models/user_dashboard_data.dart';
 
 /// Holds the Home Dashboard's data. Seeded with dummy values for now —
@@ -17,6 +18,31 @@ class DashboardProvider extends ChangeNotifier {
 
   void setUserName(String name) {
     _data = _data.copyWith(userName: name);
+    notifyListeners();
+  }
+
+  /// Called after GET /api/meals resolves (Home Dashboard load, or a
+  /// refresh triggered by returning from Confirm & Log) — [mealCards] is
+  /// the already-aggregated per-meal-type list (see
+  /// utils/meal_aggregation.dart's aggregateMealCards()). No real
+  /// achievement-system exists yet, so the old static "Great job..."
+  /// message is cleared rather than left showing a claim real data can't
+  /// back up.
+  void applyMealsForToday({
+    required int caloriesConsumed,
+    required int carbsConsumedG,
+    required int proteinConsumedG,
+    required int fatsConsumedG,
+    required List<MealEntry> mealCards,
+  }) {
+    _data = _data.copyWith(
+      caloriesConsumed: caloriesConsumed,
+      carbsConsumedG: carbsConsumedG,
+      proteinConsumedG: proteinConsumedG,
+      fatsConsumedG: fatsConsumedG,
+      meals: mealCards,
+      clearAchievementMessage: true,
+    );
     notifyListeners();
   }
 

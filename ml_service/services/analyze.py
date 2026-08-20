@@ -45,4 +45,10 @@ def analyze_image(image: Image.Image) -> dict:
         "method_used": method_used,
         "source": REFERENCE_DATA[dish_key]["source"],
         "confidence": round(confidence * 100, 1),  # 0-100 scale
+        # Exposed for the Node backend to persist alongside each meal log
+        # (accuracy analysis in the FYP report) — these were already
+        # computed above, just not returned before.
+        "portion_size": category,  # "small" | "medium" | "large"
+        "food_ratio": round(area_ratio, 4),
+        "plate_detected": plate is not None,
     }

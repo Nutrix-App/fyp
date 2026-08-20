@@ -6,12 +6,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/navigation/route_names.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
+import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 
+import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 
@@ -48,9 +51,7 @@ void main() {
   // Default mock GET /api/users/me response: real name (so the wiring is
   // genuinely exercised), but null setup-stats — the calorie-goal-calc
   // guard then skips overwriting DashboardProvider.calorieGoal, leaving it
-  // at DashboardProvider's own dummy seed (2000) so the existing
-  // dummy-data assertions below stay meaningful without hardcoding a
-  // calorie-math result here too.
+  // at DashboardProvider's own dummy seed (2000).
   UserService defaultUserService() => fakeUserService(
     initial: {
       'id': '1',
@@ -67,15 +68,56 @@ void main() {
     },
   );
 
-  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
+  // Breakfast + Lunch logged (350 + 600 kcal), Dinner/Snack not logged —
+  // chosen to land on the exact same per-meal-type numbers the old dummy
+  // data used, so "Today's Meals" assertions below stay meaningful; the
+  // top-level totals (950/70/110/30) are now the real, consistent sum of
+  // these two meals, which the old, disconnected dummy numbers never
+  // actually were.
+  List<Map<String, dynamic>> defaultMeals() => [
+    {
+      'id': 'm1',
+      'dishName': 'Oatmeal',
+      'portionSize': 'small',
+      'estimatedGrams': 200,
+      'calories': 350,
+      'protein': 30,
+      'carbs': 40,
+      'fats': 10,
+      'mealType': 'breakfast',
+      'isManuallyAdjusted': false,
+      'loggedAt': '2026-08-20T03:00:00.000Z',
+    },
+    {
+      'id': 'm2',
+      'dishName': 'Chicken Biryani',
+      'portionSize': 'medium',
+      'estimatedGrams': 300,
+      'calories': 600,
+      'protein': 40,
+      'carbs': 70,
+      'fats': 20,
+      'mealType': 'lunch',
+      'isManuallyAdjusted': false,
+      'loggedAt': '2026-08-20T08:00:00.000Z',
+    },
+  ];
+
+  Widget wrap({
+    UserService? userService,
+    MealService? mealService,
+    FakeTokenStorage? tokenStorage,
+  }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
     ],
     child: MaterialApp(
+      navigatorObservers: [routeObserver],
       home: HomeScreen(
         userService: userService ?? defaultUserService(),
+        mealService: mealService ?? fakeMealService(meals: defaultMeals()),
         tokenStorage: tokenStorage ?? (FakeTokenStorage()..savedToken = 'test-token'),
       ),
     ),
@@ -84,41 +126,46 @@ void main() {
   Future<void> pumpTall(
     WidgetTester tester, {
     UserService? userService,
+    MealService? mealService,
     FakeTokenStorage? tokenStorage,
   }) async {
     tester.view.physicalSize = const Size(400, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage));
+    await tester.pumpWidget(
+      wrap(userService: userService, mealService: mealService, tokenStorage: tokenStorage),
+    );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows greeting, date, and calorie summary from dummy data', (tester) async {
+  testWidgets('shows greeting, date, and real calorie summary', (tester) async {
     await pumpTall(tester);
 
     expect(find.text('Hi Scheeza!'), findsOneWidget);
     expect(find.text(_todayLabel()), findsOneWidget);
-    expect(find.text('1240'), findsOneWidget); // remaining = 2000 - 760
+    expect(find.text('1050'), findsOneWidget); // remaining = 2000 - 950
     expect(find.textContaining('2000'), findsWidgets);
-    expect(find.textContaining('760'), findsWidgets);
+    expect(find.textContaining('950'), findsWidgets);
   });
 
-  testWidgets('shows macro progress rows', (tester) async {
+  testWidgets('shows macro progress rows summed from logged meals', (tester) async {
     await pumpTall(tester);
 
     expect(find.text('Carbs'), findsOneWidget);
-    expect(find.text('145 / 250g'), findsOneWidget);
+    expect(find.text('110 / 250g'), findsOneWidget);
     expect(find.text('Protein'), findsOneWidget);
-    expect(find.text('120 / 120g'), findsOneWidget);
+    expect(find.text('70 / 120g'), findsOneWidget);
     expect(find.text('Fats'), findsOneWidget);
-    expect(find.text('42 / 70g'), findsOneWidget);
+    expect(find.text('30 / 70g'), findsOneWidget);
   });
 
-  testWidgets('shows the achievement banner when present', (tester) async {
+  testWidgets('does not show the old static achievement message with real data', (tester) async {
     await pumpTall(tester);
 
-    expect(find.text('Great job! You hit your protein goal today.'), findsOneWidget);
+    // No real achievement-system exists yet — showing the old hardcoded
+    // claim regardless of actual progress would be misleading.
+    expect(find.textContaining('Great job!'), findsNothing);
   });
 
   testWidgets("shows Today's Meals with logged and not-logged states", (tester) async {
@@ -137,6 +184,12 @@ void main() {
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('Snack'), findsOneWidget);
     expect(find.text('Not logged yet'), findsNWidgets(2));
+  });
+
+  testWidgets('no meals logged today shows all four cards as not-logged', (tester) async {
+    await pumpTall(tester, mealService: fakeMealService());
+
+    expect(find.text('Not logged yet'), findsNWidgets(4));
   });
 
   testWidgets("not-logged meal cards' + button navigates to the Log screen", (
@@ -235,9 +288,6 @@ void main() {
       );
 
       expect(find.text('Hi Aisha!'), findsOneWidget);
-      // caloriesConsumed/macros/meals stay DashboardProvider's own dummy
-      // seed — this task only wires name + calorie-goal, not meal-log
-      // consumption data (a separate, not-yet-built backend piece).
       expect(find.textContaining('2000'), findsNothing); // goal changed
     });
 
@@ -291,6 +341,73 @@ void main() {
 
       expect(find.text('Please log in again.'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
+    });
+  });
+
+  group('GET /api/meals wiring', () {
+    testWidgets('a meals-fetch failure surfaces through the same error+Retry state', (
+      tester,
+    ) async {
+      await pumpTall(
+        tester,
+        mealService: failingMealService(statusCode: 500, message: 'Could not load meals.'),
+      );
+
+      expect(find.text('Could not load meals.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
+    testWidgets('Home becoming visible again after a pushed route refetches meals', (
+      tester,
+    ) async {
+      var callCount = 0;
+      final mealService = MealService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          if (request.method != 'GET') {
+            return http.Response(jsonEncode({'message': 'unused'}), 200);
+          }
+          callCount++;
+          // Second (and later) call reflects a newly-logged meal.
+          final meals = callCount == 1
+              ? <Map<String, dynamic>>[]
+              : [
+                  {
+                    'id': 'new',
+                    'dishName': 'Gulab Jamun',
+                    'portionSize': 'small',
+                    'estimatedGrams': 30,
+                    'calories': 96,
+                    'protein': 2,
+                    'carbs': 12,
+                    'fats': 4,
+                    'mealType': 'snack',
+                    'isManuallyAdjusted': false,
+                    'loggedAt': '2026-08-20T10:00:00.000Z',
+                  },
+                ];
+          final totals = callCount == 1
+              ? {'calories': 0, 'protein': 0, 'carbs': 0, 'fats': 0}
+              : {'calories': 96, 'protein': 2, 'carbs': 12, 'fats': 4};
+          return http.Response(jsonEncode({'meals': meals, 'totals': totals}), 200);
+        }),
+      );
+
+      await pumpTall(tester, mealService: mealService);
+      expect(callCount, 1);
+      expect(find.text('Not logged yet'), findsNWidgets(4));
+
+      // Simulate navigating away and back (e.g. the Log flow) — pushing
+      // then popping a route on top of Home is what triggers
+      // RouteAware.didPopNext().
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const SizedBox()));
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pumpAndSettle();
+
+      expect(callCount, 2);
+      expect(find.text('Not logged yet'), findsNWidgets(3)); // Snack now logged
     });
   });
 }

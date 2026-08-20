@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
@@ -13,12 +14,13 @@ import 'onboarding_screen.dart';
 import 'user_setup_screen.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, this.userService, this.tokenStorage});
+  const SplashScreen({super.key, this.userService, this.tokenStorage, this.mealService});
 
   /// Injectable for tests — defaults to real [UserService]/
-  /// [SecureTokenStorage] in production.
+  /// [SecureTokenStorage]/[MealService] in production.
   final UserService? userService;
   final TokenStorage? tokenStorage;
+  final MealService? mealService;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -39,6 +41,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   late final UserService _userService = widget.userService ?? UserService();
   late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+  late final MealService _mealService = widget.mealService ?? MealService();
 
   @override
   void initState() {
@@ -97,8 +100,16 @@ class _SplashScreenState extends State<SplashScreen>
       if (!mounted) return;
       _goTo(
         profile.isSetupComplete
-            ? HomeScreen(userService: _userService, tokenStorage: _tokenStorage)
-            : UserSetupScreen(userService: _userService, tokenStorage: _tokenStorage),
+            ? HomeScreen(
+                userService: _userService,
+                tokenStorage: _tokenStorage,
+                mealService: _mealService,
+              )
+            : UserSetupScreen(
+                userService: _userService,
+                tokenStorage: _tokenStorage,
+                mealService: _mealService,
+              ),
       );
     } on AuthException catch (e) {
       if (e.statusCode == 401) {

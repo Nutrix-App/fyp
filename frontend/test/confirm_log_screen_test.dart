@@ -3,9 +3,15 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:nutrix/screens/confirm_log_screen.dart';
+import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
+
+import 'support/fake_meal_service.dart';
+import 'support/fake_token_storage.dart';
 
 // Minimal valid 1x1 PNG so Image.memory can actually decode it in tests.
 final Uint8List _fakeImageBytes = base64Decode(
@@ -13,14 +19,23 @@ final Uint8List _fakeImageBytes = base64Decode(
 );
 
 void main() {
-  Widget wrap() => const MaterialApp(home: ConfirmLogScreen());
+  Widget wrap({MealService? mealService, FakeTokenStorage? tokenStorage}) => MaterialApp(
+    home: ConfirmLogScreen(
+      mealService: mealService ?? fakeMealService(),
+      tokenStorage: tokenStorage ?? (FakeTokenStorage()..savedToken = 'test-token'),
+    ),
+  );
 
-  Future<void> pumpTall(WidgetTester tester) async {
+  Future<void> pumpTall(
+    WidgetTester tester, {
+    MealService? mealService,
+    FakeTokenStorage? tokenStorage,
+  }) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(wrap(mealService: mealService, tokenStorage: tokenStorage));
   }
 
   testWidgets('shows dish name, meal type chips, weight, macros, and CTA', (tester) async {
@@ -49,7 +64,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(MaterialApp(home: ConfirmLogScreen(imageBytes: _fakeImageBytes)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConfirmLogScreen(
+          imageBytes: _fakeImageBytes,
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
     await tester.pump();
 
     // The banner shows the photo; the fallback gradient+icon banner (which
@@ -151,37 +174,139 @@ void main() {
     expect(find.text('Manually selected'), findsNothing);
   });
 
-  testWidgets('Confirm & Log shows the info snackbar', (tester) async {
-    await pumpTall(tester);
-
-    await tester.tap(find.text('Confirm & Log'));
-    await tester.pump();
-
-    expect(find.textContaining('Backend integration comes in Phase 4'), findsOneWidget);
-  });
-
-  testWidgets('back button pops the screen', (tester) async {
+  // "Confirm & Log" needs a route to pop back to, so these tests push the
+  // screen (like the earlier "back button pops the screen" pattern) rather
+  // than using the top-level wrap().
+  Future<void> pumpPushed(
+    WidgetTester tester, {
+    MealService? mealService,
+    FakeTokenStorage? tokenStorage,
+  }) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ConfirmLogScreen()),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ConfirmLogScreen(
+                      mealService: mealService ?? fakeMealService(),
+                      tokenStorage: tokenStorage ?? (FakeTokenStorage()..savedToken = 'test-token'),
+                    ),
+                  ),
+                ),
+                child: const Text('Open'),
               ),
-              child: const Text('Open'),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('Confirm & Log posts the meal and pops back to the root on success', (
+    tester,
+  ) async {
+    http.Request? captured;
+    final mealService = MealService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'meal': {
+              'id': '1',
+              'dishName': 'Chicken Biryani',
+              'confidence': 92.4,
+              'portionSize': 'medium',
+              'foodRatio': 0.22,
+              'plateDetected': true,
+              'estimatedGrams': 300,
+              'calories': 495,
+              'protein': 27,
+              'carbs': 60,
+              'fats': 18,
+              'mealType': 'dinner',
+              'imageUrl': null,
+              'isManuallyAdjusted': false,
+              'loggedAt': '2026-08-20T12:00:00.000Z',
+            },
+          }),
+          201,
+        );
+      }),
+    );
+
+    await pumpPushed(tester, mealService: mealService);
+
+    await tester.tap(find.text('Confirm & Log'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open'), findsOneWidget); // popped all the way back to root
+    expect(captured, isNotNull);
+    expect(captured!.method, 'POST');
+    final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+    expect(body['dishName'], 'Chicken Biryani');
+    expect(body['portionSize'], 'medium');
+    expect(body['mealType'], 'dinner');
+    expect(body['confidence'], 92.4);
+    expect(body['foodRatio'], 0.22);
+    expect(body['plateDetected'], isTrue);
+    expect(body['isManuallyAdjusted'], isFalse);
+  });
+
+  testWidgets('shows a loading spinner on the button while the request is in flight', (
+    tester,
+  ) async {
+    await pumpPushed(
+      tester,
+      mealService: fakeMealService(delay: const Duration(milliseconds: 200)),
+    );
+
+    await tester.tap(find.text('Confirm & Log'));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a backend failure shows an error banner and stays on the screen', (tester) async {
+    await pumpPushed(
+      tester,
+      mealService: failingMealService(statusCode: 500, message: 'Something went wrong.'),
+    );
+
+    await tester.tap(find.text('Confirm & Log'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Something went wrong.'), findsOneWidget);
+    expect(find.text('Open'), findsNothing); // did not pop
+    expect(find.text('Chicken Biryani'), findsOneWidget);
+  });
+
+  testWidgets('a missing token shows "Please log in again" without calling the backend', (
+    tester,
+  ) async {
+    await pumpPushed(tester, tokenStorage: FakeTokenStorage());
+
+    await tester.tap(find.text('Confirm & Log'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Please log in again.'), findsOneWidget);
+    expect(find.text('Open'), findsNothing);
+  });
+
+  testWidgets('back button pops the screen', (tester) async {
+    await pumpPushed(tester);
 
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();

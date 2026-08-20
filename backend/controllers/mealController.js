@@ -1,0 +1,151 @@
+const mongoose = require('mongoose');
+const MealLog = require('../models/MealLog');
+const { todayInPkt, pktDayRange } = require('../utils/pktDate');
+
+// Explicit field list (same pattern as userController.js's getMe/
+// updateSetup) — `id` not `_id`, no `__v`, no internal fields.
+const toResponse = (meal) => ({
+  id: meal._id,
+  dishName: meal.dishName,
+  confidence: meal.confidence,
+  portionSize: meal.portionSize,
+  foodRatio: meal.foodRatio,
+  plateDetected: meal.plateDetected,
+  estimatedGrams: meal.estimatedGrams,
+  calories: meal.calories,
+  protein: meal.protein,
+  carbs: meal.carbs,
+  fats: meal.fats,
+  mealType: meal.mealType,
+  imageUrl: meal.imageUrl,
+  isManuallyAdjusted: meal.isManuallyAdjusted,
+  loggedAt: meal.loggedAt,
+});
+
+// @route POST /api/meals
+const logMeal = async (req, res) => {
+  const {
+    dishName,
+    portionSize,
+    estimatedGrams,
+    calories,
+    protein,
+    carbs,
+    fats,
+    confidence,
+    foodRatio,
+    plateDetected,
+    mealType,
+    imageUrl,
+    isManuallyAdjusted,
+  } = req.body;
+
+  const meal = await MealLog.create({
+    userId: req.user._id,
+    dishName,
+    portionSize,
+    estimatedGrams,
+    calories,
+    protein,
+    carbs,
+    fats,
+    confidence,
+    foodRatio,
+    plateDetected,
+    mealType,
+    imageUrl,
+    isManuallyAdjusted,
+  });
+
+  res.status(201).json({ meal: toResponse(meal) });
+};
+
+// @route GET /api/meals?date=YYYY-MM-DD
+// Defaults to today in PKT (Pakistan Standard Time, fixed UTC+5) when
+// `date` is omitted — see backend/utils/pktDate.js for why this can't just
+// use the server's own local/UTC "today".
+const getMeals = async (req, res) => {
+  const dateStr = typeof req.query.date === 'string' ? req.query.date : todayInPkt();
+
+  let range;
+  try {
+    range = pktDayRange(dateStr);
+  } catch (err) {
+    return res.status(400).json({ message: 'date must be in YYYY-MM-DD format' });
+  }
+
+  const meals = await MealLog.find({
+    userId: req.user._id,
+    loggedAt: { $gte: range.start, $lt: range.end },
+  }).sort({ loggedAt: 1 });
+
+  const totals = meals.reduce(
+    (acc, meal) => ({
+      calories: acc.calories + meal.calories,
+      protein: acc.protein + meal.protein,
+      carbs: acc.carbs + meal.carbs,
+      fats: acc.fats + meal.fats,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fats: 0 }
+  );
+
+  res.status(200).json({ meals: meals.map(toResponse), totals });
+};
+
+// A malformed :id would otherwise throw a Mongoose CastError (-> 500) from
+// findById — treat it the same as "not found" instead, consistent with
+// the ownership-check responses below never distinguishing "doesn't
+// exist" from "not yours".
+const findOwnedMeal = async (id, userId) => {
+  if (!mongoose.isValidObjectId(id)) return null;
+  const meal = await MealLog.findById(id);
+  if (!meal || meal.userId.toString() !== userId.toString()) return null;
+  return meal;
+};
+
+// @route DELETE /api/meals/:id
+const deleteMeal = async (req, res) => {
+  const meal = await findOwnedMeal(req.params.id, req.user._id);
+  if (!meal) {
+    // 404, not 403 — a meal belonging to someone else must look
+    // identical to one that doesn't exist, so IDs aren't enumerable.
+    return res.status(404).json({ message: 'Meal not found' });
+  }
+
+  await meal.deleteOne();
+  res.status(200).json({ message: 'Meal deleted successfully' });
+};
+
+// @route PATCH /api/meals/:id
+// For correcting a misclassified dish or wrong portion after the fact.
+// Node can't recompute macros itself (that logic lives in ml_service's
+// reference_data.py, which this backend doesn't call directly) — the
+// client is expected to recalculate locally (mirroring
+// recalculateForDish() in analysis_result.dart, the same way the
+// Confirm & Log screen's manual dish-correction already works) and send
+// the corrected values here. This endpoint just persists what it's given.
+const updateMeal = async (req, res) => {
+  const meal = await findOwnedMeal(req.params.id, req.user._id);
+  if (!meal) {
+    return res.status(404).json({ message: 'Meal not found' });
+  }
+
+  const { dishName, portionSize, estimatedGrams, calories, protein, carbs, fats, mealType, imageUrl } =
+    req.body;
+
+  if (dishName !== undefined) meal.dishName = dishName;
+  if (portionSize !== undefined) meal.portionSize = portionSize;
+  if (estimatedGrams !== undefined) meal.estimatedGrams = estimatedGrams;
+  if (calories !== undefined) meal.calories = calories;
+  if (protein !== undefined) meal.protein = protein;
+  if (carbs !== undefined) meal.carbs = carbs;
+  if (fats !== undefined) meal.fats = fats;
+  if (mealType !== undefined) meal.mealType = mealType;
+  if (imageUrl !== undefined) meal.imageUrl = imageUrl;
+  meal.isManuallyAdjusted = true;
+
+  await meal.save();
+  res.status(200).json({ meal: toResponse(meal) });
+};
+
+module.exports = { logMeal, getMeals, deleteMeal, updateMeal };
