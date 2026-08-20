@@ -36,7 +36,7 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 | Database | MongoDB Atlas |
 | Classification Model | EfficientNet-B0 (timm), 10 classes, **94.86% test accuracy** — TRAINED |
 | Segmentation Model | SMP UNet + ResNet34 encoder, binary mask, **91.85% IoU** — TRAINED |
-| Weight Estimation | Hybrid: Plate-detection (Hough Circle, precise) + Standard-table fallback (area-ratio based) |
+| Weight Estimation | Hybrid: Plate-detection (contour + ellipse-fit, handles angled photos) + Standard-table fallback (area-ratio based) |
 | Auth | JWT + bcrypt |
 | Image hosting | Cloudinary (TBD — confirm in Phase 1) |
 | Camera/Image Capture | `image_picker` package — single-shot capture/gallery-pick, cross-platform incl. web. NOT the `camera` package (no live preview needed, see rejected-approaches note) |
@@ -56,7 +56,7 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 
 ```
 Image → EfficientNet (dish label) → UNet (food segmentation mask)
-      → Plate detected (Hough Circle)?
+      → Plate detected (contour + ellipse-fit)?
             YES → area_ratio = food_pixels / plate_pixels  ("plate_calibrated")
             NO  → area_ratio = food_pixels / total_image_pixels  ("estimated")
       → get_portion_grams(dish, area_ratio) → small/medium/large → standard-table lookup
@@ -1095,6 +1095,100 @@ replace ho gaya real logging-behavior tests se (success→pops to root +
 exact POST-body assertion, loading spinner, backend-error banner,
 missing-token handling).
 
+## Plate Detection — Hough Circle Se Ellipse-Fit Pe Switch
+
+**Fix ho gaya (2026-08-20).** `ml_service/services/plate_detection.py`
+pehle `cv2.HoughCircles()` use karta tha — jo sirf actual **circles**
+dhoondta hai. Yeh sirf perfectly top-down (seedha upar se) li gayi photo
+ke liye kaam karta tha; koi bhi angled/perspective shot mein round plate
+**oval/ellipse** dikhti hai (jaisa camera se dekha jaye), aur Hough Circle
+uska koi tareeqa nahi tha match karne ka — plate detect hi nahi hota tha,
+har angled photo `"estimated"` (whole-image ratio) fallback pe chali
+jaati thi, `"plate_calibrated"` (zyada accurate, plate-relative ratio)
+kabhi milta hi nahi tha real-world non-top-down photos ke liye.
+
+**Naya approach** (`detect_plate()` poori tarah rewrite hui):
+1. `cv2.adaptiveThreshold()` (Gaussian, block=21, C=5) — uneven lighting
+   (plate ke ek taraf shadow, doosri taraf bright) ko ek single global
+   threshold se behtar handle karta hai.
+2. `cv2.findContours()` (`RETR_LIST` — outer aur inner rim dono contours
+   candidate ban sakte hain, `CHAIN_APPROX_SIMPLE`).
+3. Har contour (jis mein kam-az-kam 5 points hon, `cv2.fitEllipse()` ki
+   minimum requirement) pe `cv2.fitEllipse()` try hota hai —
+   `cv2.error` (degenerate/collinear point set) per us contour ko skip
+   kiya jata hai, crash nahi hota.
+4. Har candidate ellipse teen heuristic filters se guzarta hai (koi bhi
+   real test-images se abhi tune nahi hue — `reference_data.py`'s
+   `get_portion_grams()` thresholds jaisa hi flagged/pending-tuning
+   caveat, Phase 5 kaam hai):
+   - **Area** frame ka 8%-95% ke beech ho (`_MIN_AREA_FRACTION`/
+     `_MAX_AREA_FRACTION`) — bohot chhota (noise) ya poora frame
+     (boundary hi nahi) reject.
+   - **Center offset** frame-center se 35% se zyada door na ho
+     (`_MAX_CENTER_OFFSET_FRACTION`) — corner artifacts reject.
+   - **Roundness** (minor/major axis ratio) kam-az-kam 0.4 ho
+     (`_MIN_ROUNDNESS`) — bohot elongated/degenerate slivers (edges,
+     text, shadows) reject, lekin genuinely-angled plates (jo
+     legitimately elongated ellipse dikhti hain) allow karta hai.
+   Sab filters pass karne walon mein se **sabse bara area** wala best
+   candidate maana jata hai.
+5. Sab candidates reject ho jayein (ya koi contour hi na mile) to
+   `detect_plate()` `None` return karta hai — `analyze.py` ka pehle-se
+   maujood `if plate is not None / else` fallback (whole-image ratio,
+   `method_used="estimated"`) automatically trigger hota hai. **Koi
+   crash nahi** — na `detect_plate()` mein, na `analyze.py` mein.
+
+**Return-shape change**: pehle `{"center_x", "center_y", "radius",
+"size"}` (circle) tha, ab `{"center", "axes", "angle", "area", "size"}`
+(ellipse — `axes` semi-major/semi-minor pair hai, `angle` ke sath paired
+rehta hai taake `plate_mask()` ka `cv2.ellipse()` call geometrically
+sahi rahe). `analyze.py` is dict ko opaque treat karta hai (`is not
+None` check + `plate_mask()` ko pass karta hai) — sirf `plate_pixels`
+calc ki line update hui.
+
+**Deliberate design decision — `plate_pixels` closed-form area se aata
+hai, mask-pixel-count se nahi.** `analyze.py`'s `plate_pixels` ab
+`plate["area"]` (closed-form `pi * semi_major * semi_minor`) use karta
+hai, `plate_mask(plate).sum()` (rasterized-mask pixel-count) ki jagah —
+`food_pixels` (numerator) abhi bhi rasterized mask se hi aata hai
+(food-segmentation-mask ke sath pixel-by-pixel intersection ke liye
+zaroori hai), sirf denominator formula-based hai. Live verify kiya:
+synthetic shapes pe dono values ~1% ke andar match karte hain, lekin
+real photo (angled bowl shot) pe **19.5% farq** dikha (mask-sum
+28305 vs closed-form area 35170.7) — real-photo contours synthetic
+shapes jitni clean nahi hotin, isliye rasterized count kaafi off ho
+sakta hai. Closed-form formula is discrepancy ko avoid karta hai, isi
+liye deliberately choose kiya gaya (task-spec mein explicitly yehi
+manga gaya tha).
+
+**Verification** (`test_plate_detection.py`, throwaway script, repo
+mein commit nahi hui — sirf is session ke liye scratchpad mein thi):
+- Synthetic near-circular ellipse (top-down simulation) → correctly
+  detected, roundness ~1.00.
+- Synthetic elongated ellipse (angled-photo simulation, semi-axes
+  100x55) → correctly detected as elongated (roundness 0.59) — **yehi
+  exact case hai jo purana Hough-circle approach detect nahi kar pata
+  tha**, ab hoti hai.
+- Random-noise image (no plate) → `None`, koi crash nahi — fallback
+  path confirm hui.
+- **Real photo**: `ml_service/test-image/test_iamge.jpg` (repo mein
+  already maujood ek angled-shot bowl photo — potato/peas curry, aloo
+  mutter jaisi dikhti hai) pe plate correctly detect hui, ellipse
+  significantly elongated (roundness 0.53) — confirm karta hai ke
+  angled real photos ab genuinely kaam karti hain, sirf synthetic
+  shapes pe nahi.
+- Full `analyze_image()` pipeline ek baar (predict_dish/predict_mask
+  monkeypatched, trained models load kiye bina) usi real photo pe chalai
+  — `method_used: "plate_calibrated"`, koi crash nahi, sensible
+  `food_ratio` (0.4292) mila.
+
+**Gap flagged, explicitly asked**: task spec mein "gulab jamun, aloo
+mutter test-images" verify karne ko kaha gaya tha — repo mein **koi
+gulab jamun test-image nahi mili** (sirf ek hi real test-image maujood
+hai, `test-image/test_iamge.jpg`, jo aloo-mutter-jaisi hai). Isliye gulab
+jamun pe real-photo verification nahi ho saki — agar zaroori ho to user
+se ek gulab jamun photo supply karwani hogi future verification ke liye.
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -1102,7 +1196,7 @@ missing-token handling).
 - [x] Weight-estimation approach finalized (hybrid)
 - [x] Phase 0 — Project scaffolding (Flutter frontend/ + Provider, Node backend/, Python ml_service/, git + GitHub remote, folder structure)
 - [x] Phase 1 — Backend foundation (User/MealLog/FoodNutrition schemas, JWT+bcrypt auth API with signup/login/forgot-password/reset-password, input validation, rate-limiting)
-- [x] Phase 2 — ML inference API (`POST /analyze` in ml_service/: EfficientNet-B0 classify -> UNet segment -> Hough-circle plate detect -> portion lookup -> nutrition calc)
+- [x] Phase 2 — ML inference API (`POST /analyze` in ml_service/: EfficientNet-B0 classify -> UNet segment -> ellipse-fit plate detect -> portion lookup -> nutrition calc)
 - [x] Phase 3 — Frontend screens (Flutter): Splash, Onboarding, Signup/Login/Forgot-Password,
       User Setup, Home Dashboard, History, Camera capture (Log -> Analyzing -> Confirm & Log),
       Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot

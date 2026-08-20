@@ -17,12 +17,19 @@ def analyze_image(image: Image.Image) -> dict:
     plate = detect_plate(image, size=mask.shape[0])
 
     if plate is not None:
-        # Plate-relative ratio: food pixels within the detected plate circle,
-        # divided by the plate's own pixel area. Excludes table/background
-        # clutter that the whole-image ratio would otherwise include.
+        # Plate-relative ratio: food pixels within the detected plate
+        # ellipse, divided by the ellipse's own area. Excludes table/
+        # background clutter that the whole-image ratio would otherwise
+        # include. The denominator uses plate["area"] — the closed-form
+        # ellipse area (pi * semi-major * semi-minor) from
+        # plate_detection.py — rather than counting the rasterized mask's
+        # pixels, since that's exact for the fitted ellipse instead of
+        # subject to rasterization rounding at its boundary. The numerator
+        # still needs the rasterized mask, since it's intersected
+        # pixel-by-pixel against the food segmentation mask.
         p_mask = plate_mask(plate)
         food_pixels = int((mask & p_mask).sum())
-        plate_pixels = int(p_mask.sum())
+        plate_pixels = plate["area"]
         area_ratio = food_pixels / plate_pixels if plate_pixels > 0 else 0.0
         method_used = "plate_calibrated"
     else:
