@@ -154,6 +154,14 @@ class _AnalysisErrorCard extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Row(
+            // MainAxisSize.min — the default .max, combined with the
+            // ancestor Column(mainAxisSize: min) inside Center/Stack,
+            // triggers a known Flutter-web bug ("BoxConstraints forces an
+            // infinite width") once an ElevatedButton sits in this Row.
+            // The card is already centered by its Center ancestor, so
+            // this Row doesn't need to fill/center within extra width
+            // itself — visually identical, just avoids the crash.
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               OutlinedButton(

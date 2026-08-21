@@ -20,6 +20,13 @@ void main() {
       expect(request.url.toString(), 'http://localhost:8000/analyze');
       expect(request.headers['content-type'], contains('multipart/form-data'));
       expect(request.bodyBytes, isNotEmpty);
+      // Regression check: MultipartFile.fromBytes() defaults to
+      // application/octet-stream unless contentType is set explicitly —
+      // that default fails ml_service's `content_type.startswith("image/")`
+      // check on every request (found via live browser-driven testing,
+      // not by mocked unit tests — this raw-body-string check is what
+      // would have caught it here).
+      expect(utf8.decode(request.bodyBytes), contains('content-type: image/jpeg'));
 
       return http.Response(
         jsonEncode({

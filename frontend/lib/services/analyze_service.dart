@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import '../models/analysis_result.dart';
@@ -26,8 +27,20 @@ class AnalyzeService {
 
   Future<AnalysisResult> analyzeImage(Uint8List imageBytes) async {
     final uri = Uri.parse('$_baseUrl/analyze');
+    // contentType must be set explicitly — MultipartFile.fromBytes()
+    // otherwise defaults to application/octet-stream, which fails
+    // ml_service's `content_type.startswith("image/")` check on every
+    // single request regardless of the actual image bytes (found via
+    // live browser-driven testing, not caught by mocked unit tests).
     final request = http.MultipartRequest('POST', uri)
-      ..files.add(http.MultipartFile.fromBytes('file', imageBytes, filename: 'photo.jpg'));
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          imageBytes,
+          filename: 'photo.jpg',
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
 
     http.Response response;
     try {
