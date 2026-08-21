@@ -1384,6 +1384,119 @@ explicitly disprove kiya gaya hai data se.
 (8 tests total ab is file mein). Poori suite (297 tests) pass,
 `flutter analyze` clean.
 
+## Over-Goal Visual Warnings + Reminder Delete
+
+**Add ho gaya (2026-08-21).** User ne live Android build test karte waqt
+teen UX gaps flag kiye:
+
+- Home ka `CalorieRing` negative "Remaining" (e.g. "-228") dikhata tha
+  jab consumed calorieGoal se zyada ho jaye — confusing/alarming.
+  **Fix**: ab `"228 kcal Over"` red text mein dikhta hai, ring bhi red ho
+  jata hai (`calorie_ring.dart`).
+- Koi over-limit visual signal nahi tha per-meal-card ya poori-day-total
+  level pe. **Fix**: `MealCard` (meal_card.dart) ab red border + red
+  kcal-number dikhata hai jab us meal-type ka `loggedKcal` apne
+  `recommendedKcal` se zyada ho; Home Dashboard (home_screen.dart) mein
+  naya warning banner ("You've exceeded today's calorie goal by X kcal")
+  jab `caloriesConsumed > calorieGoal`.
+- Reminders screen mein sirf enable/disable tha, delete ka koi tareeqa
+  nahi. **Fix**: swipe-to-delete (`Dismissible`, confirm-dialog, red
+  delete-background) + naya `ProfileProvider.removeReminder(id)`.
+
+## History Screen Real Backend Se Connect
+
+**Add ho gaya (2026-08-21).** History screen (Weekly Progress chart,
+Recent Logs, Nutrient Insight) pehle 100% static/dummy thi
+(`HistoryData.dummy()`) — kabhi real logged meals se wire nahi hui thi
+(CLAUDE.md mein already flagged tha).
+
+**Backend — naya endpoint, `GET /api/meals` extend nahi kiya:**
+`GET /api/meals/history?days=7` (naya, `backend/controllers/
+mealController.js`'s `getMealsHistory`) — flat list of every meal
+logged in the last N PKT calendar days (default 7, oldest-first), same
+clean response shape (`toResponse()`) jo `GET /api/meals` already use
+karta hai, bas no `totals` (History khud per-day group/sum karta hai
+client-side, Home ke `aggregateMealCards()` jaisa hi pattern). `days`
+query-param validated 1-31 (`express-validator`). Naya `pktLastNDaysRange(days)`
+helper (`backend/utils/pktDate.js`) — existing `pktDayRange()` ka
+multi-day extension, same PKT-fixed-offset logic reuse karta hai. Route
+`/history` explicitly `/`-route se pehle register kiya (Express order-
+matching safety, though no real collision risk existed).
+
+**Frontend — koi naya provider-shape nahi, existing pattern reuse kiya:**
+- `MealService.getMealsHistory({token, days})` naya method
+  (`meal_service.dart`) — `MealLogEntry.loggedAt` parsing ab `.toUtc()`
+  rakhta hai (`.toLocal()` ki jagah) kyunke History PKT calendar-days
+  mein group karta hai, jo device ke local-timezone se independent,
+  fixed UTC+5 offset maangta hai.
+- Naya `lib/utils/pkt_date.dart` — Dart-side mirror of
+  `backend/utils/pktDate.js` (fixed UTC+5, no DST). `pktDayKey()`,
+  `pktDayLabel()` (M/T/W...), `pktFullDateLabel()` ("Monday, May 15"),
+  `todayPktDayKey()`.
+- Naya `lib/utils/history_aggregation.dart`'s `buildHistoryData()` — pure
+  function, `meal_aggregation.dart`'s `aggregateMealCards()` jaisa
+  design: flat `MealLogEntry` list + real calorie/macro goals leta hai,
+  `HistoryData` banata hai (per-day chart entries, per-meal Recent Logs
+  entries, weekly average). **Streak logic**: ek din "healthy streak" mein
+  tabhi count hota hai jab us din **kam-az-kam ek meal logged ho AND**
+  goal exceed na hua ho — zero-meal (nothing-logged) din streak ko break
+  karte hain, extend nahi (warna nahi-track-kiya-din bhi "healthy" count
+  ho jata, misleading). `_minStreakDays = 3` (dummy data ke "4 days"
+  jaisa hi threshold).
+- **`LogEntry` model mein naya required `dishName` field add hua** —
+  pehle Recent Logs per-DAY summary tha ("Monday, May 15" / "1800 kcal"),
+  ab **per-MEAL** hai (task-spec ne explicitly "dish-naam, date,
+  calories, status" manga tha). `LogEntryCard` (widget) ab dishName
+  primary bold text, dateLabel secondary muted text, statusText teesri
+  line.
+- `HistoryData.dummy()` **poori tarah hata diya** — naya
+  `HistoryData.empty()` sirf ek loading-state placeholder hai (zero
+  values, kabhi actually render nahi hota kyunke HistoryScreen apna
+  loading-spinner state pehle dikhata hai).
+- `HistoryProvider` ab bhi passive data-holder hai (`setData()`, naya
+  `reset()` account-deletion ke liye — `DashboardProvider.reset()` jaisa
+  pattern, `profile_screen.dart`'s delete-account flow mein wire kiya) —
+  loading/error state `HistoryScreen` khud rakhta hai (`_isLoading`/
+  `_errorMessage`), Home Dashboard jaisa established pattern.
+- `HistoryScreen` `StatelessWidget` se `StatefulWidget` ban gaya —
+  `initState` mein `GET /api/meals/history` call karta hai, `RouteAware`/
+  `routeObserver` se refetch karta hai jab koi pushed route (Log ->
+  Analyzing -> Confirm & Log) pop ho kar History pe wapis aaye (Home ke
+  `didPopNext` pattern ka hi reuse). Real calorie/macro goals **re-fetch
+  nahi karta** — seedha `DashboardProvider.data` se read karta hai (jo
+  Home load karte waqt already populate ho chuka hota hai app-flow mein).
+- **Nutrient Insight** (`utils/nutrient_insight.dart`) — koi code change
+  nahi lagi, kyunke woh already `days: List<DailyCalorieEntry>` lene wala
+  pure function tha; ab `data.days` real `buildHistoryData()` se aata hai
+  to insight automatically real data pe calculate hoti hai.
+
+**DI-chain gap mila aur fix kiya (History ke eager-fetch ki wajah se):**
+History ab `initState` mein network call karta hai (Home jaisa), jo turant
+ek naya issue expose kar gaya — History **7 alag screens se push hoti
+hai** (Home, Profile, Reminders, NutriBot, Account & Security, Change
+Email, Stats Edit), aur pehle sirf Home ke paas hi `mealService`/
+`tokenStorage` injectable params thay. Widget-tests mein jo bhi path se
+History reach hoti (e.g. Home → NutriBot → History), default real
+`SecureTokenStorage()`/`MealService()` platform-channel/network call try
+karte, jo `flutter test` mein hang ho kar `pumpAndSettle timed out`
+deta (17 tests fail hue is wajah se). **Fix**: `mealService`/
+`tokenStorage` optional constructor params ab in saari 7+ screens
+(HistoryScreen khud, aur unke connected saare NutriBot/Profile/Reminders/
+AccountSecurity/ChangeEmail/StatsEdit pushes) mein forward hote hain —
+same DI-chain convention jo pehle sirf Home/Setup ke liye establish
+hui thi (dekho "User Setup + Home Dashboard Real Backend Se Connect"
+section), ab poori bottom-nav graph mein consistently lagi hai.
+
+**Tests**: Backend `tests/meals.routes.test.js` mein naya `GET /api/meals/history`
+describe-block (5 tests — default 7-day window oldest-first, custom
+`?days=`, ownership isolation, out-of-range `?days=` 400, no-token 401;
+poori suite 50/50 pass). Frontend `test/history_screen_test.dart`
+poori tarah rewrite hui (dummy-data assertions se real-`fakeMealService`-
+driven assertions) — loading spinner, weekly-average calculation, per-
+meal Recent-Logs (dish/date/kcal/status), filter, empty-week, Nutrient
+Insight, missing-token/backend-error+Retry, nav. Poori frontend suite
+(300 tests) pass, `flutter analyze` clean.
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -1408,9 +1521,9 @@ explicitly disprove kiya gaya hai data se.
       real meal-log persist) connected (2026-08-19/20, see "Phase 4
       (Shuru)", "User Setup + Home Dashboard Real Backend Se Connect",
       "Session Persistence, Setup-State Routing, Sign Out Fix, Account
-      Deletion", "Meal Logging Backend + Dashboard Integration", aur
-      "Camera/Log Flow → ml_service Connect" sections above). Baaki abhi
-      dummy hain: History screen data-fetch, Profile screen ke
-      settings-only fields (theme/2FA/biometrics/reminders — backend
-      mein exist hi nahi karte abhi).
+      Deletion", "Meal Logging Backend + Dashboard Integration",
+      "Camera/Log Flow → ml_service Connect", aur "History Screen Real
+      Backend Se Connect" sections above). Baaki abhi dummy hain: Profile
+      screen ke settings-only fields (theme/2FA/biometrics/reminders —
+      backend mein exist hi nahi karte abhi).
 - [ ] Testing

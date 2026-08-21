@@ -155,10 +155,19 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.home,
         onHomeTap: () {},
-        onHistoryTap: () => _push(context, const HistoryScreen()),
-        onNutriBotTap: () => _push(context, const NutriBotScreen()),
-        onProfileTap: () =>
-            _push(context, const ProfileScreen(), name: profileRouteName),
+        onHistoryTap: () => _push(
+          context,
+          HistoryScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+        ),
+        onNutriBotTap: () => _push(
+          context,
+          NutriBotScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+        ),
+        onProfileTap: () => _push(
+          context,
+          ProfileScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+          name: profileRouteName,
+        ),
       ),
       body: SafeArea(bottom: false, child: _buildBody(context)),
     );
@@ -211,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               InkWell(
                 onTap: () => _push(
                   context,
-                  const ProfileScreen(),
+                  ProfileScreen(mealService: _mealService, tokenStorage: _tokenStorage),
                   name: profileRouteName,
                 ),
                 customBorder: const CircleBorder(),

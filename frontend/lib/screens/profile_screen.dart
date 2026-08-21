@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/dashboard_provider.dart';
+import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
@@ -23,13 +25,16 @@ import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.userService, this.tokenStorage});
+  const ProfileScreen({super.key, this.userService, this.tokenStorage, this.mealService});
 
   /// Injectable for tests — defaults to real [UserService]/
-  /// [SecureTokenStorage] in production. Only used by Sign Out (clearing
-  /// the token) and Delete Account (calling the backend + clearing).
+  /// [SecureTokenStorage] in production. Used by Sign Out (clearing the
+  /// token), Delete Account (calling the backend + clearing), and
+  /// forwarded on to History (which eager-fetches on open, same reasoning
+  /// as HomeScreen's own DI chain).
   final UserService? userService;
   final TokenStorage? tokenStorage;
+  final MealService? mealService;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -77,6 +82,7 @@ class ProfileScreen extends StatelessWidget {
       Navigator.of(context, rootNavigator: true).pop(); // close the spinner
       context.read<ProfileProvider>().reset();
       context.read<DashboardProvider>().reset();
+      context.read<HistoryProvider>().reset();
 
       Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
@@ -135,8 +141,14 @@ class ProfileScreen extends StatelessWidget {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
-        onHistoryTap: () => _push(context, const HistoryScreen()),
-        onNutriBotTap: () => _push(context, const NutriBotScreen()),
+        onHistoryTap: () => _push(
+          context,
+          HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
+        ),
+        onNutriBotTap: () => _push(
+          context,
+          NutriBotScreen(mealService: mealService, tokenStorage: tokenStorage),
+        ),
         onProfileTap: () {},
       ),
       body: SafeArea(
@@ -221,7 +233,10 @@ class ProfileScreen extends StatelessWidget {
                           ),
                         ),
                         InkWell(
-                          onTap: () => _push(context, const StatsEditScreen()),
+                          onTap: () => _push(
+                            context,
+                            StatsEditScreen(mealService: mealService, tokenStorage: tokenStorage),
+                          ),
                           customBorder: const CircleBorder(),
                           child: const Padding(
                             padding: EdgeInsets.all(4),
@@ -344,14 +359,20 @@ class ProfileScreen extends StatelessWidget {
                       icon: Icons.notifications_none_rounded,
                       title: 'Reminders',
                       trailing: const SettingsChevron(),
-                      onTap: () => _push(context, const RemindersScreen()),
+                      onTap: () => _push(
+                        context,
+                        RemindersScreen(mealService: mealService, tokenStorage: tokenStorage),
+                      ),
                     ),
                     const Divider(height: 1, color: AppColors.border),
                     SettingsRow(
                       icon: Icons.shield_outlined,
                       title: 'Account & Security',
                       trailing: const SettingsChevron(),
-                      onTap: () => _push(context, const AccountSecurityScreen()),
+                      onTap: () => _push(
+                        context,
+                        AccountSecurityScreen(mealService: mealService, tokenStorage: tokenStorage),
+                      ),
                     ),
                     const Divider(height: 1, color: AppColors.border),
                     SettingsRow(

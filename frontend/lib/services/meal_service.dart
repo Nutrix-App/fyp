@@ -59,7 +59,10 @@ class MealLogEntry {
       mealType: json['mealType'] as String? ?? '',
       imageUrl: json['imageUrl'] as String?,
       isManuallyAdjusted: json['isManuallyAdjusted'] as bool? ?? false,
-      loggedAt: DateTime.tryParse(json['loggedAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+      // Kept in UTC (not .toLocal()) — History groups these into PKT
+      // calendar days (see utils/pkt_date.dart), which needs a fixed,
+      // known offset from UTC rather than the device's own timezone.
+      loggedAt: DateTime.tryParse(json['loggedAt'] as String? ?? '')?.toUtc() ?? DateTime.now().toUtc(),
     );
   }
 }
@@ -157,6 +160,16 @@ class MealService {
     final path = date != null ? '/api/meals?date=$date' : '/api/meals';
     final json = await _send('GET', path, token: token);
     return MealsForDate.fromJson(json);
+  }
+
+  /// Flat list of every meal logged in the last [days] PKT calendar days
+  /// (default 7, oldest first) — feeds the History screen, which groups
+  /// this itself into per-day totals and a recent-logs feed (mirrors how
+  /// [aggregateMealCards] groups [getMealsForDate]'s flat list for Home).
+  Future<List<MealLogEntry>> getMealsHistory({required String token, int days = 7}) async {
+    final json = await _send('GET', '/api/meals/history?days=$days', token: token);
+    final mealsJson = json['meals'] as List<dynamic>? ?? const [];
+    return mealsJson.map((m) => MealLogEntry.fromJson(m as Map<String, dynamic>)).toList();
   }
 
   Future<void> deleteMeal({required String token, required String id}) async {

@@ -266,6 +266,110 @@ describe('GET /api/meals', () => {
   });
 });
 
+describe('GET /api/meals/history', () => {
+  test('defaults to the last 7 PKT days, oldest first', async () => {
+    const { user, token } = await createUserAndToken();
+    const { start: todayStart } = pktDayRange(todayInPkt());
+
+    await MealLog.create({
+      userId: user._id,
+      dishName: 'Today',
+      portionSize: 'small',
+      estimatedGrams: 100,
+      calories: 100,
+      mealType: 'lunch',
+      loggedAt: new Date(todayStart.getTime() + 60 * 60 * 1000),
+    });
+    await MealLog.create({
+      userId: user._id,
+      dishName: '6 days ago',
+      portionSize: 'small',
+      estimatedGrams: 100,
+      calories: 150,
+      mealType: 'breakfast',
+      loggedAt: new Date(todayStart.getTime() - 6 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+    });
+    await MealLog.create({
+      userId: user._id,
+      dishName: '8 days ago — out of range',
+      portionSize: 'small',
+      estimatedGrams: 100,
+      calories: 999,
+      mealType: 'breakfast',
+      loggedAt: new Date(todayStart.getTime() - 8 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+    });
+
+    const res = await request(app).get('/api/meals/history').set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.meals).toHaveLength(2);
+    expect(res.body.meals[0].dishName).toBe('6 days ago');
+    expect(res.body.meals[1].dishName).toBe('Today');
+  });
+
+  test('respects an explicit ?days= window', async () => {
+    const { user, token } = await createUserAndToken();
+    const { start: todayStart } = pktDayRange(todayInPkt());
+    await MealLog.create({
+      userId: user._id,
+      dishName: '3 days ago',
+      portionSize: 'small',
+      estimatedGrams: 100,
+      calories: 100,
+      mealType: 'lunch',
+      loggedAt: new Date(todayStart.getTime() - 3 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+    });
+
+    const shortRes = await request(app)
+      .get('/api/meals/history?days=2')
+      .set('Authorization', `Bearer ${token}`);
+    expect(shortRes.body.meals).toHaveLength(0);
+
+    const longRes = await request(app)
+      .get('/api/meals/history?days=4')
+      .set('Authorization', `Bearer ${token}`);
+    expect(longRes.body.meals).toHaveLength(1);
+  });
+
+  test('only returns the requesting user\'s meals', async () => {
+    const { user: userA, token: tokenA } = await createUserAndToken('a@nutrix.com');
+    const { user: userB } = await createUserAndToken('b@nutrix.com');
+    await MealLog.create({
+      userId: userA._id,
+      dishName: 'Mine',
+      portionSize: 'small',
+      estimatedGrams: 100,
+      calories: 100,
+      mealType: 'snack',
+    });
+    await MealLog.create({
+      userId: userB._id,
+      dishName: 'NotMine',
+      portionSize: 'small',
+      estimatedGrams: 100,
+      calories: 999,
+      mealType: 'snack',
+    });
+
+    const res = await request(app).get('/api/meals/history').set('Authorization', `Bearer ${tokenA}`);
+    expect(res.body.meals).toHaveLength(1);
+    expect(res.body.meals[0].dishName).toBe('Mine');
+  });
+
+  test('400s on an out-of-range ?days=', async () => {
+    const { token } = await createUserAndToken();
+    const res = await request(app)
+      .get('/api/meals/history?days=99')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(400);
+  });
+
+  test('401s without a token', async () => {
+    const res = await request(app).get('/api/meals/history');
+    expect(res.status).toBe(401);
+  });
+});
+
 describe('DELETE /api/meals/:id', () => {
   test('deletes the meal and it no longer appears in GET', async () => {
     const { user, token } = await createUserAndToken();

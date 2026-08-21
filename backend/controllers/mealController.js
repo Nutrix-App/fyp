@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const MealLog = require('../models/MealLog');
-const { todayInPkt, pktDayRange } = require('../utils/pktDate');
+const { todayInPkt, pktDayRange, pktLastNDaysRange } = require('../utils/pktDate');
 
 // Explicit field list (same pattern as userController.js's getMe/
 // updateSetup) — `id` not `_id`, no `__v`, no internal fields.
@@ -92,6 +92,24 @@ const getMeals = async (req, res) => {
   res.status(200).json({ meals: meals.map(toResponse), totals });
 };
 
+// @route GET /api/meals/history?days=7
+// Flat list of every meal logged in the last N PKT calendar days
+// (default 7), oldest first — the History screen groups these into
+// per-day totals and a recent-logs feed itself, same way Home groups
+// GET /api/meals's flat list into per-meal-type cards.
+const getMealsHistory = async (req, res) => {
+  const days = req.query.days !== undefined ? parseInt(req.query.days, 10) : 7;
+
+  const range = pktLastNDaysRange(days);
+
+  const meals = await MealLog.find({
+    userId: req.user._id,
+    loggedAt: { $gte: range.start, $lt: range.end },
+  }).sort({ loggedAt: 1 });
+
+  res.status(200).json({ meals: meals.map(toResponse) });
+};
+
 // A malformed :id would otherwise throw a Mongoose CastError (-> 500) from
 // findById — treat it the same as "not found" instead, consistent with
 // the ownership-check responses below never distinguishing "doesn't
@@ -148,4 +166,4 @@ const updateMeal = async (req, res) => {
   res.status(200).json({ meal: toResponse(meal) });
 };
 
-module.exports = { logMeal, getMeals, deleteMeal, updateMeal };
+module.exports = { logMeal, getMeals, getMealsHistory, deleteMeal, updateMeal };

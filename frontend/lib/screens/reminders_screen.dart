@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/meal_reminder.dart';
 import '../providers/profile_provider.dart';
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -27,7 +29,12 @@ String _formatTimeOfDay(TimeOfDay time) {
 }
 
 class RemindersScreen extends StatelessWidget {
-  const RemindersScreen({super.key});
+  const RemindersScreen({super.key, this.mealService, this.tokenStorage});
+
+  /// Forwarded to History (which eager-fetches on open), same reasoning
+  /// as HomeScreen's own DI chain — not used by Reminders itself.
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -177,7 +184,10 @@ class RemindersScreen extends StatelessWidget {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
-        onHistoryTap: () => _push(context, const HistoryScreen()),
+        onHistoryTap: () => _push(
+          context,
+          HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
+        ),
         onNutriBotTap: () => _push(context, const NutriBotScreen()),
         onProfileTap: () => Navigator.of(context).pop(),
       ),

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/profile_provider.dart';
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -12,7 +14,12 @@ import 'log_screen.dart';
 import 'nutribot_screen.dart';
 
 class ChangeEmailScreen extends StatefulWidget {
-  const ChangeEmailScreen({super.key});
+  const ChangeEmailScreen({super.key, this.mealService, this.tokenStorage});
+
+  /// Forwarded to History/NutriBot (which eager-fetch on open), same
+  /// reasoning as HomeScreen's own DI chain.
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   @override
   State<ChangeEmailScreen> createState() => _ChangeEmailScreenState();
@@ -84,8 +91,14 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
-        onHistoryTap: () => _push(context, const HistoryScreen()),
-        onNutriBotTap: () => _push(context, const NutriBotScreen()),
+        onHistoryTap: () => _push(
+          context,
+          HistoryScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+        ),
+        onNutriBotTap: () => _push(
+          context,
+          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+        ),
         onProfileTap: () =>
             Navigator.of(context).popUntil((route) => route.settings.name == profileRouteName),
       ),

@@ -75,12 +75,16 @@ class LogEntryCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            entry.dateLabel,
+                            entry.dishName,
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
                               color: style.muted ? AppColors.textMuted : AppColors.textPrimary,
                             ),
+                          ),
+                          Text(
+                            entry.dateLabel,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                           ),
                           Text(
                             entry.statusText,

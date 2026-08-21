@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/history_data.dart';
 import '../models/log_entry.dart';
+import '../models/user_profile.dart';
 import '../navigation/route_names.dart';
+import '../providers/dashboard_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/history_aggregation.dart';
 import '../utils/nutrient_insight.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/log_entry_card.dart';
@@ -15,15 +22,89 @@ import 'log_screen.dart';
 import 'nutribot_screen.dart';
 import 'profile_screen.dart';
 
+/// How many trailing days the Weekly Progress chart / Recent Logs cover.
+const _historyWindowDays = 7;
+
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key});
+  const HistoryScreen({super.key, this.mealService, this.tokenStorage});
+
+  /// Injectable for tests — defaults to real [MealService]/
+  /// [SecureTokenStorage] in production (same pattern as HomeScreen).
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
 
-class _HistoryScreenState extends State<HistoryScreen> {
+class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
+  late final MealService _mealService = widget.mealService ?? MealService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+
   LogStatus? _filter;
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<void>) {
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  /// Refetch when a pushed route (e.g. Log -> Analyzing -> Confirm & Log)
+  /// pops back to History, same reasoning as HomeScreen.didPopNext.
+  @override
+  void didPopNext() {
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) {
+        throw const AuthException('Please log in again.');
+      }
+
+      final meals = await _mealService.getMealsHistory(token: token, days: _historyWindowDays);
+      if (!mounted) return;
+
+      final dashboardData = context.read<DashboardProvider>().data;
+      context.read<HistoryProvider>().setData(
+        buildHistoryData(
+          meals: meals,
+          calorieGoal: dashboardData.calorieGoal,
+          proteinGoalG: dashboardData.proteinGoalG,
+          carbsGoalG: dashboardData.carbsGoalG,
+          fatsGoalG: dashboardData.fatsGoalG,
+          days: _historyWindowDays,
+        ),
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   void _push(Widget screen, {String? name}) {
     Navigator.of(context).push(
@@ -108,12 +189,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
         current: AppTab.history,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
         onHistoryTap: () {},
-        onNutriBotTap: () => _push(const NutriBotScreen()),
-        onProfileTap: () => _push(const ProfileScreen(), name: profileRouteName),
+        onNutriBotTap: () => _push(
+          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+        ),
+        onProfileTap: () => _push(
+          ProfileScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+          name: profileRouteName,
+        ),
       ),
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
+      body: SafeArea(bottom: false, child: _buildBody(context, data, profile, logs, insightMessage)),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    HistoryData data,
+    UserProfile profile,
+    List<LogEntry> logs,
+    String? insightMessage,
+  ) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
+              const SizedBox(height: 12),
+              Text(_errorMessage!, textAlign: TextAlign.center, style: AppTextStyles.body),
+              const SizedBox(height: 20),
+              ElevatedButton(onPressed: _loadHistory, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -123,7 +239,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 children: [
                   const Text('NutriX', style: AppTextStyles.logo),
                   InkWell(
-                    onTap: () => _push(const ProfileScreen(), name: profileRouteName),
+                    onTap: () => _push(
+                      ProfileScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+                      name: profileRouteName,
+                    ),
                     customBorder: const CircleBorder(),
                     child: CircleAvatar(
                       radius: 20,
@@ -280,9 +399,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               const SizedBox(height: 64), // clears the FAB/nav bar
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 

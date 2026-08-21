@@ -55,6 +55,9 @@ MealService fakeMealService({
 
       switch (request.method) {
         case 'GET':
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode({'meals': mealsList}), 200);
+          }
           return http.Response(
             jsonEncode({'meals': mealsList, 'totals': totals()}),
             200,

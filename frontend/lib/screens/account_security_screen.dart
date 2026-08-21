@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/profile_provider.dart';
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
@@ -12,7 +14,12 @@ import 'log_screen.dart';
 import 'nutribot_screen.dart';
 
 class AccountSecurityScreen extends StatelessWidget {
-  const AccountSecurityScreen({super.key});
+  const AccountSecurityScreen({super.key, this.mealService, this.tokenStorage});
+
+  /// Forwarded to History/NutriBot (which eager-fetch on open), same
+  /// reasoning as HomeScreen's own DI chain.
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -61,8 +68,14 @@ class AccountSecurityScreen extends StatelessWidget {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
-        onHistoryTap: () => _push(context, const HistoryScreen()),
-        onNutriBotTap: () => _push(context, const NutriBotScreen()),
+        onHistoryTap: () => _push(
+          context,
+          HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
+        ),
+        onNutriBotTap: () => _push(
+          context,
+          NutriBotScreen(mealService: mealService, tokenStorage: tokenStorage),
+        ),
         onProfileTap: () => Navigator.of(context).pop(),
       ),
       body: SafeArea(
@@ -124,7 +137,10 @@ class AccountSecurityScreen extends StatelessWidget {
                     title: 'Change Email',
                     subtitle: profile.email,
                     trailing: const SettingsChevron(),
-                    onTap: () => _push(context, const ChangeEmailScreen()),
+                    onTap: () => _push(
+                      context,
+                      ChangeEmailScreen(mealService: mealService, tokenStorage: tokenStorage),
+                    ),
                   ),
                 ],
               ),

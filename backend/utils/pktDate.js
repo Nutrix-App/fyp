@@ -30,4 +30,27 @@ const pktDayRange = (dateStr) => {
   return { start, end };
 };
 
-module.exports = { todayInPkt, pktDayRange, PKT_OFFSET_MS };
+/// [start, end) UTC instants covering the last [days] PKT calendar days
+/// up to and including today (e.g. days=7 -> the 7-day window ending
+/// tonight's PKT midnight).
+const pktLastNDaysRange = (days) => {
+  const today = pktDayRange(todayInPkt());
+  const start = new Date(today.start.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+  return { start, end: today.end };
+};
+
+/// The PKT calendar-day (YYYY-MM-DD) a given UTC instant falls in —
+/// the write-side counterpart to pktDayRange, used to bucket a flat list
+/// of meals (each with its own `loggedAt`) back into PKT days.
+const pktDateStringFor = (date) => {
+  const pktInstant = new Date(date.getTime() + PKT_OFFSET_MS);
+  return pktInstant.toISOString().slice(0, 10);
+};
+
+module.exports = {
+  todayInPkt,
+  pktDayRange,
+  pktLastNDaysRange,
+  pktDateStringFor,
+  PKT_OFFSET_MS,
+};

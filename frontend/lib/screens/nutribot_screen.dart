@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../models/chat_message.dart';
 import '../navigation/route_names.dart';
 import '../providers/profile_provider.dart';
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -31,7 +33,12 @@ String _formatTime(DateTime dt) {
 /// is a future feature: no real backend/AI logic yet. Every message the
 /// user sends gets the same hardcoded reply.
 class NutriBotScreen extends StatefulWidget {
-  const NutriBotScreen({super.key});
+  const NutriBotScreen({super.key, this.mealService, this.tokenStorage});
+
+  /// Forwarded to History (which eager-fetches on open), same reasoning
+  /// as HomeScreen's own DI chain — not used by NutriBot itself.
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   @override
   State<NutriBotScreen> createState() => _NutriBotScreenState();
@@ -124,9 +131,16 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.nutriBot,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
-        onHistoryTap: () => _push(context, const HistoryScreen()),
+        onHistoryTap: () => _push(
+          context,
+          HistoryScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+        ),
         onNutriBotTap: () {},
-        onProfileTap: () => _push(context, const ProfileScreen(), name: profileRouteName),
+        onProfileTap: () => _push(
+          context,
+          ProfileScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+          name: profileRouteName,
+        ),
       ),
       body: SafeArea(
         bottom: false,
@@ -139,7 +153,10 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                 children: [
                   const Text('NutriBot', style: AppTextStyles.logo),
                   InkWell(
-                    onTap: () => _push(context, const ProfileScreen()),
+                    onTap: () => _push(
+                      context,
+                      ProfileScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+                    ),
                     customBorder: const CircleBorder(),
                     child: InitialsAvatar(name: profile.name),
                   ),

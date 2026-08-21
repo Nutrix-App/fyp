@@ -1,6 +1,12 @@
 const express = require('express');
 const { body, query } = require('express-validator');
-const { logMeal, getMeals, deleteMeal, updateMeal } = require('../controllers/mealController');
+const {
+  logMeal,
+  getMeals,
+  getMealsHistory,
+  deleteMeal,
+  updateMeal,
+} = require('../controllers/mealController');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
 
@@ -30,6 +36,17 @@ router.post(
   ],
   validateRequest,
   logMeal
+);
+
+// Registered before '/' — Express matches routes in order, and while '/'
+// only matches the exact empty path (no collision risk here), keeping the
+// more specific route first is the safer default.
+router.get(
+  '/history',
+  protect,
+  [query('days').optional().isInt({ min: 1, max: 31 }).withMessage('days must be an integer 1-31')],
+  validateRequest,
+  getMealsHistory
 );
 
 router.get(
