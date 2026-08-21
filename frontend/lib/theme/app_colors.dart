@@ -24,15 +24,23 @@ class AppColors {
   static const Color warning = Color(0xFFF5A623); // matches home_screen's Fats macro color
   static const Color info = Color(0xFF3B82F6); // matches home_screen's Carbs macro color
 
-  // Dark-mode palette (2026-08-22) — used by AppTheme.dark's ColorScheme,
-  // and directly by the brightness-aware helpers below.
-  static const Color darkBackground = Color(0xFF121417);
-  static const Color darkSurface = Color(0xFF1C1F23);
-  static const Color darkCard = Color(0xFF23262B);
-  static const Color darkTextPrimary = Color(0xFFF3F4F6);
-  static const Color darkTextSecondary = Color(0xFF9CA3AF);
-  static const Color darkTextMuted = Color(0xFF6B7280);
-  static const Color darkBorder = Color(0xFF2D3136);
+  // Dark-mode palette — "rich charcoal + warm green accent" (2026-08-22,
+  // revised same day after user feedback that the first pass "didn't look
+  // good"). Warmer/deeper charcoal than the original flat near-black,
+  // cards get a distinctly lighter elevated tone (not just +2 shades) so
+  // depth actually reads, and the accent green is brightened specifically
+  // for dark backgrounds — the light-mode `primary` green looks muddy on
+  // dark surfaces, so dark UI uses `primaryOnDark` instead wherever accent
+  // color is needed (buttons/switches/icons), never the plain `primary`.
+  static const Color darkBackground = Color(0xFF15171A); // warm-charcoal, not flat black
+  static const Color darkSurface = Color(0xFF1A1D21);
+  static const Color darkCard = Color(0xFF22262B); // visibly elevated vs. background
+  static const Color darkCardElevated = Color(0xFF2A2F35); // for cards-on-cards (dialogs, sheets)
+  static const Color primaryOnDark = Color(0xFF34C685); // brighter green, pops on dark bg
+  static const Color darkTextPrimary = Color(0xFFF2F4F3);
+  static const Color darkTextSecondary = Color(0xFFA8AFB8);
+  static const Color darkTextMuted = Color(0xFF767E88);
+  static const Color darkBorder = Color(0xFF32373D);
 
   // Brightness-aware helpers (2026-08-22) — screens should call these
   // (passing `context`) instead of the light-only constants above for any
@@ -43,6 +51,7 @@ class AppColors {
   static Color scaffoldBg(BuildContext context) => _isDark(context) ? darkBackground : background;
   static Color surfaceOf(BuildContext context) => _isDark(context) ? darkSurface : surface;
   static Color cardOf(BuildContext context) => _isDark(context) ? darkCard : Colors.white;
+  static Color accentOf(BuildContext context) => _isDark(context) ? primaryOnDark : primary;
   static Color textPrimaryOf(BuildContext context) => _isDark(context) ? darkTextPrimary : textPrimary;
   static Color textSecondaryOf(BuildContext context) => _isDark(context) ? darkTextSecondary : textSecondary;
   static Color textMutedOf(BuildContext context) => _isDark(context) ? darkTextMuted : textMuted;

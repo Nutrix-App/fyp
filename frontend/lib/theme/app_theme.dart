@@ -42,9 +42,9 @@ class AppTheme {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.darkBackground,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primary,
+        seedColor: AppColors.primaryOnDark,
         brightness: Brightness.dark,
-        primary: AppColors.primary,
+        primary: AppColors.primaryOnDark,
         surface: AppColors.darkSurface,
       ),
       fontFamily: 'Roboto',
@@ -54,10 +54,30 @@ class AppTheme {
         elevation: 0,
         centerTitle: true,
       ),
+      cardColor: AppColors.darkCard,
+      dividerColor: AppColors.darkBorder,
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.darkCardElevated,
+        surfaceTintColor: Colors.transparent,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.darkCardElevated,
+        surfaceTintColor: Colors.transparent,
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.primaryOnDark : null,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.primaryOnDark.withValues(alpha: 0.5)
+              : null,
+        ),
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.primaryOnDark,
+          foregroundColor: const Color(0xFF0B1210), // dark text on the brighter dark-mode green
           minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),

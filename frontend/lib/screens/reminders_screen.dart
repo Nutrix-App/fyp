@@ -70,12 +70,12 @@ class RemindersScreen extends StatelessWidget {
                   children: [
                     const Text('Add Reminder', style: AppTextStyles.heading),
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'MEAL TYPE',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
+                        color: AppColors.textSecondaryOf(sheetContext),
                         letterSpacing: 0.5,
                       ),
                     ),
@@ -93,12 +93,12 @@ class RemindersScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'TIME',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
+                        color: AppColors.textSecondaryOf(sheetContext),
                         letterSpacing: 0.5,
                       ),
                     ),
@@ -116,23 +116,23 @@ class RemindersScreen extends StatelessWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
+                          color: AppColors.surfaceOf(sheetContext),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.access_time_rounded,
-                              color: AppColors.textSecondary,
+                              color: AppColors.textSecondaryOf(sheetContext),
                               size: 20,
                             ),
                             const SizedBox(width: 10),
                             Text(
                               _formatTimeOfDay(selectedTime),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                                color: AppColors.textPrimaryOf(sheetContext),
                               ),
                             ),
                           ],
@@ -173,7 +173,7 @@ class RemindersScreen extends StatelessWidget {
     final profile = provider.profile;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => _push(context, const LogScreen()),
@@ -202,15 +202,15 @@ class RemindersScreen extends StatelessWidget {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimaryOf(context)),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Reminders',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                        color: AppColors.textPrimaryOf(context),
                       ),
                     ),
                   ),
@@ -225,13 +225,13 @@ class RemindersScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'MEAL REMINDERS',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
+                        color: AppColors.textSecondaryOf(context),
                         letterSpacing: 0.5,
                       ),
                       maxLines: 1,
@@ -296,7 +296,7 @@ class RemindersScreen extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
+                      color: AppColors.cardOf(context),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
@@ -312,10 +312,12 @@ class RemindersScreen extends StatelessWidget {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? AppColors.darkCardElevated
+                                : AppColors.primaryLight,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Icon(reminder.icon, color: AppColors.primary, size: 20),
+                          child: Icon(reminder.icon, color: AppColors.accentOf(context), size: 20),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -324,22 +326,21 @@ class RemindersScreen extends StatelessWidget {
                             children: [
                               Text(
                                 reminder.name,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
+                                  color: AppColors.textPrimaryOf(context),
                                 ),
                               ),
                               Text(
                                 reminder.time,
-                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                               ),
                             ],
                           ),
                         ),
                         Switch(
                           value: reminder.enabled,
-                          activeTrackColor: AppColors.primary,
                           onChanged: (value) => provider.setReminderEnabled(reminder.id, value),
                         ),
                       ],
@@ -419,7 +420,7 @@ class _MealTypeChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.surface,
+          color: selected ? AppColors.accentOf(context) : AppColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
@@ -427,7 +428,7 @@ class _MealTypeChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textPrimary,
+            color: selected ? Colors.white : AppColors.textPrimaryOf(context),
           ),
         ),
       ),

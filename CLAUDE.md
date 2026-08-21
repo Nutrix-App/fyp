@@ -1791,6 +1791,102 @@ width standalone), isliye yeh isolated fix hi kaafi tha.
 chalte hain, web-renderer pe nahi) is bug ko catch nahi kar paye, isliye
 yeh sirf live Chrome-testing se hi mila.
 
+## Dark-Theme Color-Scheme Revamp + Privacy & Data / Legal Additions
+
+**Add ho gaya (2026-08-22).** User ne pehle-wala dark-theme pass dekh kar
+kaha "achi nahi lagi" — feedback tha ke color-scheme improve karni hai.
+User se explicitly poocha gaya (mood-preference): **"rich charcoal + warm
+green accent"** choose kiya gaya (baaki options thay: true-black OLED-
+style, navy-tinted).
+
+**Dark palette revise hui** (`app_colors.dart`):
+- `darkBackground` `#121417` → `#15171A` (warmer charcoal, flat-black
+  jaisa nahi).
+- `darkCard` `#23262B` → `#22262B` (minor), naya `darkCardElevated`
+  (`#2A2F35`) add hua — dialogs/bottom-sheets (cards-on-cards) ke liye,
+  taake unka depth `darkCard` se bhi zyada distinct ho.
+- **Naya `primaryOnDark` (`#34C685`)** — light-mode ka brand green
+  (`#12805C`) dark backgrounds pe muddy/dull dikhta hai, isliye dark-mode
+  mein ek brighter accent-green use hota hai. Naya `AppColors.accentOf
+  (context)` helper (`primaryOnDark` dark mein, `primary` light mein) —
+  jahan bhi "accent color" chahiye ho (switches, selected-chips, icons)
+  wahan ab yehi call hota hai, plain `AppColors.primary` nahi.
+- `darkTextSecondary`/`darkTextMuted` thodi brighten hui (`#9CA3AF`→
+  `#A8AFB8`, naya muted `#767E88`) — behtar readability contrast ke liye
+  warm background ke against.
+
+**`AppTheme.dark` ab in-depth theme hai**, sirf `ColorScheme.fromSeed`
+nahi:
+- `colorScheme` seed ab `primaryOnDark` se (pehle plain `primary` se —
+  Switch/Slider/etc jaise Material-default-driven widgets bhi ab
+  brighter accent use karte hain).
+- `cardColor`/`dividerColor` explicitly set hue.
+- Naya `dialogTheme`/`bottomSheetTheme` (`darkCardElevated` background) —
+  bottom-sheets (Reminders' "Add Reminder", Confirm & Log's dish-picker,
+  History's filter-sheet, waghera) ab genuinely dark render hote hain,
+  pehle white/light hi rehte thay kyunke `BottomSheetThemeData` set hi
+  nahi tha.
+- Naya `switchTheme` — selected-Switch ab `primaryOnDark` use karta hai
+  automatically, isliye har `Switch` widget se manual `activeTrackColor:
+  AppColors.primary` hata diya gaya (Profile's Theme-toggle, Reminders'
+  per-reminder toggle) — theme-level default hi ab sahi color deta hai,
+  duplicate/inconsistent per-widget overrides hatane ka side-benefit
+  bhi mila.
+- `ElevatedButton`'s dark-mode `foregroundColor` bhi adjust hui
+  (`#0B1210`, dark text) kyunke brighter `primaryOnDark` background pe
+  plain white text ka contrast kam tha.
+
+**`SettingsRow` widget (shared — Profile/Account & Security/Reminders
+sab isay use karte hain) ab fully theme-aware hai** — `iconBackgroundColor`/
+`iconColor`/`titleColor` params pehle non-null light-hardcoded defaults
+thay, ab `Color?` (nullable) hain aur `build()` ke andar resolve hote
+hain (`isDark` check se `darkCardElevated`/`accentOf(context)`/
+`textPrimaryOf(context)` ki taraf fallback). Explicit-color call-sites
+(jaise Delete-Account row ka `AppColors.error`) unaffected hain — sirf
+default-color wale rows (jo pehle hardcoded light the) ab dark mein sahi
+dikhte hain. `SettingsChevron` bhi isi tarah `textMutedOf(context)` use
+karta hai ab.
+
+**`reminders_screen.dart` bhi retint hui** (Scaffold bg, header, section-
+labels, per-reminder card, meal-type-chips ka selected/unselected state,
+Add-Reminder bottom-sheet ke labels/time-picker-tile) — pichle dark-theme
+pass mein yeh screen touch nahi hui thi.
+
+**Profile → Account & Security mein 2 naye additions** (user ne khud
+"Privacy & data controls" aur "Terms and Conditions" maange thay is
+session ke ek pehle AskUserQuestion mein):
+
+1. **"PRIVACY & DATA" section** (naya, "DATA" section ka rename +
+   extend) — naya **"Clear Cached Data"** row sabse pehle. **Genuinely
+   functional hai** (dummy-snackbar nahi) — `PaintingBinding.instance.
+   imageCache.clear()` + `.clearLiveImages()` call karta hai (Flutter ka
+   apna in-memory image-cache), phir confirmation SnackBar. "Export
+   Personal Data"/"Delete Account" (already the) unchanged rahe.
+
+2. **Naya "LEGAL" section** — "Terms & Conditions" aur "Privacy Policy"
+   rows, dono ek shared naye `lib/screens/legal_document_screen.dart`
+   (`LegalDocumentScreen`, `title`/`body` params — do alag-alag near-
+   identical screens banane ki bajaye ek generic reader) pe navigate
+   karte hain. **Content placeholder hai** — `termsAndConditionsText`/
+   `privacyPolicyText` consts (same file) mein likha hua reasonable-
+   sounding legal-copy hai jo app ke actual data-practices (health-
+   profile/meal-logs/photos/Google-signin/bcrypt-hashing/export-delete)
+   ko accurately describe karta hai, lekin **koi legal-counsel-reviewed
+   text nahi hai** — production release se pehle real legal-team se
+   review/replace karwana zaroori hai, yeh explicitly flag kiya gaya hai
+   file ke apne comment mein bhi.
+
+**User ne khud kaha "aur bhi cheezain dalni jiska ideas tum doga"** —
+baaki 3 options jo pehle diye gaye thay (Units & Language preference,
+granular Notification-preferences, Help & Support section) abhi
+implement nahi hue, sirf discuss hue — future kaam ke liye open hain,
+user decide karega kab pursue karna hai.
+
+**Tests**: Poori frontend suite (309 tests) chalai — **306 pass**, baaki
+3 wahi pre-existing `history_screen_test.dart` date-dependent flake hain
+jo pichle section mein already documented/verified hain (is session ke
+kisi change se unrelated). `flutter analyze` clean.
+
 ## Status Tracker
 
 - [x] Classification model trained

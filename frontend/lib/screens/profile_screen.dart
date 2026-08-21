@@ -401,7 +401,6 @@ class ProfileScreen extends StatelessWidget {
                       title: 'Theme (Dark/Light)',
                       trailing: Switch(
                         value: profile.darkTheme,
-                        activeTrackColor: AppColors.primary,
                         onChanged: (value) => provider.setDarkTheme(value),
                       ),
                     ),

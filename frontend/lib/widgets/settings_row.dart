@@ -11,9 +11,9 @@ class SettingsRow extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
-    this.iconBackgroundColor = AppColors.primaryLight,
-    this.iconColor = AppColors.primary,
-    this.titleColor = AppColors.textPrimary,
+    this.iconBackgroundColor,
+    this.iconColor,
+    this.titleColor,
   });
 
   final IconData icon;
@@ -21,12 +21,16 @@ class SettingsRow extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
-  final Color iconBackgroundColor;
-  final Color iconColor;
-  final Color titleColor;
+  final Color? iconBackgroundColor;
+  final Color? iconColor;
+  final Color? titleColor;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final resolvedIconBg = iconBackgroundColor ?? (isDark ? AppColors.darkCardElevated : AppColors.primaryLight);
+    final resolvedIconColor = iconColor ?? AppColors.accentOf(context);
+    final resolvedTitleColor = titleColor ?? AppColors.textPrimaryOf(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -37,10 +41,10 @@ class SettingsRow extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: iconBackgroundColor,
+                color: resolvedIconBg,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: iconColor, size: 20),
+              child: Icon(icon, color: resolvedIconColor, size: 20),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -52,14 +56,14 @@ class SettingsRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
-                      color: titleColor,
+                      color: resolvedTitleColor,
                     ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                     ),
                   ],
                 ],
@@ -79,6 +83,6 @@ class SettingsChevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted);
+    return Icon(Icons.chevron_right_rounded, color: AppColors.textMutedOf(context));
   }
 }
