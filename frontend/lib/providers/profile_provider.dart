@@ -106,6 +106,17 @@ class ProfileProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Removes a reminder by id — used by Reminders' swipe-to-delete.
+  void removeReminder(String id) {
+    _profile = _profile.copyWith(
+      reminders: [
+        for (final reminder in _profile.reminders)
+          if (reminder.id != id) reminder,
+      ],
+    );
+    notifyListeners();
+  }
+
   /// Wipes back to placeholder data — called on account deletion so a
   /// stale (deleted) account's data can't linger in memory if the same
   /// app instance goes on to sign up/log in as someone else.

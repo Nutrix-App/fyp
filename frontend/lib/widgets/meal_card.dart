@@ -67,11 +67,14 @@ class MealCard extends StatelessWidget {
       );
     }
 
+    final isOver = meal.loggedKcal! > meal.recommendedKcal;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.background,
         borderRadius: BorderRadius.circular(16),
+        border: isOver ? Border.all(color: AppColors.error.withValues(alpha: 0.4)) : null,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -116,10 +119,10 @@ class MealCard extends StatelessWidget {
             children: [
               Text(
                 '${meal.loggedKcal}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+                  color: isOver ? AppColors.error : AppColors.primary,
                 ),
               ),
               const Text('kcal', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),

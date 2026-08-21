@@ -301,6 +301,36 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               ],
             ),
           ),
+          if (data.caloriesConsumed > data.calorieGoal) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      "You've exceeded today's calorie goal by "
+                      '${data.caloriesConsumed - data.calorieGoal} kcal.',
+                      style: const TextStyle(
+                        color: AppColors.error,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (data.achievementMessage != null) ...[
             const SizedBox(height: 16),
             Container(

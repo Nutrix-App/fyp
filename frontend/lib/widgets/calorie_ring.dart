@@ -16,7 +16,9 @@ class CalorieRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final remaining = goal - consumed;
+    final isOver = remaining < 0;
     final progress = goal <= 0 ? 0.0 : (consumed / goal).clamp(0.0, 1.0);
+    final ringColor = isOver ? AppColors.error : AppColors.primary;
 
     return SizedBox(
       width: size,
@@ -31,7 +33,7 @@ class CalorieRing extends StatelessWidget {
               value: progress,
               strokeWidth: 14,
               backgroundColor: AppColors.border,
-              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+              valueColor: AlwaysStoppedAnimation<Color>(ringColor),
               strokeCap: StrokeCap.round,
             ),
           ),
@@ -39,16 +41,19 @@ class CalorieRing extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '$remaining',
-                style: const TextStyle(
+                '${remaining.abs()}',
+                style: TextStyle(
                   fontSize: 34,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+                  color: isOver ? AppColors.error : AppColors.textPrimary,
                 ),
               ),
-              const Text(
-                'Remaining',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              Text(
+                isOver ? 'kcal Over' : 'Remaining',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isOver ? AppColors.error : AppColors.textSecondary,
+                ),
               ),
             ],
           ),
