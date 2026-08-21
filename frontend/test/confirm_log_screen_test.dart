@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:nutrix/models/analysis_result.dart';
 import 'package:nutrix/screens/confirm_log_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
@@ -54,6 +55,88 @@ void main() {
     expect(find.text('60g'), findsOneWidget); // carbs
     expect(find.text('18g'), findsOneWidget); // fats
     expect(find.text('Confirm & Log'), findsOneWidget);
+  });
+
+  testWidgets('hides the low-confidence warning for a high-confidence result', (tester) async {
+    await pumpTall(tester);
+
+    expect(
+      find.textContaining('Yeh prediction kam-confident hai'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('shows a low-confidence warning below lowConfidenceThreshold', (tester) async {
+    const lowConfidenceResult = AnalysisResult(
+      dish: 'aloo_gobi',
+      weightGrams: 200,
+      calories: 300,
+      carbs: 30,
+      protein: 8,
+      fats: 12,
+      methodUsed: 'estimated',
+      source: 'secondary_estimate',
+      confidence: 55,
+      portionSize: 'medium',
+      foodRatio: 0.2,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConfirmLogScreen(
+          initialResult: lowConfidenceResult,
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('55% Match'), findsOneWidget);
+    expect(
+      find.textContaining('Yeh prediction kam-confident hai'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the low-confidence warning disappears after a manual dish correction', (
+    tester,
+  ) async {
+    const lowConfidenceResult = AnalysisResult(
+      dish: 'aloo_gobi',
+      weightGrams: 200,
+      calories: 300,
+      carbs: 30,
+      protein: 8,
+      fats: 12,
+      methodUsed: 'estimated',
+      source: 'secondary_estimate',
+      confidence: 55,
+      portionSize: 'medium',
+      foodRatio: 0.2,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConfirmLogScreen(
+          initialResult: lowConfidenceResult,
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.edit_rounded).first); // dish pencil, not calories
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chicken Biryani').last); // the sheet's ListTile
+    await tester.pumpAndSettle();
+
+    expect(find.text('Manually selected'), findsOneWidget);
+    expect(
+      find.textContaining('Yeh prediction kam-confident hai'),
+      findsNothing,
+    );
   });
 
   testWidgets('shows the captured photo instead of the placeholder when provided', (

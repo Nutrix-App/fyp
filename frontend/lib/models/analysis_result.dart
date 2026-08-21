@@ -63,6 +63,12 @@ class AnalysisResult {
 /// plate_detection.py's filters) — a reasonable starting value.
 const minConfidenceForResult = 40.0;
 
+/// Below this confidence (0-100), Confirm & Log shows an inline warning
+/// under the dish name pointing the user at the manual "Edit" dish
+/// picker — the prediction still clears [minConfidenceForResult] (so it
+/// wasn't rejected outright), but is uncertain enough to flag.
+const lowConfidenceThreshold = 75.0;
+
 /// dish key -> human-readable name, matching CLAUDE.md's 10 target classes.
 const Map<String, String> dishDisplayNames = {
   'biryani': 'Chicken Biryani',

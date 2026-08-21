@@ -1497,6 +1497,33 @@ meal Recent-Logs (dish/date/kcal/status), filter, empty-week, Nutrient
 Insight, missing-token/backend-error+Retry, nav. Poori frontend suite
 (300 tests) pass, `flutter analyze` clean.
 
+## Confirm & Log — Low-Confidence Warning
+
+**Add ho gaya (2026-08-21).** Confirm & Log screen pe dish-name ke neeche,
+agar classifier ka confidence `lowConfidenceThreshold` (75%) se kam ho —
+lekin `minConfidenceForResult` (40%) ka gate already paar kar chuka ho,
+warna woh analyzing-screen pe hi reject ho jata — ek subtle warning-banner
+dikhta hai: "Yeh prediction kam-confident hai — agar dish galat lage to
+'Edit' button se sahi dish select kar lein." (`AppColors.warning`-tinted,
+info-icon, existing pencil/Edit dish-correction feature ki taraf point
+karta hai). **Purely UI hai** — ml_service mein koi change nahi, sirf
+`AnalysisResult.confidence` (jo `/analyze` response mein already tha)
+check hota hai frontend pe.
+
+Banner sirf `!_isManuallyCorrected` hone par dikhta hai — user ne khud
+dish correct kar di ho (`_pickDish` se), to purani confidence ab
+irrelevant hai (jaisa "Manually selected" badge bhi isi wajah se
+confidence % ki jagah dikhta hai), isliye warning bhi automatically hat
+jati hai.
+
+Naya `lowConfidenceThreshold = 75.0` const (`analysis_result.dart`,
+`minConfidenceForResult` ke sath) — same "pending-tuning caveat" jo
+project ke baaki heuristic thresholds ka hai.
+
+`test/confirm_log_screen_test.dart` mein 3 naye tests — high-confidence
+result pe hidden, low-confidence (55%) result pe dikhta hai, aur manual
+dish-correction ke baad hat jata hai.
+
 ## Status Tracker
 
 - [x] Classification model trained

@@ -320,6 +320,36 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                           ),
                         ],
                       ),
+                      if (!_isManuallyCorrected && _result.confidence < lowConfidenceThreshold) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 18),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  "Yeh prediction kam-confident hai — agar dish galat lage to "
+                                  "'Edit' button se sahi dish select kar lein.",
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 24),
                       const Text(
                         'MEAL TYPE',
