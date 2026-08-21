@@ -6,27 +6,54 @@ import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/change_email_screen.dart';
 
+import 'support/fake_token_storage.dart';
+import 'support/fake_user_service.dart';
+
 void main() {
-  Widget wrapPushed() => MultiProvider(
-    providers: [
-      ChangeNotifierProvider(create: (_) => HistoryProvider()),
-      ChangeNotifierProvider(create: (_) => ProfileProvider()),
-    ],
-    child: MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ChangeEmailScreen()),
+  Widget wrapPushed() {
+    final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
+    final userService = fakeUserService(
+      initial: {
+        'id': '1',
+        'name': 'Scheeza',
+        'email': 'scheeza.wellness@email.com',
+        'gender': null,
+        'age': null,
+        'height': null,
+        'weight': null,
+        'activityLevel': null,
+        'goal': null,
+        'targetWeight': null,
+        'isSetupComplete': true,
+      },
+    );
+
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => HistoryProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ChangeEmailScreen(
+                      tokenStorage: tokenStorage,
+                      userService: userService,
+                    ),
+                  ),
+                ),
+                child: const Text('Open'),
               ),
-              child: const Text('Open'),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> pumpAndOpen(WidgetTester tester) async {
     tester.view.physicalSize = const Size(420, 1600);

@@ -108,6 +108,41 @@ class UserService {
     await _send('DELETE', '/api/users/me', token: token);
   }
 
+  /// `PUT /api/users/email` — Change-Email screen. Requires the current
+  /// password (bcrypt-checked server-side); throws [AuthException] with
+  /// `statusCode: 401` on a wrong password, `409` if `newEmail` is already
+  /// taken, `400` on validation failure (or a Google-only account with no
+  /// password to verify).
+  Future<UserProfileData> changeEmail({
+    required String token,
+    required String currentPassword,
+    required String newEmail,
+  }) async {
+    final json = await _send(
+      'PUT',
+      '/api/users/email',
+      token: token,
+      body: {'currentPassword': currentPassword, 'newEmail': newEmail},
+    );
+    return UserProfileData.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  /// `PUT /api/users/password` — Account & Security's password-change
+  /// screen. Same error-shape as [changeEmail] (401 wrong password, 400
+  /// validation/Google-only-account).
+  Future<void> changePassword({
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _send(
+      'PUT',
+      '/api/users/password',
+      token: token,
+      body: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+  }
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {

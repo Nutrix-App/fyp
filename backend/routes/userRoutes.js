@@ -1,6 +1,12 @@
 const express = require('express');
 const { body } = require('express-validator');
-const { getMe, updateSetup, deleteMe } = require('../controllers/userController');
+const {
+  getMe,
+  updateSetup,
+  deleteMe,
+  changeEmail,
+  changePassword,
+} = require('../controllers/userController');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
 
@@ -25,5 +31,27 @@ router.put(
 );
 
 router.delete('/me', protect, deleteMe);
+
+router.put(
+  '/email',
+  protect,
+  [
+    body('currentPassword').notEmpty().withMessage('Current password is required'),
+    body('newEmail').isEmail().withMessage('A valid email is required').normalizeEmail(),
+  ],
+  validateRequest,
+  changeEmail
+);
+
+router.put(
+  '/password',
+  protect,
+  [
+    body('currentPassword').notEmpty().withMessage('Current password is required'),
+    body('newPassword').isLength({ min: 8 }).withMessage('New password must be at least 8 characters'),
+  ],
+  validateRequest,
+  changePassword
+);
 
 module.exports = router;

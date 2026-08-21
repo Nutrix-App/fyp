@@ -78,12 +78,21 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
   });
 
-  testWidgets('Change Password and Export Data show coming-soon snackbars', (tester) async {
+  testWidgets('Export Data shows a coming-soon snackbar', (tester) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('Export Personal Data'));
+    await tester.pump();
+    expect(find.textContaining('coming soon'), findsOneWidget);
+  });
+
+  testWidgets('tapping Change Password navigates to that screen', (tester) async {
     await pumpAndOpen(tester);
 
     await tester.tap(find.text('Change Password'));
-    await tester.pump();
-    expect(find.textContaining('coming soon'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update Password'), findsOneWidget);
   });
 
   testWidgets('top-bar avatar pops back to Profile (no settings gear icon)', (tester) async {

@@ -21,14 +21,22 @@ class NutriXApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
-        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider(
+          create: (_) => ProfileProvider()..loadPersistedTheme(),
+        ),
       ],
-      child: MaterialApp(
-        title: 'NutriX',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        navigatorObservers: [routeObserver],
-        home: const SplashScreen(),
+      child: Consumer<ProfileProvider>(
+        builder: (context, profileProvider, _) {
+          return MaterialApp(
+            title: 'NutriX',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: profileProvider.profile.darkTheme ? ThemeMode.dark : ThemeMode.light,
+            navigatorObservers: [routeObserver],
+            home: const SplashScreen(),
+          );
+        },
       ),
     );
   }

@@ -1,5 +1,8 @@
+const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const MealLog = require('../models/MealLog');
+
+const SALT_ROUNDS = 12;
 
 // @route GET /api/users/me
 const getMe = async (req, res) => {
@@ -92,4 +95,81 @@ const deleteMe = async (req, res) => {
   res.status(200).json({ message: 'Account deleted successfully' });
 };
 
-module.exports = { getMe, updateSetup, deleteMe };
+// @route PUT /api/users/email
+// Change-Email screen (Account & Security). Requires the current password
+// to confirm identity, same as changePassword below — Google-only accounts
+// (no password on file) get the same generic-ish rejection pattern used by
+// authController.login's `!user.password` guard, so bcrypt.compare never
+// sees `undefined`.
+const changeEmail = async (req, res) => {
+  const { currentPassword, newEmail } = req.body;
+
+  const user = await User.findById(req.user._id);
+  if (!user) {
+    return res.status(404).json({ message: 'User not found' });
+  }
+
+  if (!user.password) {
+    return res.status(400).json({
+      message: 'This account signed up with Google and has no password to verify — email cannot be changed this way.',
+    });
+  }
+
+  const isMatch = await bcrypt.compare(currentPassword, user.password);
+  if (!isMatch) {
+    return res.status(401).json({ message: 'Current password is incorrect' });
+  }
+
+  const existing = await User.findOne({ email: newEmail });
+  if (existing && String(existing._id) !== String(user._id)) {
+    return res.status(409).json({ message: 'An account with this email already exists' });
+  }
+
+  user.email = newEmail;
+  await user.save();
+
+  res.status(200).json({
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      gender: user.gender,
+      age: user.age,
+      height: user.height,
+      weight: user.weight,
+      activityLevel: user.activityLevel,
+      goal: user.goal,
+      targetWeight: user.targetWeight,
+      isSetupComplete: user.isSetupComplete,
+    },
+  });
+};
+
+// @route PUT /api/users/password
+// Account & Security's password-change screen.
+const changePassword = async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+
+  const user = await User.findById(req.user._id);
+  if (!user) {
+    return res.status(404).json({ message: 'User not found' });
+  }
+
+  if (!user.password) {
+    return res.status(400).json({
+      message: 'This account signed up with Google and has no password to verify — password cannot be changed this way.',
+    });
+  }
+
+  const isMatch = await bcrypt.compare(currentPassword, user.password);
+  if (!isMatch) {
+    return res.status(401).json({ message: 'Current password is incorrect' });
+  }
+
+  user.password = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  await user.save();
+
+  res.status(200).json({ message: 'Password changed successfully' });
+};
+
+module.exports = { getMe, updateSetup, deleteMe, changeEmail, changePassword };

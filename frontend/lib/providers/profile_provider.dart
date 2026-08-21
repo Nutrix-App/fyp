@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/meal_reminder.dart';
 import '../models/user_profile.dart';
 import '../services/user_service.dart';
+
+const String _kDarkThemePrefsKey = 'nutrix_dark_theme';
 
 /// Holds the Profile & Settings data. Seeded with dummy values for now —
 /// Phase 4 replaces the source with real API calls (GET/PUT /api/users/me
@@ -11,6 +14,41 @@ class ProfileProvider extends ChangeNotifier {
   UserProfile _profile = UserProfile.dummy();
 
   UserProfile get profile => _profile;
+
+  /// Locally-picked profile photo (Profile screen's camera icon). Local
+  /// in-memory state only — no backend/Cloudinary upload exists yet (see
+  /// CLAUDE.md), so this intentionally does not survive an app restart,
+  /// unlike [darkTheme] below which does persist.
+  Uint8List? _photoBytes;
+  Uint8List? get photoBytes => _photoBytes;
+
+  void setProfilePhoto(Uint8List bytes) {
+    _photoBytes = bytes;
+    notifyListeners();
+  }
+
+  void clearProfilePhoto() {
+    _photoBytes = null;
+    notifyListeners();
+  }
+
+  /// Loads the persisted dark-theme preference (added 2026-08-22) —
+  /// call once at app startup (see main.dart) before first frame if
+  /// possible, or immediately after construction. Safe to call multiple
+  /// times; only touches the `darkTheme` field.
+  Future<void> loadPersistedTheme() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getBool(_kDarkThemePrefsKey);
+      if (stored != null && stored != _profile.darkTheme) {
+        _profile = _profile.copyWith(darkTheme: stored);
+        notifyListeners();
+      }
+    } catch (_) {
+      // shared_preferences unavailable (e.g. some test environments) —
+      // fall back silently to the in-memory default (light).
+    }
+  }
 
   /// GET /api/users/me and PUT /api/users/setup responses both use this
   /// shape — call it whenever fresh backend data comes in. Null fields on
@@ -75,6 +113,10 @@ class ProfileProvider extends ChangeNotifier {
   void setDarkTheme(bool value) {
     _profile = _profile.copyWith(darkTheme: value);
     notifyListeners();
+    // Fire-and-forget persistence — the switch itself isn't gated on I/O.
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.setBool(_kDarkThemePrefsKey, value))
+        .catchError((_) => false);
   }
 
   void setTwoFactorEnabled(bool value) {
@@ -122,6 +164,7 @@ class ProfileProvider extends ChangeNotifier {
   /// app instance goes on to sign up/log in as someone else.
   void reset() {
     _profile = UserProfile.dummy();
+    _photoBytes = null;
     notifyListeners();
   }
 }

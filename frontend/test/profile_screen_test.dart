@@ -74,16 +74,17 @@ void main() {
     expect(find.textContaining('coming soon'), findsOneWidget);
   });
 
-  testWidgets('camera badge on the photo shows a coming-soon snackbar', (tester) async {
+  testWidgets('camera badge on the photo opens a photo-source picker sheet', (tester) async {
     await pumpTall(tester);
 
-    await tester.tap(find.byIcon(Icons.camera_alt_rounded).first);
-    await tester.pump();
+    await tester.tap(find.byKey(const Key('profile-photo-badge')));
+    await tester.pumpAndSettle();
 
-    expect(find.textContaining('coming soon'), findsOneWidget);
+    expect(find.text('Take Photo'), findsOneWidget);
+    expect(find.text('Choose from Gallery'), findsOneWidget);
   });
 
-  testWidgets('theme toggle flips and shows a coming-soon snackbar', (tester) async {
+  testWidgets('theme toggle flips the ProfileProvider dark-theme flag', (tester) async {
     await pumpTall(tester);
 
     final switchFinder = find.byType(Switch);
@@ -93,7 +94,6 @@ void main() {
     await tester.pump();
 
     expect(tester.widget<Switch>(switchFinder).value, isTrue);
-    expect(find.textContaining('coming soon'), findsOneWidget);
   });
 
   testWidgets('tapping Reminders navigates to the Reminders screen', (tester) async {

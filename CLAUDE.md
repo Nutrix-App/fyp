@@ -172,10 +172,16 @@ Total Nutrients Estimated: XXX kcal [edit]
 
 - [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
 - [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
-- [ ] Profile & Settings screens abhi Provider-backed dummy data pe hain. Theme toggle
-      **UI-only hai** (state save hoti hai, lekin app ka actual dark theme nahi banaya
-      abhi — sirf light `AppTheme` hai). Phase 4 mein backend + (agar chahiye) real
-      dark-theme decide karna hai.
+- [x] Profile & Settings screens abhi bhi zyadatar Provider-backed dummy
+      data pe hain, lekin Theme toggle ab **functional hai** (2026-08-22,
+      dekho "Profile Photo, Dark Theme, Change Email/Password Backend,
+      History Per-Day Status Fix" section) — `AppTheme.dark` +
+      `shared_preferences` persistence se `ThemeMode` genuinely badalta
+      hai app-wide, `Switch`/`ElevatedButton`/`Scaffold` defaults dark ho
+      jate hain. **Gap flagged**: har screen apne `AppColors.*` constants
+      directly hardcode karti hai (`Theme.of(context)` use nahi karti,
+      established pre-existing pattern), isliye poori app abhi visually
+      dark nahi dikhti — per-screen retrofit future kaam hai.
 - [x] User Setup — Stats step (`user_setup_screen.dart`) aur Profile → Edit Stats
       (`stats_edit_screen.dart`) — dono ka cm/ft-in aur kg/lb unit toggle ab **real
       hai** (2026-08-18 bug-fix pass) — dono units mein input le sakte hain, canonical
@@ -1524,6 +1530,138 @@ project ke baaki heuristic thresholds ka hai.
 result pe hidden, low-confidence (55%) result pe dikhta hai, aur manual
 dish-correction ke baad hat jata hai.
 
+## Profile Photo, Dark Theme, Change Email/Password Backend, History Per-Day Status Fix
+
+**Add ho gaya (2026-08-22).** Char alag-alag fixes, ek session mein.
+
+**1. Profile photo upload — local-state only, koi backend/Cloudinary
+storage nahi.** Profile screen ke camera-badge (`profile_screen.dart`,
+photo ke upar chhota camera-icon) pehle sirf "coming soon" snackbar
+dikhata tha. Ab tap karne par ek bottom sheet khulta hai ("Take Photo"
+"/" "Choose from Gallery") — `image_picker` package use kiya (already
+dependency thi, camera/log flow `log_screen.dart` mein already isi
+tarah use ho rahi thi). Picked image `ProfileProvider._photoBytes`
+(`Uint8List?`) mein store hoti hai — purely local in-memory state,
+`setProfilePhoto()`/`clearProfilePhoto()` methods (naye). Avatar
+(`CircleAvatar` + `MemoryImage`) ab initials ki jagah dikhta hai jab
+photo set ho. **Koi backend upload nahi** — Cloudinary abhi bhi
+unconfirmed hai (CLAUDE.md mein already flagged), isliye yeh
+intentionally app-restart survive nahi karta (`ProfileProvider.reset()`
+bhi ise clear karta hai, account-deletion pe).
+
+**2. Dark/Light theme — functional, lekin poori app theme-aware nahi
+hai (gap flagged).** `theme/app_theme.dart` mein naya `AppTheme.dark`
+(dark `ColorScheme`, dark `AppBarTheme`) — `theme/app_colors.dart` mein
+naye dark-palette constants (`darkBackground`/`darkSurface`/
+`darkTextPrimary`/`darkTextSecondary`/`darkBorder`). `main.dart`'s
+`MaterialApp` ab `darkTheme: AppTheme.dark` aur
+`themeMode: profile.darkTheme ? ThemeMode.dark : ThemeMode.light` pass
+karta hai (`Consumer<ProfileProvider>` se wrapped, taake toggle flip
+hote hi rebuild ho). Naya `shared_preferences` dependency (pubspec.yaml)
+— `ProfileProvider.setDarkTheme()` ab fire-and-forget persist karta hai
+(`nutrix_dark_theme` key), aur `loadPersistedTheme()` app-start pe
+(`main.dart`'s `ProfileProvider()..loadPersistedTheme()`) restore karta
+hai, taake choice app-restart survive kare.
+
+**Flagged gap — DECISION**: is task ka scope `ThemeData`-level
+infrastructure tha (Scaffold/AppBar/button/input theming via
+`Theme.of(context)`/`colorScheme`), lekin **codebase ki har screen
+apne colors `AppColors.background`/`AppColors.textPrimary` waghera se
+directly hardcode karti hai** (`Theme.of(context)` use nahi karti) —
+yeh established pattern hai poore project mein (dekho har screen ka
+`AppColors.` import). Iska matlab: toggle flip karne par `ThemeMode`
+genuinely badalta hai aur `MaterialApp`-level widgets (default
+`Scaffold` background jahan explicitly override na ho, system dialogs,
+`Switch`/`ElevatedButton` ka theme-driven styling) dark ho jate hain,
+lekin per-screen hardcoded `AppColors.background`/`.surface`/
+`.textPrimary` references retint nahi hote — poori app visually dark
+nahi dikhti abhi. Har screen ko `Theme.of(context)`-driven banana ek
+bara retrofit hai (dozens of files), is session ka scope nahi tha —
+**future kaam ke liye flag kiya hua hai**. Infrastructure (dark
+`ThemeData`, persistence, provider-wiring) poori tarah ready hai, agli
+step sirf per-screen color-references ko theme-aware banana hai.
+
+**3. Change Email / Change Password — real backend se connect.**
+Verify kiya (assume nahi) — `backend/routes/userRoutes.js` mein pehle
+sirf `/me` (GET/DELETE) aur `/setup` (PUT) thay, email/password-change
+ke liye kuch nahi tha.
+
+Backend (`backend/controllers/userController.js`):
+- `PUT /api/users/email` (`changeEmail`) — `{currentPassword, newEmail}`
+  body, `bcrypt.compare` se current password verify, naya email kisi
+  aur account ka nahi (409 agar taken), success par `getMe`/`updateSetup`
+  jaisa clean `user` shape return karta hai. Google-only account
+  (`!user.password`) ko `authController.login()`'s guard jaisa hi 400
+  deta hai (bcrypt.compare kabhi `undefined` nahi dekhta).
+- `PUT /api/users/password` (`changePassword`) — same current-password
+  verify, `bcrypt.hash` (12 rounds, signup/reset-password jaisa
+  `SALT_ROUNDS`) naya password, save. Success message hi return hota
+  hai (koi user object nahi — email ki tarah kuch change-visible nahi
+  hai client ko dikhane ko).
+- `userRoutes.js`: dono routes `protect` middleware ke peeche,
+  express-validator (`newEmail` valid-email + normalize, `newPassword`
+  min-8 — signup/reset-password ke `isLength({min: 8})` se consistent
+  rakha, purane `min: 6` draft ko upgrade kiya).
+
+Frontend:
+- `UserService.changeEmail()`/`.changePassword()` naye methods — same
+  injectable/`AuthException`-with-`statusCode` pattern jo `getMe`/
+  `updateSetup`/`deleteAccount` already follow karte hain.
+- **`ChangeEmailScreen` rewrite** — purana `provider.updateEmail()` +
+  hardcoded "Backend integration comes in Phase 4" snackbar hata diya.
+  Ab real `UserService.changeEmail()` call karta hai (loading spinner
+  `LoadingButtonChild`, error `AuthErrorBanner` — `forgot_password_
+  screen.dart`/`stats_edit_screen.dart` jaisa established pattern),
+  success par backend-returned email se `ProfileProvider.updateEmail()`
+  update karta hai, phir pop.
+- **`ChangePasswordScreen` — naya screen** (task-spec ne explicitly
+  poocha tha "search karo, likely Account & Security ke neeche" — verify
+  kiya, `account_security_screen.dart`'s "Change Password" row pehle sirf
+  `_comingSoon()` call karta tha, koi dedicated screen exist nahi karta
+  thi). `ChangeEmailScreen` jaisa hi structure/pattern — current/new/
+  confirm-password fields, client-side min-8 + match validation, phir
+  `UserService.changePassword()`.
+- **DI-chain**: `userService` naya optional param `AccountSecurityScreen`
+  mein add hua (pehle sirf `mealService`/`tokenStorage` thay), `Change
+  Email`/`Change Password` dono navigations ko forward karta hai;
+  `ProfileScreen` bhi apna `userService` (already tha, Delete-Account ke
+  liye) ab `AccountSecurityScreen` ko forward karta hai — established
+  DI-forwarding convention (dekho "History Screen Real Backend Se
+  Connect" section) ka hi extension.
+
+**4. History screen "Limit Exceeded" per-day status bug — INVESTIGATED,
+bug not found (already correct).** Task-brief ne flag kiya tha ke
+`history_aggregation.dart`'s `buildHistoryData()` shaayad per-meal
+status ko us meal ki apni calories vs goal se compute kar raha hoga,
+day-total ki bajaye. Code carefully trace kiya: `_dailyEntryFor()`
+har din ke saare meals ki calories **sum** kar ke `exceededGoal` decide
+karta hai (day-level), aur `_logEntryFor()` per-meal `LogEntry` banate
+waqt apna `exceeded` flag **`dailyEntryByDay[day]?.exceededGoal`** se
+leta hai — meal ki apni individual `calories` field is decision mein
+kahin use nahi hoti. Matlab yeh already sahi implemented hai: agar ek
+din do meals hain (600+600=1200, goal 1000), dono ko "Limit Exceeded"
+milta hai chahe koi bhi individual meal akela 1000 se kam ho — exactly
+jo spec maang rahi thi.
+
+Koi code-change nahi kiya (kyunke koi bug nahi mila) — is claim ko lock
+karne ke liye naya `test/history_aggregation_test.dart` add kiya (2
+tests): ek jo exactly upar wala 600+600 scenario check karta hai (dono
+meals "Limit Exceeded", per-meal calories khud goal se kam hone ke
+bawajood), aur ek jo confirm karta hai ke ek din ka "over" status
+doosre din ke meals ko affect nahi karta (per-day isolation).
+
+**Tests**: Backend `backend/tests/user.routes.test.js` (naya, 11 tests)
+— changeEmail/changePassword dono ke success, wrong-password (401),
+duplicate-email (409), validation-failure (400), Google-only-account
+(400), no-token (401) paths. Poori backend suite (3 suites, 61 tests)
+pass. Frontend: `profile_screen_test.dart`/`account_security_screen_
+test.dart`/`change_email_screen_test.dart` update hue (purane
+"coming soon" assertions real-behavior assertions se replace kiye —
+photo-picker sheet, Change Password navigation, real changeEmail
+success/error paths via naya `fake_user_service.dart` URL-path routing).
+Naya `history_aggregation_test.dart`. Poori frontend suite (308 tests)
+pass, `flutter analyze` clean.
+
 ## Status Tracker
 
 - [x] Classification model trained
@@ -1549,8 +1687,13 @@ dish-correction ke baad hat jata hai.
       (Shuru)", "User Setup + Home Dashboard Real Backend Se Connect",
       "Session Persistence, Setup-State Routing, Sign Out Fix, Account
       Deletion", "Meal Logging Backend + Dashboard Integration",
-      "Camera/Log Flow → ml_service Connect", aur "History Screen Real
-      Backend Se Connect" sections above). Baaki abhi dummy hain: Profile
-      screen ke settings-only fields (theme/2FA/biometrics/reminders —
-      backend mein exist hi nahi karte abhi).
+      "Camera/Log Flow → ml_service Connect", "History Screen Real
+      Backend Se Connect", aur "Profile Photo, Dark Theme, Change
+      Email/Password Backend, History Per-Day Status Fix" sections
+      above). **Update (2026-08-22)**: Change Email/Change Password ab
+      real backend se connect hain (`PUT /api/users/email` /
+      `PUT /api/users/password`, naye endpoints). Baaki abhi dummy hain:
+      2FA/biometrics/reminders (backend mein exist hi nahi karte abhi),
+      profile-photo upload (local-state only, no Cloudinary/backend
+      storage — see below).
 - [ ] Testing

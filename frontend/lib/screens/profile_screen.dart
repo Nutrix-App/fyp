@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/dashboard_provider.dart';
@@ -51,6 +54,51 @@ class ProfileScreen extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$feature coming soon')),
     );
+  }
+
+  /// Local-state-only profile photo picker (Profile screen's camera icon).
+  /// No backend/Cloudinary upload exists yet — see CLAUDE.md — so the
+  /// picked image lives only in [ProfileProvider._photoBytes] for this app
+  /// session. Uses `image_picker`'s gallery source (same package the
+  /// camera/log flow uses for capture) via a bottom sheet so the user can
+  /// pick from gallery or take a new photo.
+  Future<void> _pickProfilePhoto(BuildContext context) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from Gallery'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !context.mounted) return;
+
+    try {
+      final picker = ImagePicker();
+      final XFile? file = await picker.pickImage(source: source, imageQuality: 85);
+      if (file == null || !context.mounted) return; // user cancelled
+
+      final Uint8List bytes = await file.readAsBytes();
+      if (!context.mounted) return;
+      context.read<ProfileProvider>().setProfilePhoto(bytes);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update profile photo: $e')),
+      );
+    }
   }
 
   Future<void> _confirmDeleteAccount(BuildContext context) async {
@@ -171,12 +219,18 @@ class ProfileScreen extends StatelessWidget {
                   children: [
                     Stack(
                       children: [
-                        InitialsAvatar(name: profile.name, size: 110),
+                        provider.photoBytes != null
+                            ? CircleAvatar(
+                                radius: 55,
+                                backgroundImage: MemoryImage(provider.photoBytes!),
+                              )
+                            : InitialsAvatar(name: profile.name, size: 110),
                         Positioned(
                           bottom: 0,
                           right: 0,
                           child: InkWell(
-                            onTap: () => _comingSoon(context, 'Changing your profile photo'),
+                            key: const Key('profile-photo-badge'),
+                            onTap: () => _pickProfilePhoto(context),
                             customBorder: const CircleBorder(),
                             child: Container(
                               width: 32,
@@ -348,10 +402,7 @@ class ProfileScreen extends StatelessWidget {
                       trailing: Switch(
                         value: profile.darkTheme,
                         activeTrackColor: AppColors.primary,
-                        onChanged: (value) {
-                          provider.setDarkTheme(value);
-                          _comingSoon(context, 'Dark theme');
-                        },
+                        onChanged: (value) => provider.setDarkTheme(value),
                       ),
                     ),
                     const Divider(height: 1, color: AppColors.border),
@@ -371,7 +422,11 @@ class ProfileScreen extends StatelessWidget {
                       trailing: const SettingsChevron(),
                       onTap: () => _push(
                         context,
-                        AccountSecurityScreen(mealService: mealService, tokenStorage: tokenStorage),
+                        AccountSecurityScreen(
+                          mealService: mealService,
+                          tokenStorage: tokenStorage,
+                          userService: userService,
+                        ),
                       ),
                     ),
                     const Divider(height: 1, color: AppColors.border),

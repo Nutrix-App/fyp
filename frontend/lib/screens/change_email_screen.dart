@@ -3,23 +3,35 @@ import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/profile_provider.dart';
+import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_error_banner.dart';
+import '../widgets/loading_button_child.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
 import 'nutribot_screen.dart';
 
 class ChangeEmailScreen extends StatefulWidget {
-  const ChangeEmailScreen({super.key, this.mealService, this.tokenStorage});
+  const ChangeEmailScreen({
+    super.key,
+    this.mealService,
+    this.tokenStorage,
+    this.userService,
+  });
 
   /// Forwarded to History/NutriBot (which eager-fetch on open), same
-  /// reasoning as HomeScreen's own DI chain.
+  /// reasoning as HomeScreen's own DI chain. [userService]/[tokenStorage]
+  /// are also used directly here now, for the real `PUT /api/users/email`
+  /// call (2026-08-22) — same injectable pattern as auth screens.
   final MealService? mealService;
   final TokenStorage? tokenStorage;
+  final UserService? userService;
 
   @override
   State<ChangeEmailScreen> createState() => _ChangeEmailScreenState();
@@ -29,6 +41,9 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
   final _formKey = GlobalKey<FormState>();
   final _newEmailController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  bool _isLoading = false;
+  String? _errorMessage;
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -64,14 +79,39 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
     return null;
   }
 
-  void _updateEmail(ProfileProvider provider) {
+  Future<void> _updateEmail(ProfileProvider provider) async {
     if (!_formKey.currentState!.validate()) return;
 
-    provider.updateEmail(_newEmailController.text.trim());
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Looks good! Backend integration comes in Phase 4.')),
-    );
-    Navigator.of(context).pop();
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final storage = widget.tokenStorage ?? SecureTokenStorage();
+      final token = await storage.readToken();
+      if (token == null) {
+        throw const AuthException('Please log in again.');
+      }
+
+      final updated = await (widget.userService ?? UserService()).changeEmail(
+        token: token,
+        currentPassword: _passwordController.text,
+        newEmail: _newEmailController.text.trim(),
+      );
+
+      if (!mounted) return;
+      provider.updateEmail(updated.email);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Email updated successfully.')),
+      );
+      Navigator.of(context).pop();
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -195,6 +235,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                AuthErrorBanner(message: _errorMessage),
                 AppTextField(
                   label: 'New Email Address',
                   hint: 'e.g. name@example.com',
@@ -216,13 +257,16 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'A verification link will be sent to your new email address.',
+                  'Your email will be updated immediately after confirming your password.',
                   style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  onPressed: () => _updateEmail(provider),
-                  child: const Text('Update Email'),
+                  onPressed: _isLoading ? null : () => _updateEmail(provider),
+                  child: LoadingButtonChild(
+                    isLoading: _isLoading,
+                    child: const Text('Update Email'),
+                  ),
                 ),
                 const SizedBox(height: 64), // clears the FAB/nav bar
               ],

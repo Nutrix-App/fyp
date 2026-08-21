@@ -31,10 +31,23 @@ UserService fakeUserService({Map<String, dynamic>? initial, Duration delay = Dur
     baseUrl: 'http://localhost:5000',
     client: MockClient((request) async {
       if (delay > Duration.zero) await Future<void>.delayed(delay);
-      if (request.method == 'PUT') {
+
+      if (request.method == 'PUT' && request.url.path == '/api/users/setup') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         stored = {...stored, ...body, 'isSetupComplete': true};
+        return http.Response(jsonEncode({'user': stored}), 200);
       }
+
+      if (request.method == 'PUT' && request.url.path == '/api/users/email') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        stored = {...stored, 'email': body['newEmail']};
+        return http.Response(jsonEncode({'user': stored}), 200);
+      }
+
+      if (request.method == 'PUT' && request.url.path == '/api/users/password') {
+        return http.Response(jsonEncode({'message': 'Password changed successfully'}), 200);
+      }
+
       return http.Response(jsonEncode({'user': stored}), 200);
     }),
   );

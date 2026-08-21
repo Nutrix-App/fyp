@@ -4,22 +4,32 @@ import 'package:provider/provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/settings_row.dart';
 import 'change_email_screen.dart';
+import 'change_password_screen.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
 import 'nutribot_screen.dart';
 
 class AccountSecurityScreen extends StatelessWidget {
-  const AccountSecurityScreen({super.key, this.mealService, this.tokenStorage});
+  const AccountSecurityScreen({
+    super.key,
+    this.mealService,
+    this.tokenStorage,
+    this.userService,
+  });
 
   /// Forwarded to History/NutriBot (which eager-fetch on open), same
-  /// reasoning as HomeScreen's own DI chain.
+  /// reasoning as HomeScreen's own DI chain. [userService] is also
+  /// forwarded on to Change Email/Change Password, which call the backend
+  /// directly (2026-08-22).
   final MealService? mealService;
   final TokenStorage? tokenStorage;
+  final UserService? userService;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -139,7 +149,11 @@ class AccountSecurityScreen extends StatelessWidget {
                     trailing: const SettingsChevron(),
                     onTap: () => _push(
                       context,
-                      ChangeEmailScreen(mealService: mealService, tokenStorage: tokenStorage),
+                      ChangeEmailScreen(
+                        mealService: mealService,
+                        tokenStorage: tokenStorage,
+                        userService: userService,
+                      ),
                     ),
                   ),
                 ],
@@ -162,7 +176,14 @@ class AccountSecurityScreen extends StatelessWidget {
                     title: 'Change Password',
                     subtitle: 'Last updated 3 months ago',
                     trailing: const SettingsChevron(),
-                    onTap: () => _comingSoon(context, 'Changing your password'),
+                    onTap: () => _push(
+                      context,
+                      ChangePasswordScreen(
+                        mealService: mealService,
+                        tokenStorage: tokenStorage,
+                        userService: userService,
+                      ),
+                    ),
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   Consumer<ProfileProvider>(
