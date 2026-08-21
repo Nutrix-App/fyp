@@ -185,32 +185,6 @@ class AccountSecurityScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Divider(height: 1, color: AppColors.border),
-                  Consumer<ProfileProvider>(
-                    builder: (context, provider, _) => SettingsRow(
-                      icon: Icons.verified_user_outlined,
-                      title: 'Two-Factor Authentication',
-                      subtitle: 'Add an extra layer of security',
-                      trailing: Switch(
-                        value: provider.profile.twoFactorEnabled,
-                        activeTrackColor: AppColors.primary,
-                        onChanged: provider.setTwoFactorEnabled,
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 1, color: AppColors.border),
-                  Consumer<ProfileProvider>(
-                    builder: (context, provider, _) => SettingsRow(
-                      icon: Icons.fingerprint_rounded,
-                      title: 'Face ID / Biometrics',
-                      subtitle: 'Sign in securely with biometrics',
-                      trailing: Switch(
-                        value: provider.profile.biometricsEnabled,
-                        activeTrackColor: AppColors.primary,
-                        onChanged: provider.setBiometricsEnabled,
-                      ),
-                    ),
-                  ),
                 ],
               ),
               const SizedBox(height: 20),

@@ -470,7 +470,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppColors.scaffoldBg(context),
         body: SafeArea(
           child: Column(
             children: [

@@ -113,7 +113,7 @@ void main() {
 
     expect(find.text('CURRENT EMAIL', skipOffstage: false), findsNothing); // sanity: not Change Email
     expect(find.text('Change Email'), findsOneWidget);
-    expect(find.text('Two-Factor Authentication'), findsOneWidget);
+    expect(find.text('Change Password'), findsOneWidget);
   });
 
   testWidgets('edit-stats pencil navigates to Stats Edit screen', (tester) async {

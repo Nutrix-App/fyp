@@ -103,8 +103,27 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
       if (!mounted) return;
       provider.updateEmail(updated.email);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email updated successfully.')),
+        SnackBar(
+          backgroundColor: const Color(0xFF16A34A),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          content: const Row(
+            children: [
+              Icon(Icons.check_circle_rounded, color: Colors.white),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Email updated successfully',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted) return;
       Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (!mounted) return;
@@ -120,7 +139,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
     final profile = provider.profile;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => _push(context, const LogScreen()),
@@ -197,35 +216,35 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.background,
+                    color: AppColors.cardOf(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: AppColors.borderOf(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'CURRENT EMAIL',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
+                          color: AppColors.textSecondaryOf(context),
                           letterSpacing: 0.5,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(Icons.alternate_email_rounded, color: AppColors.textMuted, size: 18),
+                          Icon(Icons.alternate_email_rounded, color: AppColors.textMutedOf(context), size: 18),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               profile.email,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                                color: AppColors.textPrimaryOf(context),
                               ),
                             ),
                           ),
@@ -256,9 +275,9 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                   suffixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.textMuted, size: 20),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Your email will be updated immediately after confirming your password.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textMutedOf(context)),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(

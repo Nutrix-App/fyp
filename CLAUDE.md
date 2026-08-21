@@ -699,13 +699,24 @@ google_sign_in package docs ke mutabiq. **Sirf config-level verify hua**
   Client ID, kyunke Flutter side `serverClientId` isi ko pass karta hai,
   isliye idToken ka `aud` claim hamesha yehi hota hai, platform se
   independent). `googleId` se user dhoondta hai; na mile to naya user
-  create karta hai. **DECISION (user ne explicitly "simple rakho" kaha)**:
-  agar wohi email pehle se ek password-based account pe registered hai,
-  accounts link NAHI hote — naya insert MongoDB ke unique-email index se
-  reject hota hai (duplicate-key error), jisay catch kar ke ek clear 409
-  message diya jata hai ("...log in with your password instead") bajaye
-  raw Mongo error leak karne ke. Yeh ek chhota defensive addition tha
-  (linking-logic nahi), taake raw DB-error client tak na pahunche.
+  create karta hai. **DECISION CHANGE (2026-08-22)** — pehle yaha "simple
+  rakho" wala approach tha: agar wohi email pehle se ek password-based
+  account pe registered hoti, accounts link NAHI hote thay, naya insert
+  MongoDB ke unique-email index se reject ho kar 409 "...log in with your
+  password instead" deta tha. **User ne live-testing mein isay confusing
+  paya** (pehle se hi apna account tha, phir bhi Google se login nahi ho
+  raha tha) — ab account-linking implement ki gayi hai: agar `googleId`
+  se match na mile, `email` se existing user dhoondte hain — agar mile
+  (matlab pehle password se signup kiya tha), usi document mein `googleId`
+  set kar ke save kar dete hain (naya user nahi banate), `password` field
+  untouched rehta hai (isliye purana email/password login bhi kaam karta
+  rehta hai). Agar email se bhi koi match na mile, tabhi naya user create
+  hota hai. 409 duplicate-key path ab practically unreachable hai (sirf
+  ek genuine concurrent-race mein hi lagta), lekin error-handling wahi
+  hai (safety net). Naya `backend/tests/googleSignin.routes.test.js`
+  (4 tests, `google-auth-library` ka `jest.mock`) — naya-user-create,
+  existing-password-account-se-link, dusri baar same-email pe login se
+  wohi linked account reuse hona (duplicate na banna), invalid-token 401.
 - `backend/.env` mein `GOOGLE_WEB_CLIENT_ID` add hui.
 - `google-services.json` **zaroorat nahi padi** — `google_sign_in`
   package (Firebase Auth se alag) Android pe seedha Google Cloud
@@ -1661,6 +1672,124 @@ photo-picker sheet, Change Password navigation, real changeEmail
 success/error paths via naya `fake_user_service.dart` URL-path routing).
 Naya `history_aggregation_test.dart`. Poori frontend suite (308 tests)
 pass, `flutter analyze` clean.
+
+## Onboarding Overflow Fix, Real Dark-Theme Retint, Success-Feedback Banners, Top-Corner Avatar Photo, 2FA/Biometrics Removal
+
+**Add ho gaya (2026-08-22).** Live Android-emulator testing mein user ne 6
+gaps flag kiye is session ke pichle kaam (photo-upload/dark-theme/change-
+email-password/history-bug) ke baad:
+
+1. **CRITICAL BUG — onboarding RenderFlex overflow, FIXED.**
+   `onboarding_screen.dart`'s header `Row` ('NutriX' logo + 'Skip' button)
+   37px overflow kar raha tha (bare `Text('NutriX', style:
+   AppTextStyles.logo)` — fixed-width text, koi shrink-mechanism nahi).
+   Fix: `Text` ko `Flexible` mein wrap kiya + `overflow: TextOverflow.
+   ellipsis` — ab constrained-width mein bhi crash/overflow nahi hota.
+
+2. **Dark-theme — GENUINELY dark ab, pehle sirf `ThemeData`-level tha.**
+   Pichle pass mein `AppTheme.dark` bana tha (dark `ColorScheme`), lekin
+   CLAUDE.md mein hi flag kiya gaya tha ke "most screens still hardcode
+   `AppColors.*` directly" — matlab Scaffold/Card backgrounds har jagah
+   light-hardcoded reh gaye thay, toggle sirf switch-track jaisi chhoti
+   cheezon pe asar dalta tha. **Fix**: `app_colors.dart` mein naya
+   brightness-aware helper-set add hua — `AppColors.scaffoldBg(context)`/
+   `surfaceOf(context)`/`cardOf(context)`/`textPrimaryOf(context)`/
+   `textSecondaryOf(context)`/`textMutedOf(context)`/`borderOf(context)`
+   (`Theme.of(context).brightness` check karte hain, dark-mode mein naye
+   `darkCard`/`darkTextMuted` constants bhi add hue). Purane light-only
+   `AppColors.background`/`.textPrimary` waghera constants **hataye nahi
+   gaye** (backward-compat ke liye, aur kuch jagah genuinely brightness-
+   independent hain — jaise brand-colored buttons) — sirf structural
+   surface/text colors ko naye `*Of(context)` calls se replace kiya gaya.
+
+   **Scope**: Sab primary-visible screens retint hui — Onboarding, Login,
+   Signup, Forgot Password, User Setup, Splash, Confirm & Log, Home
+   Dashboard, History, Profile (+ uske cards/dividers/buttons), Change
+   Email, Change Password. Baaki screens (Reminders, Stats Edit, NutriBot
+   UI-shell, waghera) is pass mein touch nahi hui — unke Scaffold apne-
+   aap `ThemeData.scaffoldBackgroundColor` se dark ho jate hain (koi
+   explicit override nahi tha unme), lekin unke andar ke Card/Container
+   colors abhi bhi light-hardcoded hain agar koi hon — **flagged gap**
+   agar future mein poori-app 100% consistent dark chahiye ho.
+
+3. **Change-Password success-feedback — noticeable ban gaya.** Pehle
+   default plain-text `SnackBar` thi, jo `Navigator.pop()` ke turant baad
+   aati thi — practically invisible (screen hi badal jati thi). Ab: green
+   (`0xFF16A34A`) floating `SnackBar`, check-circle icon + bold "Password
+   updated successfully" text, rounded shape, aur `pop()` se pehle 900ms
+   ka chhota delay (`Future.delayed`) taake user isay dekh sake screen
+   badalne se pehle.
+
+4. **Change-Email success-feedback — same treatment.** Identical green
+   floating-SnackBar pattern ("Email updated successfully"), same 900ms
+   pre-pop delay.
+
+5. **Profile-photo — top-right corner avatar bug, FIXED.** Root cause:
+   `profile_screen.dart`'s header `Row` mein top-right `InitialsAvatar
+   (name: profile.name)` call **`photoBytes` parameter pass hi nahi karta
+   tha** — sirf bade center-avatar (`CircleAvatar` + `MemoryImage`) photo
+   update reflect karta tha, top-corner wala hamesha initials-only rehta.
+   Fix: `InitialsAvatar(name: profile.name, photoBytes: provider.
+   photoBytes)` — ab dono jagah (top-corner + center) same selected-photo
+   dikhti hai, `ProfileProvider._photoBytes` se hi dono source hote hain.
+
+6. **Two-Factor Authentication / Face ID-Biometrics — poori tarah
+   removed.** Sirf UI row nahi hataya — poora dead-code-chain hataya:
+   `account_security_screen.dart`'s do `SettingsRow`s (Switch-toggles),
+   `UserProfile` model ke `twoFactorEnabled`/`biometricsEnabled` fields
+   (constructor, `copyWith`, `.dummy()` factory), aur `ProfileProvider`'s
+   `setTwoFactorEnabled`/`setBiometricsEnabled` methods — sab hata diye.
+   Yeh kabhi bhi backend-backed nahi thay (pure dummy-state UI toggles),
+   ab bilkul exist nahi karte. Grep se confirm kiya koi aur reference
+   nahi bacha.
+
+**Tests**: `account_security_screen_test.dart`, `profile_screen_test.dart`,
+aur `bottom_nav_navigation_test.dart` mein 2FA/Biometrics assertions
+hata kar 'Change Password' jaisi neutral assertions se replace kiye.
+Poori frontend suite chalai — **306/309 pass**; baaki 3 (`history_screen_
+test.dart`'s "Weekly Average"/"Gulab Jamun"/"Within target range"
+assertions) **pre-existing date-dependent flake nikle** — unmodified
+`master` pe bhi identically fail hote hain (`git stash` se verify kiya),
+is session ke kisi change se unka koi taluq nahi — is task ka scope nahi
+tha inhe fix karna. `flutter analyze` clean.
+
+## Chrome/Web — Analyzing-Screen Error-Card "Retry" Button Crash
+
+**Bug fix (2026-08-22).** Live Chrome-web testing (emulator is session mein
+baar-baar instable ho raha tha, isliye `flutter run -d chrome` pe shift
+hue) mein ek real crash mila jab analyze-fail hone par error-card ka
+"Retry" button render hota — `BoxConstraints forces an infinite width`
+assertion, poori screen render-crash ho jati (mouse-tracker/hit-test
+cascading exceptions bhi saath aate, jaisa CLAUDE.md ke onboarding-
+overflow bug mein pehle bhi dekha gaya tha).
+
+**Root cause**: `AppTheme`'s app-wide `ElevatedButtonThemeData` har
+`ElevatedButton` ke liye `minimumSize: Size.fromHeight(52)` set karta hai
+(full-width primary-action buttons — Login/Signup/Confirm&Log waghera —
+ke liye design kiya gaya tha). `Size.fromHeight(52)` implicitly
+**infinite minimum-width** maangta hai. `analyzing_screen.dart`'s
+`_AnalysisErrorCard` mein yeh "Retry" button ek **`Row`** ke andar
+"Back" button ke sath side-by-side tha — `Row` apne non-`Expanded`
+children ko unbounded max-width deta hai, jo is infinite-minimum-width
+requirement se directly clash karta hai → layout-crash. (Column-based
+single-button error-states — Home Dashboard/History screen ke apne
+"Retry" buttons — is bug se safe hain, kyunke Column apne children ko
+bounded/finite width deta hai; sirf Row-mein-side-by-side wala case
+affected tha.)
+
+**Fix**: `ElevatedButton(onPressed: onRetry, ...)` ko explicit
+`style: ElevatedButton.styleFrom(minimumSize: const Size(64, 44))` diya
+gaya — ab yeh app-wide theme ka infinite-width default inherit nahi
+karta, sirf is ek button ke liye finite override hai. Poori codebase
+grep ki — koi aur jagah `ElevatedButton` `Row` ke andar side-by-side
+nahi tha (sab ya to Column-based single-button hain, ya already full-
+width standalone), isliye yeh isolated fix hi kaafi tha.
+
+`flutter analyze` clean, `analyzing_screen_test.dart` (8 tests) pass.
+**Note**: yeh specifically ek Flutter-web layout-constraint quirk hai
+(Chrome pe reproduce hui) — widget-tests (jo default test-renderer pe
+chalte hain, web-renderer pe nahi) is bug ko catch nahi kar paye, isliye
+yeh sirf live Chrome-testing se hi mila.
 
 ## Status Tracker
 

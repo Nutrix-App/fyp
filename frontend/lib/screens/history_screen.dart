@@ -180,7 +180,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => _push(const LogScreen()),
@@ -267,7 +267,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: AppColors.cardOf(context),
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
@@ -337,10 +337,10 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
                             const SizedBox(height: 4),
                             Text(
                               insightMessage,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                                color: AppColors.textPrimaryOf(context),
                                 height: 1.3,
                               ),
                             ),
@@ -355,12 +355,12 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Recent Logs',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
                   InkWell(
@@ -421,7 +421,7 @@ class _FilterOption extends StatelessWidget {
         label,
         style: TextStyle(
           fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-          color: selected ? AppColors.primary : AppColors.textPrimary,
+          color: selected ? AppColors.primary : AppColors.textPrimaryOf(context),
         ),
       ),
       trailing: selected ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,

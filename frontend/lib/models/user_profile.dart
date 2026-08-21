@@ -16,8 +16,6 @@ class UserProfile {
     required this.useCustomCalorieGoal,
     this.customCalorieGoalKcal,
     required this.darkTheme,
-    required this.twoFactorEnabled,
-    required this.biometricsEnabled,
     required this.reminders,
   });
 
@@ -39,8 +37,6 @@ class UserProfile {
   final double? customCalorieGoalKcal;
 
   final bool darkTheme;
-  final bool twoFactorEnabled;
-  final bool biometricsEnabled;
   final List<MealReminder> reminders;
 
   UserProfile copyWith({
@@ -57,8 +53,6 @@ class UserProfile {
     double? customCalorieGoalKcal,
     bool clearCustomCalorieGoal = false,
     bool? darkTheme,
-    bool? twoFactorEnabled,
-    bool? biometricsEnabled,
     List<MealReminder>? reminders,
   }) {
     return UserProfile(
@@ -76,8 +70,6 @@ class UserProfile {
           ? null
           : (customCalorieGoalKcal ?? this.customCalorieGoalKcal),
       darkTheme: darkTheme ?? this.darkTheme,
-      twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
-      biometricsEnabled: biometricsEnabled ?? this.biometricsEnabled,
       reminders: reminders ?? this.reminders,
     );
   }
@@ -98,8 +90,6 @@ class UserProfile {
       useCustomCalorieGoal: false,
       customCalorieGoalKcal: null,
       darkTheme: false,
-      twoFactorEnabled: true,
-      biometricsEnabled: true,
       reminders: [
         MealReminder(id: 'breakfast', name: 'Breakfast', time: '08:30 AM', icon: Icons.wb_sunny_rounded, enabled: true),
         MealReminder(id: 'lunch', name: 'Lunch', time: '01:00 PM', icon: Icons.lunch_dining_rounded, enabled: true),

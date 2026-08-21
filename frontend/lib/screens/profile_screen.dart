@@ -178,7 +178,7 @@ class ProfileScreen extends StatelessWidget {
     final profile = provider.profile;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => _push(context, const LogScreen()),
@@ -210,7 +210,7 @@ class ProfileScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('NutriX', style: AppTextStyles.logo),
-                  InitialsAvatar(name: profile.name),
+                  InitialsAvatar(name: profile.name, photoBytes: provider.photoBytes),
                 ],
               ),
               const SizedBox(height: 8),
@@ -238,7 +238,7 @@ class ProfileScreen extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: AppColors.primary,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.surface, width: 2),
+                                border: Border.all(color: AppColors.scaffoldBg(context), width: 2),
                               ),
                               child: const Icon(
                                 Icons.camera_alt_rounded,
@@ -262,7 +262,7 @@ class ProfileScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: AppColors.cardOf(context),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
@@ -292,9 +292,9 @@ class ProfileScreen extends StatelessWidget {
                             StatsEditScreen(mealService: mealService, tokenStorage: tokenStorage),
                           ),
                           customBorder: const CircleBorder(),
-                          child: const Padding(
-                            padding: EdgeInsets.all(4),
-                            child: Icon(Icons.edit_rounded, color: AppColors.textSecondary, size: 20),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(Icons.edit_rounded, color: AppColors.textSecondaryOf(context), size: 20),
                           ),
                         ),
                       ],
@@ -334,7 +334,7 @@ class ProfileScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: AppColors.cardOf(context),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
@@ -347,12 +347,12 @@ class ProfileScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Health Profile',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: AppColors.textPrimaryOf(context),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -361,8 +361,8 @@ class ProfileScreen extends StatelessWidget {
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Add Condition'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
+                        foregroundColor: AppColors.textPrimaryOf(context),
+                        side: BorderSide(color: AppColors.borderOf(context)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                       ),
@@ -371,12 +371,12 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'PREFERENCES & ACCOUNT',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
+                  color: AppColors.textSecondaryOf(context),
                   letterSpacing: 0.5,
                 ),
               ),
@@ -384,7 +384,7 @@ class ProfileScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: AppColors.cardOf(context),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
@@ -405,7 +405,7 @@ class ProfileScreen extends StatelessWidget {
                         onChanged: (value) => provider.setDarkTheme(value),
                       ),
                     ),
-                    const Divider(height: 1, color: AppColors.border),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(
                       icon: Icons.notifications_none_rounded,
                       title: 'Reminders',
@@ -415,7 +415,7 @@ class ProfileScreen extends StatelessWidget {
                         RemindersScreen(mealService: mealService, tokenStorage: tokenStorage),
                       ),
                     ),
-                    const Divider(height: 1, color: AppColors.border),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(
                       icon: Icons.shield_outlined,
                       title: 'Account & Security',
@@ -429,7 +429,7 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Divider(height: 1, color: AppColors.border),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(
                       icon: Icons.delete_outline_rounded,
                       title: 'Delete Account',
@@ -438,13 +438,13 @@ class ProfileScreen extends StatelessWidget {
                       iconColor: AppColors.error,
                       onTap: () => _confirmDeleteAccount(context),
                     ),
-                    const Divider(height: 1, color: AppColors.border),
-                    const SettingsRow(
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
                       icon: Icons.info_outline_rounded,
                       title: 'About NutriX',
                       trailing: Text(
                         'v2.4.0',
-                        style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                        style: TextStyle(fontSize: 13, color: AppColors.textMutedOf(context)),
                       ),
                     ),
                   ],
@@ -457,7 +457,7 @@ class ProfileScreen extends StatelessWidget {
                   onPressed: () => _confirmSignOut(context),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.error,
-                    backgroundColor: AppColors.background,
+                    backgroundColor: AppColors.surfaceOf(context),
                     side: BorderSide.none,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -489,7 +489,7 @@ class _BmiCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -515,9 +515,9 @@ class _BmiCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Body Mass Index (BMI)',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -555,12 +555,12 @@ class _StatBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
-        color: highlighted ? AppColors.primaryLight : AppColors.surface,
+        color: highlighted ? AppColors.primaryLight : AppColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
           const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -572,11 +572,11 @@ class _StatBox extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: highlighted ? AppColors.primary : AppColors.textPrimary,
+                  color: highlighted ? AppColors.primary : AppColors.textPrimaryOf(context),
                 ),
               ),
               const SizedBox(width: 2),
-              Text(unit, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              Text(unit, style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
             ],
           ),
         ],

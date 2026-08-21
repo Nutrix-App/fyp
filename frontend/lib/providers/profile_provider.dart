@@ -119,16 +119,6 @@ class ProfileProvider extends ChangeNotifier {
         .catchError((_) => false);
   }
 
-  void setTwoFactorEnabled(bool value) {
-    _profile = _profile.copyWith(twoFactorEnabled: value);
-    notifyListeners();
-  }
-
-  void setBiometricsEnabled(bool value) {
-    _profile = _profile.copyWith(biometricsEnabled: value);
-    notifyListeners();
-  }
-
   void setReminderEnabled(String id, bool value) {
     _profile = _profile.copyWith(
       reminders: [

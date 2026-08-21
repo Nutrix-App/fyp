@@ -231,7 +231,7 @@ void main() {
     testWidgets('Account & Security: Home tab returns to the true Home', (tester) async {
       await goToProfile(tester);
       await tapNav(tester, 'Account & Security');
-      expect(find.text('Two-Factor Authentication'), findsOneWidget);
+      expect(find.text('Change Password'), findsOneWidget);
 
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
@@ -265,7 +265,7 @@ void main() {
 
       await tapNav(tester, 'Profile');
       expect(find.text(profileMarker), findsOneWidget);
-      expect(find.text('Two-Factor Authentication'), findsNothing); // skipped Account & Security
+      expect(find.text('Change Password'), findsNothing); // skipped Account & Security
     });
 
     testWidgets('Stats Edit: Home tab returns to the true Home', (tester) async {

@@ -135,19 +135,16 @@ const googleSignin = async (req, res) => {
 
   let user = await User.findOne({ googleId });
   if (!user) {
-    // Kept simple for now: if this email already has a password-based
-    // account, we don't link them — the unique-email index rejects the
-    // insert and we surface that as a clear message instead of a raw
-    // duplicate-key error.
-    try {
+    // If this email already has a password-based account (no googleId yet),
+    // link this Google identity to it instead of creating a duplicate user —
+    // same email should always resolve to the same account.
+    const existingByEmail = await User.findOne({ email });
+    if (existingByEmail) {
+      existingByEmail.googleId = googleId;
+      await existingByEmail.save();
+      user = existingByEmail;
+    } else {
       user = await User.create({ name: name || email, email, googleId });
-    } catch (err) {
-      if (err.code === 11000) {
-        return res.status(409).json({
-          message: 'An account with this email already exists. Please log in with your password instead.',
-        });
-      }
-      throw err;
     }
   }
 

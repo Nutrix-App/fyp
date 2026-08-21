@@ -173,7 +173,18 @@ class _AnalysisErrorCard extends StatelessWidget {
                 child: const Text('Back'),
               ),
               const SizedBox(width: 12),
-              ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
+              ElevatedButton(
+                onPressed: onRetry,
+                // The app-wide ElevatedButtonTheme sets
+                // `minimumSize: Size.fromHeight(52)` (full-width buttons
+                // elsewhere) — that implies an infinite minimum width,
+                // which crashes layout ("BoxConstraints forces an
+                // infinite width") when the button sits side-by-side in
+                // a Row instead of alone. Override with a finite minimum
+                // size here.
+                style: ElevatedButton.styleFrom(minimumSize: const Size(64, 44)),
+                child: const Text('Retry'),
+              ),
             ],
           ),
         ],

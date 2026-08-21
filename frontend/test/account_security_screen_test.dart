@@ -47,14 +47,11 @@ void main() {
     expect(find.text('Change Email'), findsOneWidget);
     expect(find.text('scheeza.wellness@email.com'), findsOneWidget);
     expect(find.text('Change Password'), findsOneWidget);
-    expect(find.text('Two-Factor Authentication'), findsOneWidget);
-    expect(find.text('Face ID / Biometrics'), findsOneWidget); // typo fixed from Figma's "Âiometrics"
+    // Two-Factor Authentication / Face ID-Biometrics removed 2026-08-22 — out of scope, no backend.
+    expect(find.text('Two-Factor Authentication'), findsNothing);
+    expect(find.text('Face ID / Biometrics'), findsNothing);
     expect(find.text('Export Personal Data'), findsOneWidget);
     expect(find.text('Delete Account'), findsOneWidget);
-
-    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-    expect(switches[0].value, isTrue); // Two-Factor default on
-    expect(switches[1].value, isTrue); // Biometrics default on
   });
 
   testWidgets('tapping Change Email navigates to that screen', (tester) async {
@@ -64,18 +61,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('CURRENT EMAIL'), findsOneWidget);
-  });
-
-  testWidgets('toggling Two-Factor Authentication updates state', (tester) async {
-    await pumpAndOpen(tester);
-
-    final twoFactorSwitch = find.byType(Switch).first;
-    expect(tester.widget<Switch>(twoFactorSwitch).value, isTrue);
-
-    await tester.tap(twoFactorSwitch);
-    await tester.pump();
-
-    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
   });
 
   testWidgets('Export Data shows a coming-soon snackbar', (tester) async {

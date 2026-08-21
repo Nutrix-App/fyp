@@ -80,7 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.scaffoldBg(context),
       body: SafeArea(
         child: Column(
           children: [
@@ -89,7 +89,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('NutriX', style: AppTextStyles.logo),
+                  const Flexible(child: Text('NutriX', style: AppTextStyles.logo, overflow: TextOverflow.ellipsis)),
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 200),
                     opacity: _isLastPage ? 0 : 1,

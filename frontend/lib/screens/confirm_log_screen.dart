@@ -242,7 +242,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     final displayCalories = _manualCalories ?? _result.calories;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.scaffoldBg(context),
       body: Column(
         children: [
           SizedBox(
