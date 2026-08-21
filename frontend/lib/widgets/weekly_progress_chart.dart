@@ -33,7 +33,7 @@ class WeeklyProgressChart extends StatelessWidget {
             right: 0,
             child: CustomPaint(
               size: const Size(double.infinity, 1),
-              painter: _DashedLinePainter(color: AppColors.textMuted),
+              painter: _DashedLinePainter(color: AppColors.textMutedOf(context)),
             ),
           ),
           SizedBox(
@@ -48,7 +48,7 @@ class WeeklyProgressChart extends StatelessWidget {
                       child: Container(
                         height: (day.calories / maxValue) * height,
                         decoration: BoxDecoration(
-                          color: day.exceededGoal ? AppColors.error : AppColors.primary,
+                          color: day.exceededGoal ? AppColors.error : AppColors.accentOf(context),
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(6),
                           ),
@@ -70,7 +70,7 @@ class WeeklyProgressChart extends StatelessWidget {
                     child: Text(
                       day.dayLabel,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
                     ),
                   ),
               ],

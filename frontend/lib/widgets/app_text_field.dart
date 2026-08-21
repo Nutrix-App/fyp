@@ -48,10 +48,10 @@ class AppTextField extends StatelessWidget {
         if (label != null) ...[
           Text(
             label!,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: AppColors.textPrimaryOf(context),
             ),
           ),
           const SizedBox(height: 8),
@@ -64,12 +64,14 @@ class AppTextField extends StatelessWidget {
           textInputAction: textInputAction,
           validator: validator,
           autovalidateMode: autovalidateMode,
-          style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
+          style: TextStyle(fontSize: 15, color: AppColors.textPrimaryOf(context)),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 15),
+            hintStyle: TextStyle(color: AppColors.textMutedOf(context), fontSize: 15),
             filled: true,
-            fillColor: AppColors.surface,
+            fillColor: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.darkCardElevated
+                : AppColors.surface,
             suffixIcon: suffixIcon,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
@@ -82,7 +84,7 @@ class AppTextField extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide: BorderSide(color: AppColors.accentOf(context), width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),

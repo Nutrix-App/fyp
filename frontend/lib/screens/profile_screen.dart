@@ -20,6 +20,7 @@ import '../widgets/initials_avatar.dart';
 import '../widgets/settings_row.dart';
 import 'account_security_screen.dart';
 import 'history_screen.dart';
+import 'legal_document_screen.dart';
 import 'log_screen.dart';
 import 'login_screen.dart';
 import 'nutribot_screen.dart';
@@ -436,6 +437,19 @@ class ProfileScreen extends StatelessWidget {
                       iconBackgroundColor: const Color(0xFFFCE8E8),
                       iconColor: AppColors.error,
                       onTap: () => _confirmDeleteAccount(context),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
+                      icon: Icons.description_outlined,
+                      title: 'Terms & Conditions',
+                      trailing: const SettingsChevron(),
+                      onTap: () => _push(
+                        context,
+                        const LegalDocumentScreen(
+                          title: 'Terms & Conditions',
+                          body: termsAndConditionsText,
+                        ),
+                      ),
                     ),
                     Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(

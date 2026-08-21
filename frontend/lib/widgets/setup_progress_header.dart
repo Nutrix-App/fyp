@@ -45,10 +45,10 @@ class SetupProgressHeader extends StatelessWidget {
               child: Text(
                 'Step $step of $totalSteps',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                  color: AppColors.textSecondaryOf(context),
                 ),
               ),
             ),
@@ -71,10 +71,10 @@ class SetupProgressHeader extends StatelessWidget {
               ),
               Text(
                 '$percent% Complete',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                  color: AppColors.textSecondaryOf(context),
                 ),
               ),
             ],
@@ -93,7 +93,7 @@ class SetupProgressHeader extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: _segmentFill(i),
                       minHeight: 6,
-                      backgroundColor: AppColors.border,
+                      backgroundColor: AppColors.borderOf(context),
                       valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
                     ),
                   ),

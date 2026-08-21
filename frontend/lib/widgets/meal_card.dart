@@ -14,13 +14,15 @@ class MealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     if (!meal.isLogged) {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: AppColors.cardOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: AppColors.borderOf(context)),
         ),
         child: Row(
           children: [
@@ -28,10 +30,10 @@ class MealCard extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.background,
+                color: isDark ? AppColors.darkCardElevated : AppColors.background,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(meal.icon, color: AppColors.textMuted, size: 22),
+              child: Icon(meal.icon, color: AppColors.textMutedOf(context), size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -40,15 +42,15 @@ class MealCard extends StatelessWidget {
                 children: [
                   Text(
                     meal.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
-                  const Text(
+                  Text(
                     'Not logged yet',
-                    style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textMutedOf(context)),
                   ),
                 ],
               ),
@@ -56,10 +58,10 @@ class MealCard extends StatelessWidget {
             InkWell(
               onTap: onAddPressed,
               borderRadius: BorderRadius.circular(20),
-              child: const CircleAvatar(
+              child: CircleAvatar(
                 radius: 16,
-                backgroundColor: AppColors.primary,
-                child: Icon(Icons.add_rounded, color: Colors.white, size: 18),
+                backgroundColor: AppColors.accentOf(context),
+                child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
               ),
             ),
           ],
@@ -72,12 +74,12 @@ class MealCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(16),
         border: isOver ? Border.all(color: AppColors.error.withValues(alpha: 0.4)) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -89,10 +91,10 @@ class MealCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.primaryLight,
+              color: isDark ? AppColors.darkCardElevated : AppColors.primaryLight,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(meal.icon, color: AppColors.primary, size: 22),
+            child: Icon(meal.icon, color: AppColors.accentOf(context), size: 22),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -101,15 +103,15 @@ class MealCard extends StatelessWidget {
               children: [
                 Text(
                   meal.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
                 Text(
                   'Recommended: ${meal.recommendedKcal} kcal',
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                 ),
               ],
             ),
@@ -122,10 +124,10 @@ class MealCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: isOver ? AppColors.error : AppColors.primary,
+                  color: isOver ? AppColors.error : AppColors.accentOf(context),
                 ),
               ),
-              const Text('kcal', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              Text('kcal', style: TextStyle(fontSize: 11, color: AppColors.textMutedOf(context))),
             ],
           ),
         ],

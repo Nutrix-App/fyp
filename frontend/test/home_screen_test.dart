@@ -13,6 +13,7 @@ import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/widgets/initials_avatar.dart';
 
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
@@ -244,7 +245,7 @@ void main() {
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {
     await pumpTall(tester);
 
-    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.tap(find.byType(InitialsAvatar).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content

@@ -1887,6 +1887,80 @@ user decide karega kab pursue karna hai.
 jo pichle section mein already documented/verified hain (is session ke
 kisi change se unrelated). `flutter analyze` clean.
 
+## Dark-Theme Sweep Round 2 + Photo-Everywhere + Terms on Profile
+
+**Add ho gaya (2026-08-22, same session ka follow-up).** Pichle dark-
+theme pass ke baad user ne live-testing mein 3 gaps aur flag kiye:
+"white cards nahi hone chahiye dark theme mein", "black font bhi nahi
+hona chahiye", aur "profile-photo har page ke top-corner-gole mein bhi
+dikhni chahiye (jahan set hai)".
+
+**Root cause**: pichla pass sirf kuch high-traffic screens (Home,
+History, Profile, Confirm&Log, auth-forms ke Scaffold-level) tak
+mehdood tha — poori app mein `AppColors.background`/`.textPrimary`
+waghera light-hardcoded constants abhi bhi bohot jagah reh gaye thay,
+khaas kar **shared widgets** (jo har screen pe render hote hain) mein.
+
+**Comprehensive sweep ki gayi** — codebase-wide grep se saari baaki
+non-adaptive color-usages dhoondh kar `*Of(context)`/`accentOf(context)`
+helpers se replace kiya:
+
+- **`app_bottom_nav.dart`** — poori app mein har screen ke neeche
+  dikhne wali bottom-nav-bar khud white thi (`color: AppColors.
+  background`) — yehi sabse zyada-visible "white card in dark theme"
+  complaint ka root tha. Ab `cardOf(context)`, selected/unselected icon-
+  color bhi `accentOf`/`textMutedOf`.
+- **`app_text_field.dart`** (har form ka shared input-widget — Signup/
+  Login/Setup/Change-Email/Change-Password sab isay use karte hain) —
+  label/input-text/hint/focused-border sab ab theme-aware. Fill-color
+  dark mein `darkCardElevated` (surface se zyada distinct, "raised"
+  field jaisa dikhta hai).
+- **`meal_card.dart`** (Home Dashboard ke per-meal cards),
+  **`log_entry_card.dart`**/**`weekly_progress_chart.dart`** (History),
+  **`calorie_ring.dart`**/**`macro_progress_bar.dart`** (Home) — sab
+  retint hue.
+- **`settings_row.dart`** (Profile/Account&Security/Reminders ka shared
+  row-widget) — default icon/title colors ab nullable + context-resolved.
+- **`selection_card.dart`** (User Setup ki Gender/Goal/Activity-Level
+  cards), **`setup_progress_header.dart`**, **`social_auth_row.dart`**
+  (Google-button + OR-divider) — retint hue.
+- Baaki screens jo pehle miss hui thin: `stats_edit_screen.dart`,
+  `confirm_log_screen.dart`, `nutribot_screen.dart` (chat-bubbles bhi),
+  `user_setup_screen.dart`'s section-labels/unit-toggle, `signup_screen.
+  dart`'s form-card.
+
+**Photo-everywhere fix** — root cause: `InitialsAvatar` widget khud
+sahi tha (`photoBytes` param already support karta tha, Profile screen
+ke sirf 2 avatars [top-corner + center] isay use kar rahe thay), lekin
+**5 aur jagah** top-corner avatar ya to `InitialsAvatar(name: ...)`
+bina `photoBytes` ke call ho raha tha, ya seedha `CircleAvatar` +
+initial-letter hardcoded tha (InitialsAvatar bypass kar ke) — Home,
+History, Account & Security (`CircleAvatar` → `InitialsAvatar` convert
+kiya), NutriBot, Reminders. Sab ab `photoBytes:` pass karte hain
+(`ProfileProvider.photoBytes` se) — jahan bhi photo set ho, sab 6 jagah
+(Profile ke 2 + yeh 5) consistently dikhti hai ab.
+
+**Profile page pe "Terms & Conditions" bhi add hui** — pehle sirf
+Account & Security mein thi. Ab "PREFERENCES & ACCOUNT" section mein
+"About NutriX" se pehle ek naya row hai, wahi shared
+`LegalDocumentScreen` pe navigate karta hai (duplicate content nahi,
+sirf ek aur entry-point).
+
+**Tests**: 3 test files (`account_security_screen_test.dart`,
+`home_screen_test.dart`, `history_screen_test.dart`) mein top-bar-avatar
+finder `find.byType(CircleAvatar)` → `find.byType(InitialsAvatar)`
+update kiya (Account & Security ka avatar ab `InitialsAvatar` hai, purana
+`CircleAvatar` nahi). Poori suite (309 tests) — **306 pass**, baaki 3
+wahi pehle se documented `history_screen_test.dart` date-flake hain.
+`flutter analyze` clean.
+
+**Gap jo abhi bhi bacha hai (flagged, not fixed)**: `selection_card.dart`
+ke jaise kuch bohot chhote/decorative accents (e.g. text-field ke
+visibility-eye-icon, Signup/Login/Forgot-Password mein) abhi bhi
+`AppColors.textMuted` (light-only) use karte hain — inka contrast dark
+mode mein thora kam hai lekin unreadable nahi (mid-gray hai), isliye
+low-priority chhoda gaya time-budget ke andar.
+
 ## Status Tracker
 
 - [x] Classification model trained

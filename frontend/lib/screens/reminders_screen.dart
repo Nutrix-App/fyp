@@ -217,7 +217,10 @@ class RemindersScreen extends StatelessWidget {
                   InkWell(
                     onTap: () => Navigator.of(context).pop(),
                     customBorder: const CircleBorder(),
-                    child: InitialsAvatar(name: profile.name),
+                    child: InitialsAvatar(
+                      name: profile.name,
+                      photoBytes: provider.photoBytes,
+                    ),
                   ),
                 ],
               ),

@@ -27,15 +27,15 @@ class MacroProgressBar extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: AppColors.textPrimaryOf(context),
               ),
             ),
             Text(
               '$consumedG / ${goalG}g',
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(context)),
             ),
           ],
         ),
@@ -45,7 +45,7 @@ class MacroProgressBar extends StatelessWidget {
           child: LinearProgressIndicator(
             value: progress,
             minHeight: 8,
-            backgroundColor: AppColors.border,
+            backgroundColor: AppColors.borderOf(context),
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),

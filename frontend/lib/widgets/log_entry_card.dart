@@ -9,11 +9,14 @@ class LogEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accentColor = AppColors.accentOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final _LogStyle style = switch (entry.status) {
       LogStatus.withinRange => _LogStyle(
-        accent: AppColors.primary,
+        accent: accentColor,
         icon: Icons.calendar_today_rounded,
-        statusColor: AppColors.textSecondary,
+        statusColor: AppColors.textSecondaryOf(context),
         statusWeight: FontWeight.w400,
         muted: false,
       ),
@@ -25,9 +28,9 @@ class LogEntryCard extends StatelessWidget {
         muted: false,
       ),
       LogStatus.streak => _LogStyle(
-        accent: AppColors.primary.withValues(alpha: 0.4),
+        accent: accentColor.withValues(alpha: 0.4),
         icon: Icons.calendar_today_rounded,
-        statusColor: AppColors.textMuted,
+        statusColor: AppColors.textMutedOf(context),
         statusWeight: FontWeight.w400,
         muted: true,
       ),
@@ -35,15 +38,15 @@ class LogEntryCard extends StatelessWidget {
 
     final kcalColor = entry.status == LogStatus.limitExceeded
         ? AppColors.error
-        : (style.muted ? AppColors.textMuted : AppColors.primary);
+        : (style.muted ? AppColors.textMutedOf(context) : accentColor);
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -79,12 +82,14 @@ class LogEntryCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: style.muted ? AppColors.textMuted : AppColors.textPrimary,
+                              color: style.muted
+                                  ? AppColors.textMutedOf(context)
+                                  : AppColors.textPrimaryOf(context),
                             ),
                           ),
                           Text(
                             entry.dateLabel,
-                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context)),
                           ),
                           Text(
                             entry.statusText,
@@ -108,9 +113,9 @@ class LogEntryCard extends StatelessWidget {
                             color: kcalColor,
                           ),
                         ),
-                        const Text(
+                        Text(
                           'kcal',
-                          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 11, color: AppColors.textMutedOf(context)),
                         ),
                       ],
                     ),

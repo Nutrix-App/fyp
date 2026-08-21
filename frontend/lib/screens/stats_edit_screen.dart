@@ -299,7 +299,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => _push(context, const LogScreen()),
@@ -332,7 +332,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimaryOf(context)),
                   ),
                   const Expanded(
                     child: Text(
@@ -403,7 +403,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: AppColors.cardOf(context),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
@@ -419,13 +419,13 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Flexible(
+                        Flexible(
                           child: Text(
                             'Daily Calorie Goal',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                              color: AppColors.textPrimaryOf(context),
                             ),
                           ),
                         ),
@@ -433,7 +433,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                         Container(
                           padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
-                            color: AppColors.surface,
+                            color: AppColors.surfaceOf(context),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
@@ -470,12 +470,12 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            const Text(
+                            Text(
                               'kcal',
-                              style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+                              style: TextStyle(fontSize: 16, color: AppColors.textSecondaryOf(context)),
                             ),
                             const Spacer(),
-                            const Icon(Icons.edit_rounded, color: AppColors.textMuted, size: 18),
+                            Icon(Icons.edit_rounded, color: AppColors.textMutedOf(context), size: 18),
                           ],
                         ),
                       )
@@ -493,16 +493,16 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Text(
+                          Text(
                             'kcal',
-                            style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+                            style: TextStyle(fontSize: 16, color: AppColors.textSecondaryOf(context)),
                           ),
                         ],
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Auto-calculated from your height, weight, age and goal.',
-                        style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textMutedOf(context)),
                       ),
                     ],
                   ],
@@ -576,7 +576,7 @@ class _StatEditCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -594,16 +594,16 @@ class _StatEditCard extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: AppColors.textPrimaryOf(context),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: AppColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -640,9 +640,9 @@ class _StatEditCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 if (unit.isNotEmpty)
-                  Text(unit, style: const TextStyle(fontSize: 16, color: AppColors.textSecondary)),
+                  Text(unit, style: TextStyle(fontSize: 16, color: AppColors.textSecondaryOf(context))),
                 const Spacer(),
-                const Icon(Icons.edit_rounded, color: AppColors.textMuted, size: 18),
+                Icon(Icons.edit_rounded, color: AppColors.textMutedOf(context), size: 18),
               ],
             ),
           ),
@@ -673,7 +673,7 @@ class _UnitSegment extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : AppColors.textSecondaryOf(context),
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),

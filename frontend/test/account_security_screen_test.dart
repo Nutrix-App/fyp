@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/account_security_screen.dart';
+import 'package:nutrix/widgets/initials_avatar.dart';
 
 void main() {
   Widget wrapPushed() => MultiProvider(
@@ -85,7 +86,7 @@ void main() {
 
     expect(find.byIcon(Icons.settings_outlined), findsNothing);
 
-    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.tap(find.byType(InitialsAvatar).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Open'), findsOneWidget);

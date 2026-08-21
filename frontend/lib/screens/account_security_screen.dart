@@ -8,6 +8,7 @@ import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/initials_avatar.dart';
 import '../widgets/settings_row.dart';
 import 'change_email_screen.dart';
 import 'change_password_screen.dart';
@@ -126,19 +127,10 @@ class AccountSecurityScreen extends StatelessWidget {
                   InkWell(
                     onTap: () => Navigator.of(context).pop(),
                     customBorder: const CircleBorder(),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: Theme.of(context).brightness == Brightness.dark
-                          ? AppColors.darkCardElevated
-                          : AppColors.primaryLight,
-                      child: Text(
-                        profile.name.isNotEmpty ? profile.name[0].toUpperCase() : '?',
-                        style: TextStyle(
-                          color: AppColors.accentOf(context),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
-                      ),
+                    child: InitialsAvatar(
+                      name: profile.name,
+                      size: 40,
+                      photoBytes: context.watch<ProfileProvider>().photoBytes,
                     ),
                   ),
                 ],

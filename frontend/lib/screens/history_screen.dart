@@ -16,6 +16,7 @@ import '../theme/app_text_styles.dart';
 import '../utils/history_aggregation.dart';
 import '../utils/nutrient_insight.dart';
 import '../widgets/app_bottom_nav.dart';
+import '../widgets/initials_avatar.dart';
 import '../widgets/log_entry_card.dart';
 import '../widgets/weekly_progress_chart.dart';
 import 'log_screen.dart';
@@ -247,17 +248,10 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
                       name: profileRouteName,
                     ),
                     customBorder: const CircleBorder(),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: AppColors.primaryLight,
-                      child: Text(
-                        profile.name.isNotEmpty ? profile.name[0].toUpperCase() : '?',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
-                      ),
+                    child: InitialsAvatar(
+                      name: profile.name,
+                      size: 40,
+                      photoBytes: context.watch<ProfileProvider>().photoBytes,
                     ),
                   ),
                 ],

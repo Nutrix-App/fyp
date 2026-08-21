@@ -18,7 +18,7 @@ class CalorieRing extends StatelessWidget {
     final remaining = goal - consumed;
     final isOver = remaining < 0;
     final progress = goal <= 0 ? 0.0 : (consumed / goal).clamp(0.0, 1.0);
-    final ringColor = isOver ? AppColors.error : AppColors.primary;
+    final ringColor = isOver ? AppColors.error : AppColors.accentOf(context);
 
     return SizedBox(
       width: size,
@@ -32,7 +32,7 @@ class CalorieRing extends StatelessWidget {
             child: CircularProgressIndicator(
               value: progress,
               strokeWidth: 14,
-              backgroundColor: AppColors.border,
+              backgroundColor: AppColors.borderOf(context),
               valueColor: AlwaysStoppedAnimation<Color>(ringColor),
               strokeCap: StrokeCap.round,
             ),
@@ -45,14 +45,14 @@ class CalorieRing extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 34,
                   fontWeight: FontWeight.w800,
-                  color: isOver ? AppColors.error : AppColors.textPrimary,
+                  color: isOver ? AppColors.error : AppColors.textPrimaryOf(context),
                 ),
               ),
               Text(
                 isOver ? 'kcal Over' : 'Remaining',
                 style: TextStyle(
                   fontSize: 13,
-                  color: isOver ? AppColors.error : AppColors.textSecondary,
+                  color: isOver ? AppColors.error : AppColors.textSecondaryOf(context),
                 ),
               ),
             ],

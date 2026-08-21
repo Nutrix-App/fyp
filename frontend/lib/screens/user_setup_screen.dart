@@ -524,12 +524,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             style: AppTextStyles.body,
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'GENDER',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
+              color: AppColors.textSecondaryOf(context),
               letterSpacing: 0.5,
             ),
           ),
@@ -627,12 +627,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'HEIGHT',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
+                  color: AppColors.textSecondaryOf(context),
                   letterSpacing: 0.5,
                 ),
               ),
@@ -687,12 +687,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'WEIGHT',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
+                  color: AppColors.textSecondaryOf(context),
                   letterSpacing: 0.5,
                 ),
               ),
@@ -713,12 +713,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             validator: _validateWeight,
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'ACTIVITY LEVEL',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
+              color: AppColors.textSecondaryOf(context),
               letterSpacing: 0.5,
             ),
           ),
@@ -861,10 +861,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           const SizedBox(height: 24),
           Text(
             'TARGET WEIGHT (${_useImperialWeight ? 'LB' : 'KG'})',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
+              color: AppColors.textSecondaryOf(context),
               letterSpacing: 0.5,
             ),
           ),
@@ -910,27 +910,27 @@ class _UnitToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _segment(leftLabel, !isRightSelected, () => onChanged(false)),
-          _segment(rightLabel, isRightSelected, () => onChanged(true)),
+          _segment(context, leftLabel, !isRightSelected, () => onChanged(false)),
+          _segment(context, rightLabel, isRightSelected, () => onChanged(true)),
         ],
       ),
     );
   }
 
-  Widget _segment(String label, bool selected, VoidCallback onTap) {
+  Widget _segment(BuildContext context, String label, bool selected, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : Colors.transparent,
+          color: selected ? AppColors.accentOf(context) : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
@@ -938,7 +938,7 @@ class _UnitToggle extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : AppColors.textSecondaryOf(context),
           ),
         ),
       ),

@@ -32,16 +32,16 @@ class SocialAuthRow extends StatelessWidget {
     return Column(
       children: [
         Row(
-          children: const [
-            Expanded(child: Divider(color: AppColors.border)),
+          children: [
+            Expanded(child: Divider(color: AppColors.borderOf(context))),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
                 'OR',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                style: TextStyle(color: AppColors.textMutedOf(context), fontSize: 13),
               ),
             ),
-            Expanded(child: Divider(color: AppColors.border)),
+            Expanded(child: Divider(color: AppColors.borderOf(context))),
           ],
         ),
         const SizedBox(height: 20),
@@ -70,8 +70,8 @@ class _SocialButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: AppColors.surfaceOf(context),
+        foregroundColor: AppColors.textPrimaryOf(context),
         side: BorderSide.none,
         minimumSize: const Size.fromHeight(48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -79,7 +79,7 @@ class _SocialButton extends StatelessWidget {
       ),
       child: LoadingButtonChild(
         isLoading: isLoading,
-        color: AppColors.textPrimary,
+        color: AppColors.textPrimaryOf(context),
         child: Text(label),
       ),
     );

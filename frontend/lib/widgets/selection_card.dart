@@ -21,9 +21,11 @@ class SelectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = selected ? AppColors.primary : AppColors.border;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.accentOf(context);
+    final borderColor = selected ? accent : AppColors.borderOf(context);
     final decoration = BoxDecoration(
-      color: AppColors.background,
+      color: AppColors.cardOf(context),
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: borderColor, width: selected ? 1.5 : 1),
     );
@@ -32,10 +34,10 @@ class SelectionCard extends StatelessWidget {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: AppColors.primaryLight,
+        color: isDark ? AppColors.darkCardElevated : AppColors.primaryLight,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, color: AppColors.primary, size: 20),
+      child: Icon(icon, color: accent, size: 20),
     );
 
     if (subtitle == null) {
@@ -52,10 +54,10 @@ class SelectionCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: AppColors.textPrimaryOf(context),
                 ),
               ),
             ],
@@ -80,19 +82,19 @@ class SelectionCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(subtitle!, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                  Text(subtitle!, style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context))),
                 ],
               ),
             ),
             if (selected)
-              const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 22),
+              Icon(Icons.check_circle_rounded, color: accent, size: 22),
           ],
         ),
       ),

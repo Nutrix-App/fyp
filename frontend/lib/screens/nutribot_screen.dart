@@ -120,7 +120,7 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
     final profile = context.watch<ProfileProvider>().profile;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: FloatingActionButton(
         onPressed: () => _push(context, const LogScreen()),
@@ -158,7 +158,10 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                       ProfileScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
                     ),
                     customBorder: const CircleBorder(),
-                    child: InitialsAvatar(name: profile.name),
+                    child: InitialsAvatar(
+                      name: profile.name,
+                      photoBytes: context.watch<ProfileProvider>().photoBytes,
+                    ),
                   ),
                 ],
               ),
@@ -173,11 +176,11 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                     decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
                   ),
                   const SizedBox(width: 6),
-                  const Flexible(
+                  Flexible(
                     child: Text(
                       'Personal AI Dietitian • Online',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                     ),
                   ),
                 ],
@@ -199,16 +202,16 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.background,
+                        color: AppColors.cardOf(context),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: AppColors.borderOf(context)),
                       ),
                       child: Text(
                         prompt,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                          color: AppColors.textPrimaryOf(context),
                         ),
                       ),
                     ),
@@ -235,15 +238,15 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                         const SnackBar(content: Text('Attachments coming soon')),
                       );
                     },
-                    icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.textSecondary),
+                    icon: Icon(Icons.add_circle_outline_rounded, color: AppColors.textSecondaryOf(context)),
                   ),
                   Expanded(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
-                        color: AppColors.background,
+                        color: AppColors.cardOf(context),
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: AppColors.borderOf(context)),
                       ),
                       child: Row(
                         children: [
@@ -252,12 +255,13 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                               controller: _inputController,
                               onSubmitted: _sendMessage,
                               textInputAction: TextInputAction.send,
-                              decoration: const InputDecoration(
+                              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+                              decoration: InputDecoration(
                                 hintText: 'Ask anything about nutrition...',
-                                hintStyle: TextStyle(color: AppColors.textMuted, fontSize: 14),
+                                hintStyle: TextStyle(color: AppColors.textMutedOf(context), fontSize: 14),
                                 border: InputBorder.none,
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(vertical: 14),
+                                contentPadding: const EdgeInsets.symmetric(vertical: 14),
                               ),
                             ),
                           ),
@@ -267,7 +271,7 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
                                 const SnackBar(content: Text('Voice input coming soon')),
                               );
                             },
-                            icon: const Icon(Icons.mic_none_rounded, color: AppColors.textMuted, size: 20),
+                            icon: Icon(Icons.mic_none_rounded, color: AppColors.textMutedOf(context), size: 20),
                           ),
                         ],
                       ),
@@ -310,15 +314,15 @@ class _ChatBubble extends StatelessWidget {
         children: [
           if (isBot) ...[
             Row(
-              children: const [
-                Icon(Icons.smart_toy_outlined, color: AppColors.primary, size: 16),
-                SizedBox(width: 6),
+              children: [
+                const Icon(Icons.smart_toy_outlined, color: AppColors.primary, size: 16),
+                const SizedBox(width: 6),
                 Text(
                   'NutriBot',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
               ],
@@ -330,7 +334,7 @@ class _ChatBubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: isBot ? AppColors.background : AppColors.primaryDark,
+                color: isBot ? AppColors.cardOf(context) : AppColors.primaryDark,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
@@ -338,7 +342,7 @@ class _ChatBubble extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.4,
-                  color: isBot ? AppColors.textPrimary : Colors.white,
+                  color: isBot ? AppColors.textPrimaryOf(context) : Colors.white,
                 ),
               ),
             ),
@@ -347,7 +351,7 @@ class _ChatBubble extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               message.time,
-              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 11, color: AppColors.textMutedOf(context)),
             ),
           ],
         ],

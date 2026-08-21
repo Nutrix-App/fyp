@@ -105,9 +105,9 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                       onChanged: (_) => setSheetState(() {}),
                       decoration: InputDecoration(
                         hintText: 'Search dishes...',
-                        prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted),
+                        prefixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
                         filled: true,
-                        fillColor: AppColors.surface,
+                        fillColor: AppColors.surfaceOf(context),
                         contentPadding: const EdgeInsets.symmetric(vertical: 12),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -283,9 +283,9 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
               offset: const Offset(0, -20),
               child: Container(
                 width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                decoration: BoxDecoration(
+                  color: AppColors.cardOf(context),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -334,14 +334,14 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             children: [
                               const Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 18),
                               const SizedBox(width: 10),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   "Yeh prediction kam-confident hai — agar dish galat lage to "
                                   "'Edit' button se sahi dish select kar lein.",
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
+                                    color: AppColors.textPrimaryOf(context),
                                     height: 1.3,
                                   ),
                                 ),
@@ -351,12 +351,12 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         ),
                       ],
                       const SizedBox(height: 24),
-                      const Text(
+                      Text(
                         'MEAL TYPE',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
+                          color: AppColors.textSecondaryOf(context),
                           letterSpacing: 0.5,
                         ),
                       ),
@@ -377,12 +377,12 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
+                          Text(
                             'Estimated Weight',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                              color: AppColors.textPrimaryOf(context),
                             ),
                           ),
                           Text(

@@ -14,6 +14,7 @@ import '../utils/health_metrics.dart';
 import '../utils/meal_aggregation.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
+import '../widgets/initials_avatar.dart';
 import '../widgets/macro_progress_bar.dart';
 import '../widgets/meal_card.dart';
 import 'history_screen.dart';
@@ -224,19 +225,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                   name: profileRouteName,
                 ),
                 customBorder: const CircleBorder(),
-                child: CircleAvatar(
-                  radius: 20,
-                  backgroundColor: AppColors.primaryLight,
-                  child: Text(
-                    data.userName.isNotEmpty
-                        ? data.userName[0].toUpperCase()
-                        : '?',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
+                child: InitialsAvatar(
+                  name: data.userName,
+                  size: 40,
+                  photoBytes: context.watch<ProfileProvider>().photoBytes,
                 ),
               ),
             ],

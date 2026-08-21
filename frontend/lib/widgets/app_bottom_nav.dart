@@ -27,7 +27,7 @@ class AppBottomNav extends StatelessWidget {
     return BottomAppBar(
       shape: const CircularNotchedRectangle(),
       notchMargin: 8,
-      color: AppColors.background,
+      color: AppColors.cardOf(context),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
@@ -77,7 +77,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.primary : AppColors.textMuted;
+    final color = selected ? AppColors.accentOf(context) : AppColors.textMutedOf(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
