@@ -174,7 +174,10 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
       carbsGoalG: data.carbsGoalG,
       fatsGoalG: data.fatsGoalG,
     );
-    final insightMessage = nutrientInsightMessage(nutrientAverages);
+    final insightMessage = nutrientInsightMessage(
+      nutrientAverages,
+      loggedDaysCount: data.loggedDaysCount,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.surface,

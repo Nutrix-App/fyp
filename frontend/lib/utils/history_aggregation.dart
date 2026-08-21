@@ -64,11 +64,14 @@ HistoryData buildHistoryData({
       _logEntryFor(meal, dailyEntryByDay, streakLengthByDay),
   ];
 
+  final loggedDaysCount = dayKeys.where((day) => (mealsByDay[day] ?? const []).isNotEmpty).length;
+
   return HistoryData(
     weeklyAverageKcal: weeklyAverageKcal,
     goalKcal: calorieGoal,
     proteinGoalG: proteinGoalG,
     carbsGoalG: carbsGoalG,
+    loggedDaysCount: loggedDaysCount,
     fatsGoalG: fatsGoalG,
     days: dailyEntries,
     recentLogs: recentLogs,

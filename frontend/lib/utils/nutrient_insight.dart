@@ -4,6 +4,12 @@ import '../models/daily_calorie_entry.dart';
 /// counts as "consistently low" — simple rule-based comparison, no ML.
 const lowNutrientThreshold = 0.8;
 
+/// Minimum number of days with at least one meal logged before a
+/// "consistently low" verdict means anything — early in a fresh week
+/// (or right after account creation), most days are still 0g by
+/// default, which would otherwise always average out "low".
+const minLoggedDaysForInsight = 3;
+
 class NutrientAverage {
   const NutrientAverage({required this.label, required this.averageG, required this.goalG});
 
@@ -43,8 +49,12 @@ List<NutrientAverage> calculateWeeklyNutrientAverages({
 }
 
 /// A short, human-readable summary of whichever nutrients were
-/// consistently low this week — null when nothing is low (no card shown).
-String? nutrientInsightMessage(List<NutrientAverage> averages) {
+/// consistently low this week — null when nothing is low, or when fewer
+/// than [minLoggedDaysForInsight] days have any logged meals yet (no
+/// card shown either way).
+String? nutrientInsightMessage(List<NutrientAverage> averages, {required int loggedDaysCount}) {
+  if (loggedDaysCount < minLoggedDaysForInsight) return null;
+
   final low = averages.where((a) => a.isLow).toList();
   if (low.isEmpty) return null;
 

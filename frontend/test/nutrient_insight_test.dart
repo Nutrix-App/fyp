@@ -76,7 +76,7 @@ void main() {
         NutrientAverage(label: 'Carbs', averageG: 245, goalG: 250),
         NutrientAverage(label: 'Fats', averageG: 68, goalG: 70),
       ];
-      expect(nutrientInsightMessage(averages), isNull);
+      expect(nutrientInsightMessage(averages, loggedDaysCount: 7), isNull);
     });
 
     test('single low nutrient produces the documented message shape', () {
@@ -86,7 +86,7 @@ void main() {
         NutrientAverage(label: 'Fats', averageG: 68, goalG: 70),
       ];
       expect(
-        nutrientInsightMessage(averages),
+        nutrientInsightMessage(averages, loggedDaysCount: 7),
         'Protein intake was a bit low this week — 65g average vs 120g target.',
       );
     });
@@ -97,10 +97,20 @@ void main() {
         NutrientAverage(label: 'Carbs', averageG: 245, goalG: 250),
         NutrientAverage(label: 'Fats', averageG: 30, goalG: 70),
       ];
-      final message = nutrientInsightMessage(averages)!;
+      final message = nutrientInsightMessage(averages, loggedDaysCount: 7)!;
       expect(message, contains('Protein'));
       expect(message, contains('Fats'));
       expect(message, isNot(contains('Carbs')));
+    });
+
+    test('withheld when fewer than minLoggedDaysForInsight days have any logged meals', () {
+      const averages = [
+        NutrientAverage(label: 'Protein', averageG: 65, goalG: 120),
+        NutrientAverage(label: 'Carbs', averageG: 245, goalG: 250),
+        NutrientAverage(label: 'Fats', averageG: 30, goalG: 70),
+      ];
+      expect(nutrientInsightMessage(averages, loggedDaysCount: 2), isNull);
+      expect(nutrientInsightMessage(averages, loggedDaysCount: 3), isNotNull);
     });
   });
 }

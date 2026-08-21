@@ -10,6 +10,7 @@ class HistoryData {
     required this.fatsGoalG,
     required this.days,
     required this.recentLogs,
+    required this.loggedDaysCount,
   });
 
   final int weeklyAverageKcal;
@@ -27,6 +28,13 @@ class HistoryData {
   final List<DailyCalorieEntry> days;
   final List<LogEntry> recentLogs;
 
+  /// How many days within [days] actually had at least one meal logged —
+  /// used to hold back the Nutrient Insight card until there's enough of
+  /// the week logged for a "consistently low" verdict to mean anything
+  /// (early in a fresh week, most days are 0g by default, which would
+  /// otherwise always average out "low").
+  final int loggedDaysCount;
+
   /// Placeholder used only before the first real GET /api/meals/history
   /// resolves (HistoryScreen shows its own loading spinner over this, so
   /// it's never actually rendered) — no dummy/demo data, unlike the old
@@ -39,5 +47,6 @@ class HistoryData {
     fatsGoalG: 0,
     days: [],
     recentLogs: [],
+    loggedDaysCount: 0,
   );
 }

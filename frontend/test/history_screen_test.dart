@@ -170,11 +170,34 @@ void main() {
     expect(find.text('Weekly Average: 0 kcal/day'), findsOneWidget);
   });
 
-  testWidgets('shows a Nutrient Insight card when the week is low on all three macros', (tester) async {
+  testWidgets('withholds the Nutrient Insight card with too few logged days', (tester) async {
     await pumpTallAndOpen(tester);
 
-    // Only 2 of 7 days have any logged macros at all, so every weekly
-    // average lands well under its daily goal.
+    // Only 2 of 7 days have any logged meals at all — below
+    // minLoggedDaysForInsight, so no "low" verdict is shown yet even
+    // though the raw averages would qualify.
+    expect(find.text('NUTRIENT INSIGHT'), findsNothing);
+  });
+
+  testWidgets('shows a Nutrient Insight card once enough days are logged and low', (tester) async {
+    final threeLowDaysMeals = [
+      for (var daysAgo in [0, 2, 4])
+        {
+          'id': 'low-$daysAgo',
+          'dishName': 'Snack',
+          'portionSize': 'small',
+          'estimatedGrams': 50,
+          'calories': 100,
+          'protein': 5,
+          'carbs': 10,
+          'fats': 2,
+          'mealType': 'snack',
+          'isManuallyAdjusted': false,
+          'loggedAt': dayUtc(daysAgo).toIso8601String(),
+        },
+    ];
+    await pumpTallAndOpen(tester, mealService: fakeMealService(meals: threeLowDaysMeals));
+
     expect(find.text('NUTRIENT INSIGHT'), findsOneWidget);
   });
 
