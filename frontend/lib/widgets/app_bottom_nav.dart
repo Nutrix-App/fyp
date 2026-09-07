@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
-enum AppTab { home, history, nutriBot, profile }
+enum AppTab { home, history, insights, profile }
 
 /// The bottom nav bar content (without the FAB — that must live on the
 /// same Scaffold as this via `floatingActionButton` +
@@ -12,14 +12,14 @@ class AppBottomNav extends StatelessWidget {
     required this.current,
     required this.onHomeTap,
     required this.onHistoryTap,
-    required this.onNutriBotTap,
+    required this.onInsightsTap,
     required this.onProfileTap,
   });
 
   final AppTab current;
   final VoidCallback onHomeTap;
   final VoidCallback onHistoryTap;
-  final VoidCallback onNutriBotTap;
+  final VoidCallback onInsightsTap;
   final VoidCallback onProfileTap;
 
   @override
@@ -45,10 +45,10 @@ class AppBottomNav extends StatelessWidget {
           ),
           const SizedBox(width: 40),
           _NavItem(
-            icon: Icons.smart_toy_outlined,
-            label: 'NutriBot',
-            selected: current == AppTab.nutriBot,
-            onTap: onNutriBotTap,
+            icon: Icons.lightbulb_outline_rounded,
+            label: 'Insights',
+            selected: current == AppTab.insights,
+            onTap: onInsightsTap,
           ),
           _NavItem(
             icon: Icons.person_outline_rounded,

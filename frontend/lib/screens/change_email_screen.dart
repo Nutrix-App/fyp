@@ -15,7 +15,7 @@ import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
-import 'nutribot_screen.dart';
+import 'insights_screen.dart';
 
 class ChangeEmailScreen extends StatefulWidget {
   const ChangeEmailScreen({
@@ -25,7 +25,7 @@ class ChangeEmailScreen extends StatefulWidget {
     this.userService,
   });
 
-  /// Forwarded to History/NutriBot (which eager-fetch on open), same
+  /// Forwarded to History/Insights (which eager-fetch on open), same
   /// reasoning as HomeScreen's own DI chain. [userService]/[tokenStorage]
   /// are also used directly here now, for the real `PUT /api/users/email`
   /// call (2026-08-22) — same injectable pattern as auth screens.
@@ -154,9 +154,9 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           context,
           HistoryScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onInsightsTap: () => _push(
           context,
-          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+          InsightsScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
         onProfileTap: () =>
             Navigator.of(context).popUntil((route) => route.settings.name == profileRouteName),

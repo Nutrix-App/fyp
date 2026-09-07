@@ -15,7 +15,7 @@ import 'change_password_screen.dart';
 import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import 'log_screen.dart';
-import 'nutribot_screen.dart';
+import 'insights_screen.dart';
 
 class AccountSecurityScreen extends StatelessWidget {
   const AccountSecurityScreen({
@@ -25,7 +25,7 @@ class AccountSecurityScreen extends StatelessWidget {
     this.userService,
   });
 
-  /// Forwarded to History/NutriBot (which eager-fetch on open), same
+  /// Forwarded to History/Insights (which eager-fetch on open), same
   /// reasoning as HomeScreen's own DI chain. [userService] is also
   /// forwarded on to Change Email/Change Password, which call the backend
   /// directly (2026-08-22).
@@ -95,9 +95,9 @@ class AccountSecurityScreen extends StatelessWidget {
           context,
           HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onInsightsTap: () => _push(
           context,
-          NutriBotScreen(mealService: mealService, tokenStorage: tokenStorage),
+          InsightsScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
         onProfileTap: () => Navigator.of(context).pop(),
       ),

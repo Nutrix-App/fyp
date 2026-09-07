@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/insights_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
@@ -15,11 +18,12 @@ import '../utils/meal_aggregation.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/initials_avatar.dart';
+import '../widgets/insight_card.dart';
 import '../widgets/macro_progress_bar.dart';
 import '../widgets/meal_card.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
-import 'nutribot_screen.dart';
+import 'insights_screen.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -122,6 +126,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           calorieGoal: dashboard.data.calorieGoal,
         ),
       );
+
+      // Fire-and-forget — the Home "Insights" section fills in when this
+      // resolves; no need to block the dashboard render on it. Re-runs on
+      // didPopNext too, so logging a meal refreshes the insights.
+      unawaited(context.read<InsightsProvider>().load());
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -160,9 +169,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           context,
           HistoryScreen(mealService: _mealService, tokenStorage: _tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onInsightsTap: () => _push(
           context,
-          NutriBotScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+          InsightsScreen(mealService: _mealService, tokenStorage: _tokenStorage),
         ),
         onProfileTap: () => _push(
           context,
@@ -368,6 +377,54 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               ),
             ),
           ],
+          Builder(
+            builder: (context) {
+              final insightsProvider = context.watch<InsightsProvider>();
+              final top = insightsProvider.topInsights(2);
+              if (top.isEmpty) return const SizedBox.shrink();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Insights',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      if (insightsProvider.insights.length > top.length)
+                        TextButton(
+                          onPressed: () => _push(
+                            context,
+                            InsightsScreen(
+                              mealService: _mealService,
+                              tokenStorage: _tokenStorage,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 0),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('See all'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  for (final insight in top) ...[
+                    InsightCard(insight: insight, compact: true),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              );
+            },
+          ),
           const SizedBox(height: 24),
           Text(
             "Today's Meals",

@@ -22,8 +22,11 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 - Home dashboard (daily calories/macros)
 - History/analytics (weekly/monthly)
 - Profile/settings
+- **Nutrition Insights** — rule-based suggestion cards from logged meals vs. goals (see "Rule-Based Nutrition Insights" section below)
 
-**NutriBot chatbot = FUTURE feature. Is phase mein sirf UI placeholder rahega, koi backend logic nahi.**
+**NutriBot chatbot = SCRAPPED.** The old "NutriBot" chat placeholder was replaced (2026-09-08) with a
+**rule-based Insights feature** — no LLM, no chat UI. The "NutriBot" bottom-nav tab is now the "Insights"
+tab. Details in the "Rule-Based Nutrition Insights (Replaced NutriBot Tab)" section below.
 
 ## Tech Stack (Confirmed — Purane SDS document se DIFFERENT hai, woh outdated hai)
 
@@ -91,13 +94,12 @@ lekin overall structure/flow same rakhna hai jo Figma mein hai.
 
 Splash (2s auto-skip) → Onboarding (3 screens) → Signup/Login/Forgot-Password →
 User Setup (Identity → Stats → Goal) → Home Dashboard → [Bottom nav: Home | History |
-Log(camera) | NutriBot | Profile]
+Log(camera) | Insights | Profile]
 
-Sab screens (Flutter) ab ban chuki hain — dummy/static data ke sath, koi backend call nahi
-(Phase 4 kaam hai). NutriBot ka UI shell bhi ban chuka hai (chat bubbles, suggested prompts,
-input bar) lekin **koi real AI/backend logic nahi** — har user-message ka reply hardcoded
-static text hai ("NutriBot abhi development mein hai — jald aa raha hai!"), jaisa Current
-Scope mein already decide tha.
+Sab screens (Flutter) ban chuki hain aur ab zyadatar real backend se connected hain (dekho
+Status Tracker). Purana **NutriBot chat placeholder scrap ho gaya (2026-09-08)** — us bottom-nav
+slot mein ab **Insights** tab hai (rule-based nutrition suggestion cards, `GET /api/insights` se).
+Koi chat-bubble UI / LLM nahi. Dekho "Rule-Based Nutrition Insights (Replaced NutriBot Tab)" section.
 
 ## Design Quality Bar (Zaroori)
 
@@ -2278,6 +2280,81 @@ bhi chronological process hota hai; sibling-day isolation.
 `history_screen_test.dart` date-flakes — `git stash` se verify kiya,
 clean `master` pe bhi fail; is change se unrelated).
 
+## Rule-Based Nutrition Insights (Replaced NutriBot Tab)
+
+**Ban gaya (2026-09-08).** NutriBot chat placeholder (chat bubbles + hardcoded reply)
+ko poori tarah **replace** kar diya ek **rule-based nutrition Insights feature** se —
+koi LLM/AI/chat nahi, sirf if-else threshold rules logged meals pe. FYP core feature,
+1-month deadline ke hisab se jaan-boojh kar simple + defensible rakha.
+
+**Decisions (user, 2026-09-08):** goal-math Node mein port; messages **English**;
+NutriBot tab → "Insights" tab **plus** Home dashboard pe ek section.
+
+### Backend (Node/Express)
+
+- **`backend/utils/healthMetrics.js`** — `frontend/lib/utils/health_metrics.dart` ka
+  server-side port: Mifflin-St Jeor BMR, activity factors, `calculateCalorieGoal`
+  (target-weight-gap tiered adjustment, 800-6000 clamp), `calculateMacroGoals`
+  (50/20/30 split), `goalsForUser(user)` → `{calorieGoal, carbs/protein/fatsGoalG}` ya
+  `null` agar setup incomplete. **Dono ports sync mein rehne chahiye** (same formulas/
+  constants/rounding).
+- **`backend/utils/insightRules.js`** — pure `buildInsights({goals, todayTotals,
+  todayMealCount, weekDays, nowPktHour})` → cards `[{id, type, nutrient, message}]`.
+  `type` ∈ `warning | suggestion | positive | prompt`. Order: warning→suggestion→
+  prompt→positive, max 5 cards. Rules (sab real logged data se — sirf calories +
+  protein + carbs + fats, kyunke MealLog/`reference_data.py` mein micros nahi):
+  - **today:** calories >105% goal (`calories-over`); protein <80% goal (`protein-low`)
+    ya ≥100% (`protein-goal-met`); carbs/fats >120% goal (`carbs-high`/`fats-high`);
+    shaam ≥20:00 PKT + calories <60% goal (`calories-low-evening`); aaj koi meal nahi
+    (`no-meals-today`).
+  - **7-day trend** (≥3 logged days): avg protein <80% (`protein-trend-low`, `protein-low`
+    ko supersede karta hai); avg calories >110% (`calories-trend-over`, supersedes
+    `calories-over`). <3 logged days → `logging-sparse`.
+  - guards: `goals == null` → `setup-incomplete`; bilkul koi data nahi → `no-data`.
+- **`GET /api/insights`** (`insightsController.js` + `insightsRoutes.js`, `app.js` mein
+  mounted, `protect` middleware) — MealLog se aaj + last 7 PKT din uthata hai (wahi
+  query shape jo `mealController`), rules chalata hai. Response: `{insights, goals,
+  todayTotals, generatedAt}`. Koi params nahi — sab authenticated user ke apne
+  profile + logs se derive hota hai.
+- Tests: `healthMetrics.test.js` (Dart suite ke expected values mirror), `insightRules.test.js`,
+  `insights.routes.test.js` (supertest + in-memory Mongo). Backend suite: **116 pass**.
+
+### Frontend (Flutter, Provider)
+
+- **`models/insight.dart`** — `Insight` (id/type/message/nutrient), `NutritionGoals`,
+  `NutritionTotals`, `InsightsResult`. `chat_message.dart` **delete** ho gaya.
+- **`services/insights_service.dart`** — `AnalyzeService`/`MealService` wala pattern
+  (injectable `http.Client`, Bearer token, `AuthException` with `statusCode`).
+- **`providers/insights_provider.dart`** — `InsightsProvider` (ChangeNotifier), khud
+  fetch karta hai (`load()` / `ensureLoaded()` / `topInsights(n)`), `main.dart`
+  MultiProvider mein registered. Service + TokenStorage injectable (tests ke liye).
+- **`screens/insights_screen.dart`** — `nutribot_screen.dart` ki jagah. Card list,
+  pull-to-refresh, loading/empty/error states. Har open pe `load()` (insights time-
+  sensitive hain). Bottom nav + FAB same layout.
+- **`widgets/insight_card.dart`** — shared card, icon+tint `InsightType` se (warning=red,
+  suggestion/positive=green, prompt=blue). `compact` flag Home section ke liye.
+- **`widgets/app_bottom_nav.dart`** — `AppTab.nutriBot` → `AppTab.insights`,
+  `onNutriBotTap` → `onInsightsTap`, label "NutriBot"→"Insights", icon
+  `smart_toy_outlined`→`lightbulb_outline_rounded`. 8 screens (home/history/profile/
+  reminders/account_security/change_email/change_password/stats_edit) updated.
+- **Home dashboard** — achievement banner ke baad ek "Insights" section (top 2 cards +
+  "See all" agar 2 se zyada). `_loadDashboard()` fire-and-forget `InsightsProvider.load()`
+  karta hai (didPopNext pe bhi → meal log ke baad refresh).
+- **Onboarding** page 2 copy "Your AI Dietitian"/NutriBot → "Smart Nutrition Insights".
+- Tests: naya `insights_screen_test.dart` + `services/insights_service_test.dart` +
+  `support/fake_insights_service.dart`; `nutribot_screen_test.dart` delete;
+  `bottom_nav_navigation_test.dart` / `home_screen_test.dart` / `onboarding_screen_test.dart`
+  updated. `flutter analyze` clean. Feature-touched + new test files: **all pass** (58).
+  Full suite: 327 pass / 14 fail — 14 fail **pre-existing** (SDK dep-drift: `history_screen_test`
+  x3 + `login/signup/user_setup/stats_edit` Google-sign-in/spinner/unit-toggle),
+  `git stash` se clean HEAD pe verify kiya, is feature se unrelated.
+
+### Future (agar time ho)
+
+- Micronutrient rules (iron, fiber) — pehle `reference_data.py` ko per-dish micro values
+  se extend karna hoga; abhi sirf kcal+3 macros track hote hain.
+- ChatLog-style persistence (insights history) — abhi har call fresh compute hota hai.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
@@ -2289,7 +2366,8 @@ clean `master` pe bhi fail; is change se unrelated).
 - [x] Phase 3 — Frontend screens (Flutter): Splash, Onboarding, Signup/Login/Forgot-Password,
       User Setup, Home Dashboard, History, Camera capture (Log -> Analyzing -> Confirm & Log),
       Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
-      (UI shell only). Sab Provider-backed dummy/static data pe hain, koi backend call nahi.
+      (UI shell only — **baad mein Insights feature se replace ho gaya, 2026-09-08**). Sab
+      Provider-backed dummy/static data pe bani thin, koi backend call nahi.
 - [x] Backend setup — **DECISION**: Node backend ml_service ko internally
       call NAHI karta (purana plan tha, kabhi implement nahi hua) —
       Flutter app seedha ml_service ko `POST /analyze` call karta hai,
@@ -2312,4 +2390,9 @@ clean `master` pe bhi fail; is change se unrelated).
       2FA/biometrics/reminders (backend mein exist hi nahi karte abhi),
       profile-photo upload (local-state only, no Cloudinary/backend
       storage — see below).
+- [x] **Nutrition Insights feature (2026-09-08)** — NutriBot chat placeholder scrapped,
+      replaced with a rule-based Insights tab + Home section. `GET /api/insights`
+      (Node), `healthMetrics.js` + `insightRules.js` utils, `InsightsService`/
+      `InsightsProvider`/`InsightsScreen`/`InsightCard` (Flutter). No LLM. Dekho
+      "Rule-Based Nutrition Insights (Replaced NutriBot Tab)" section above.
 - [ ] Testing

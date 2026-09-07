@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/navigation/route_names.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 import 'package:nutrix/screens/log_screen.dart';
@@ -16,6 +17,7 @@ import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
 
+import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
@@ -114,6 +116,15 @@ void main() {
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      // Empty insights so the Home "Insights" section stays hidden and
+      // can't perturb the assertions below — the section itself is
+      // covered by its own test and insights_screen_test.dart.
+      ChangeNotifierProvider(
+        create: (_) => InsightsProvider(
+          service: fakeInsightsService(insights: const []),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
     ],
     child: MaterialApp(
       navigatorObservers: [routeObserver],
@@ -262,12 +273,12 @@ void main() {
     expect(find.text('Nutrition Scan'), findsOneWidget);
   });
 
-  testWidgets('NutriBot and Profile nav items navigate correctly', (tester) async {
+  testWidgets('Insights and Profile nav items navigate correctly', (tester) async {
     await pumpTall(tester);
 
-    await tester.tap(find.text('NutriBot'));
+    await tester.tap(find.text('Insights'));
     await tester.pumpAndSettle();
-    expect(find.text('Personal AI Dietitian • Online'), findsOneWidget);
+    expect(find.text("Based on the meals you've logged"), findsOneWidget);
   });
 
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'navigation/route_names.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/history_provider.dart';
+import 'providers/insights_provider.dart';
 import 'providers/profile_provider.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
@@ -21,6 +22,7 @@ class NutriXApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
+        ChangeNotifierProvider(create: (_) => InsightsProvider()),
         ChangeNotifierProvider(
           create: (_) => ProfileProvider()..loadPersistedTheme(),
         ),

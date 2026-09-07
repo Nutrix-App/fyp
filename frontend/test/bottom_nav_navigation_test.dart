@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 
+import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
@@ -19,7 +21,7 @@ import 'support/fake_user_service.dart';
 /// The bug this guards against: a screen's "Home" tab used `Navigator.pop()`
 /// instead of `popUntil((route) => route.isFirst)`, which only worked when
 /// that screen happened to be one push away from Home. Reached via a
-/// different tab (e.g. Home -> NutriBot -> History), "Home" would instead
+/// different tab (e.g. Home -> Insights -> History), "Home" would instead
 /// pop back to whatever screen was actually underneath it.
 void main() {
   // HomeScreen fires its own GET /api/users/me on load — a fast, fake
@@ -30,6 +32,12 @@ void main() {
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(
+        create: (_) => InsightsProvider(
+          service: fakeInsightsService(insights: const []),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
     ],
     child: MaterialApp(
       home: HomeScreen(
@@ -65,7 +73,7 @@ void main() {
   // navigator actually landed (not just which route *should* be current).
   const homeMarker = 'Hi Scheeza!';
   const historyMarker = 'Weekly Progress';
-  const nutriBotMarker = 'Personal AI Dietitian • Online';
+  const insightsMarker = "Based on the meals you've logged";
   const profileMarker = 'Current Stats';
 
   group('direct tab navigation from Home', () {
@@ -75,10 +83,10 @@ void main() {
       expect(find.text(historyMarker), findsOneWidget);
     });
 
-    testWidgets('Home -> NutriBot', (tester) async {
+    testWidgets('Home -> Insights', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
-      expect(find.text(nutriBotMarker), findsOneWidget);
+      await tapNav(tester, 'Insights');
+      expect(find.text(insightsMarker), findsOneWidget);
     });
 
     testWidgets('Home -> Profile', (tester) async {
@@ -88,12 +96,12 @@ void main() {
     });
   });
 
-  group('cross-tab navigation works directly between History/NutriBot/Profile', () {
-    testWidgets('History -> NutriBot', (tester) async {
+  group('cross-tab navigation works directly between History/Insights/Profile', () {
+    testWidgets('History -> Insights', (tester) async {
       await pumpTall(tester);
       await tapNav(tester, 'History');
-      await tapNav(tester, 'NutriBot');
-      expect(find.text(nutriBotMarker), findsOneWidget);
+      await tapNav(tester, 'Insights');
+      expect(find.text(insightsMarker), findsOneWidget);
     });
 
     testWidgets('History -> Profile', (tester) async {
@@ -103,16 +111,16 @@ void main() {
       expect(find.text(profileMarker), findsOneWidget);
     });
 
-    testWidgets('NutriBot -> History', (tester) async {
+    testWidgets('Insights -> History', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Insights');
       await tapNav(tester, 'History');
       expect(find.text(historyMarker), findsOneWidget);
     });
 
-    testWidgets('NutriBot -> Profile', (tester) async {
+    testWidgets('Insights -> Profile', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Insights');
       await tapNav(tester, 'Profile');
       expect(find.text(profileMarker), findsOneWidget);
     });
@@ -124,11 +132,11 @@ void main() {
       expect(find.text(historyMarker), findsOneWidget);
     });
 
-    testWidgets('Profile -> NutriBot', (tester) async {
+    testWidgets('Profile -> Insights', (tester) async {
       await pumpTall(tester);
       await tapNav(tester, 'Profile');
-      await tapNav(tester, 'NutriBot');
-      expect(find.text(nutriBotMarker), findsOneWidget);
+      await tapNav(tester, 'Insights');
+      expect(find.text(insightsMarker), findsOneWidget);
     });
   });
 
@@ -140,9 +148,9 @@ void main() {
       expect(find.text(homeMarker), findsOneWidget);
     });
 
-    testWidgets('Home -> NutriBot -> Home', (tester) async {
+    testWidgets('Home -> Insights -> Home', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Insights');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
     });
@@ -154,42 +162,42 @@ void main() {
       expect(find.text(homeMarker), findsOneWidget);
     });
 
-    // The reported bug, reproduced exactly: History reached via NutriBot
+    // The reported bug, reproduced exactly: History reached via Insights
     // (not directly from Home) used to have its "Home" tap pop() back to
-    // NutriBot instead of the real Home screen.
-    testWidgets('Home -> NutriBot -> History -> Home lands on Home, not NutriBot', (
+    // Insights instead of the real Home screen.
+    testWidgets('Home -> Insights -> History -> Home lands on Home, not Insights', (
       tester,
     ) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Insights');
       await tapNav(tester, 'History');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
-      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(insightsMarker), findsNothing);
       expect(find.text(historyMarker), findsNothing);
     });
 
-    testWidgets('Home -> History -> NutriBot -> Home lands on Home, not History', (
+    testWidgets('Home -> History -> Insights -> Home lands on Home, not History', (
       tester,
     ) async {
       await pumpTall(tester);
       await tapNav(tester, 'History');
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Insights');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
       expect(find.text(historyMarker), findsNothing);
-      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(insightsMarker), findsNothing);
     });
 
-    testWidgets('Home -> NutriBot -> Profile -> Home lands on Home, not NutriBot', (
+    testWidgets('Home -> Insights -> Profile -> Home lands on Home, not Insights', (
       tester,
     ) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Insights');
       await tapNav(tester, 'Profile');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
-      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(insightsMarker), findsNothing);
       expect(find.text(profileMarker), findsNothing);
     });
 
