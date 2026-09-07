@@ -13,7 +13,13 @@ import 'analyzing_screen.dart';
 /// capture -> backend analyze (2-3s), not live-frame detection. Just a
 /// capture button here; Capture -> Analyzing -> Result is the real flow.
 class LogScreen extends StatefulWidget {
-  const LogScreen({super.key});
+  const LogScreen({super.key, this.mealType});
+
+  /// Lowercase meal-type key ('breakfast' | 'lunch' | 'dinner' | 'snack')
+  /// when this flow was started from a specific Home "Today's Meals" card.
+  /// Null for the generic bottom-nav camera FAB. Threaded through to
+  /// Confirm & Log so its "Meal Type" selector lands pre-set.
+  final String? mealType;
 
   @override
   State<LogScreen> createState() => _LogScreenState();
@@ -41,7 +47,8 @@ class _LogScreenState extends State<LogScreen> {
       await Navigator.of(context).push(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 300),
-          pageBuilder: (_, animation, __) => AnalyzingScreen(imageBytes: bytes),
+          pageBuilder: (_, animation, __) =>
+              AnalyzingScreen(imageBytes: bytes, mealType: widget.mealType),
           transitionsBuilder: (_, animation, __, child) =>
               FadeTransition(opacity: animation, child: child),
         ),

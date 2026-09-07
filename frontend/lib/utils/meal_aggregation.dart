@@ -59,6 +59,7 @@ MealEntry _cardFor({
 
   return MealEntry(
     name: _mealTypeLabels[type]!,
+    mealType: type,
     icon: _mealTypeIcons[type]!,
     recommendedKcal: (calorieGoal * _mealTypeRecommendedFraction[type]!).round(),
     loggedKcal: loggedKcal,

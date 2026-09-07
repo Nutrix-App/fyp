@@ -34,6 +34,12 @@ void main() {
     expect(cards[3].name, 'Snack');
   });
 
+  test('each card carries its lowercase mealType key (for the "+" quick-add)', () {
+    final cards = aggregateMealCards(meals: const [], calorieGoal: 2000);
+
+    expect(cards.map((c) => c.mealType).toList(), ['breakfast', 'lunch', 'dinner', 'snack']);
+  });
+
   test('a meal-type with no logged meals shows as not-logged (null loggedKcal)', () {
     final cards = aggregateMealCards(meals: const [], calorieGoal: 2000);
 

@@ -25,12 +25,21 @@ import 'log_manually_screen.dart';
 ///  * otherwise navigates to [ConfirmLogScreen] (recognized dish, or the
 ///    "other" not-recognized card).
 class AnalyzingScreen extends StatefulWidget {
-  const AnalyzingScreen({super.key, required this.imageBytes, this.analyzeService});
+  const AnalyzingScreen({
+    super.key,
+    required this.imageBytes,
+    this.analyzeService,
+    this.mealType,
+  });
 
   final Uint8List imageBytes;
 
   /// Injectable for tests — defaults to a real [AnalyzeService] in production.
   final AnalyzeService? analyzeService;
+
+  /// Meal-type key carried from the Home card that started this flow (null
+  /// for the generic camera FAB) — forwarded to [ConfirmLogScreen].
+  final String? mealType;
 
   @override
   State<AnalyzingScreen> createState() => _AnalyzingScreenState();
@@ -82,8 +91,11 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (_, animation, __) =>
-            ConfirmLogScreen(imageBytes: widget.imageBytes, initialResult: result),
+        pageBuilder: (_, animation, __) => ConfirmLogScreen(
+          imageBytes: widget.imageBytes,
+          initialResult: result,
+          initialMealType: widget.mealType,
+        ),
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

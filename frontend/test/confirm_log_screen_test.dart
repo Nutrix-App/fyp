@@ -313,6 +313,60 @@ void main() {
     expect(chipColor('Dinner'), AppColors.surface);
   });
 
+  group('initialMealType pre-selects the Meal Type chip', () {
+    Color chipColor(WidgetTester tester, String label) {
+      final container = tester.widget<Container>(
+        find.ancestor(of: find.text(label), matching: find.byType(Container)).first,
+      );
+      return (container.decoration as BoxDecoration).color!;
+    }
+
+    Future<void> pumpWith(WidgetTester tester, String? initialMealType) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfirmLogScreen(
+            initialMealType: initialMealType,
+            mealService: fakeMealService(),
+            tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    const cases = {
+      'breakfast': 'Breakfast',
+      'lunch': 'Lunch',
+      'dinner': 'Dinner',
+      'snack': 'Snack',
+    };
+
+    for (final entry in cases.entries) {
+      testWidgets('${entry.key} -> "${entry.value}" chip selected', (tester) async {
+        await pumpWith(tester, entry.key);
+
+        expect(chipColor(tester, entry.value), AppColors.primary);
+        for (final other in cases.values.where((v) => v != entry.value)) {
+          expect(chipColor(tester, other), AppColors.surface);
+        }
+      });
+    }
+
+    testWidgets('null (generic camera FAB) keeps the Dinner default', (tester) async {
+      await pumpWith(tester, null);
+      expect(chipColor(tester, 'Dinner'), AppColors.primary);
+    });
+
+    testWidgets('an unrecognized value falls back to the Dinner default', (tester) async {
+      await pumpWith(tester, 'brunch');
+      expect(chipColor(tester, 'Dinner'), AppColors.primary);
+    });
+  });
+
   testWidgets('editing calories via the pencil icon overrides the total', (tester) async {
     await pumpTall(tester);
 

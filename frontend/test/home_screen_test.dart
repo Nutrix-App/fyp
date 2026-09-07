@@ -11,6 +11,7 @@ import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
+import 'package:nutrix/screens/log_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
@@ -208,14 +209,41 @@ void main() {
     await tester.tap(addButtons.first); // Dinner's +
     await tester.pumpAndSettle();
     expect(find.text('Nutrition Scan'), findsOneWidget);
+    // The card's meal type rides along into the capture flow.
+    expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, 'dinner');
   });
 
-  testWidgets("Snack card's + button navigates to the Log screen", (tester) async {
+  testWidgets("Snack card's + button navigates to the Log screen with its meal type", (
+    tester,
+  ) async {
     await pumpTall(tester);
 
     await tester.tap(find.byIcon(Icons.add_rounded).last); // Snack's +
     await tester.pumpAndSettle();
     expect(find.text('Nutrition Scan'), findsOneWidget);
+    expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, 'snack');
+  });
+
+  testWidgets("every meal card's + button carries its own meal type", (tester) async {
+    // Nothing logged -> all four cards render a "+" in
+    // breakfast/lunch/dinner/snack order.
+    await pumpTall(tester, mealService: fakeMealService(meals: const []));
+
+    const expected = ['breakfast', 'lunch', 'dinner', 'snack'];
+    final addButtons = find.byIcon(Icons.add_rounded);
+    expect(addButtons, findsNWidgets(4));
+
+    for (var i = 0; i < expected.length; i++) {
+      await tester.tap(addButtons.at(i));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<LogScreen>(find.byType(LogScreen)).mealType,
+        expected[i],
+        reason: 'card #$i should start the flow as ${expected[i]}',
+      );
+      await tester.tap(find.byIcon(Icons.close_rounded)); // LogScreen's close
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('History nav item navigates to the History screen', (tester) async {

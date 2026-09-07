@@ -23,6 +23,7 @@ class ConfirmLogScreen extends StatefulWidget {
     super.key,
     this.initialResult,
     this.imageBytes,
+    this.initialMealType,
     this.mealService,
     this.tokenStorage,
   });
@@ -30,6 +31,13 @@ class ConfirmLogScreen extends StatefulWidget {
   /// Defaults to the dummy Chicken Biryani result if not provided (e.g.
   /// when opened directly for preview/testing purposes).
   final AnalysisResult? initialResult;
+
+  /// Meal-type key ('breakfast' | 'lunch' | 'dinner' | 'snack') to
+  /// pre-select the "Meal Type" chips with — set when the capture flow
+  /// was started from a specific Home "Today's Meals" card. Falls back to
+  /// [_defaultMealType] (the generic camera-FAB case). An unrecognized
+  /// value is ignored.
+  final String? initialMealType;
 
   /// The photo captured on the previous (real) capture step, if any.
   /// Falls back to a placeholder banner when null.
@@ -52,9 +60,13 @@ const _mealTypes = {
   'snack': 'Snack',
 };
 
+/// Selected when the flow was started from the generic camera FAB rather
+/// than a specific Home meal card (unchanged historic behaviour).
+const _defaultMealType = 'dinner';
+
 class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   late AnalysisResult _result;
-  String _mealType = 'dinner';
+  late String _mealType;
   double? _manualCalories;
   bool _isManuallyCorrected = false;
   bool _isLoading = false;
@@ -67,6 +79,11 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   void initState() {
     super.initState();
     _result = widget.initialResult ?? dummyAnalysisResult;
+    // Pre-select the meal type from the Home card that started this flow;
+    // ignore anything that isn't one of the four known keys.
+    _mealType = _mealTypes.containsKey(widget.initialMealType)
+        ? widget.initialMealType!
+        : _defaultMealType;
   }
 
   Future<void> _pickDish() async {

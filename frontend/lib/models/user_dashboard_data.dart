@@ -119,23 +119,27 @@ class UserDashboardData {
       meals: [
         MealEntry(
           name: 'Breakfast',
+          mealType: 'breakfast',
           icon: Icons.free_breakfast_rounded,
           recommendedKcal: 400,
           loggedKcal: 350,
         ),
         MealEntry(
           name: 'Lunch',
+          mealType: 'lunch',
           icon: Icons.lunch_dining_rounded,
           recommendedKcal: 600,
           loggedKcal: 600,
         ),
         MealEntry(
           name: 'Dinner',
+          mealType: 'dinner',
           icon: Icons.dinner_dining_rounded,
           recommendedKcal: 700,
         ),
         MealEntry(
           name: 'Snack',
+          mealType: 'snack',
           icon: Icons.icecream_rounded,
           recommendedKcal: 300,
         ),

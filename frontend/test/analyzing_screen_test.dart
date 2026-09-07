@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 
 import 'package:nutrix/screens/analyzing_screen.dart';
 import 'package:nutrix/services/analyze_service.dart';
+import 'package:nutrix/theme/app_colors.dart';
 
 import 'support/fake_analyze_service.dart';
 
@@ -67,6 +68,51 @@ void main() {
     expect(find.text('92% Match'), findsOneWidget); // 92.4 rounds to 92
     expect(find.text('250g'), findsOneWidget);
     expect(find.text('275 kcal'), findsOneWidget);
+  });
+
+  testWidgets('mealType carried from the Home card lands pre-selected on Confirm & Log', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AnalyzingScreen(
+                      imageBytes: _fakeImageBytes,
+                      analyzeService: fakeAnalyzeService(),
+                      mealType: 'breakfast',
+                    ),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    Color chipColor(String label) {
+      final container = tester.widget<Container>(
+        find.ancestor(of: find.text(label), matching: find.byType(Container)).first,
+      );
+      return (container.decoration as BoxDecoration).color!;
+    }
+
+    expect(find.text('Aloo Mutter'), findsOneWidget); // landed on Confirm & Log
+    expect(chipColor('Breakfast'), AppColors.primary); // pre-selected
+    expect(chipColor('Dinner'), AppColors.surface); // not the old default
   });
 
   testWidgets(

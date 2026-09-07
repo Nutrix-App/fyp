@@ -381,7 +381,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           for (final meal in data.meals) ...[
             MealCard(
               meal: meal,
-              onAddPressed: () => _push(context, const LogScreen()),
+              // Carry this card's meal type through the capture flow so
+              // Confirm & Log lands with "Meal Type" already set to it.
+              onAddPressed: () => _push(context, LogScreen(mealType: meal.mealType)),
             ),
             const SizedBox(height: 12),
           ],

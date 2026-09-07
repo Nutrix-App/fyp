@@ -2201,6 +2201,48 @@ flag wala test "defensive render" ke tor par re-framed.
 (`git stash` se verify kiya: clean `master` pe bhi identically fail hote
 hain, is change se unrelated).
 
+## Home "+" Quick-Add — Meal-Type Context Carry-Forward
+
+**Add ho gaya (2026-09-08).** Home Dashboard ke "Today's Meals" mein har
+meal-card (Breakfast/Lunch/Dinner/Snack) ka "+" quick-add button ab apna
+meal-type poore capture-flow mein carry karta hai. Pehle chahe "Lunch"
+ke "+" se flow start ho, Confirm & Log pe "Meal Type" hamesha hardcoded
+`'dinner'` default pe hota tha — user ko manually badalna padta tha.
+
+**Thread**: navigation-constructor-arguments se (koi provider-state nahi —
+yeh transient per-flow context hai):
+`MealCard.onAddPressed` → `LogScreen(mealType:)` →
+`AnalyzingScreen(mealType:)` → `ConfirmLogScreen(initialMealType:)`.
+
+- **`models/meal_entry.dart`** — naya required `mealType` field (lowercase
+  key, `MealLog.js` enum se match). `meal_aggregation.dart`'s
+  `aggregateMealCards()` isay `_mealTypeOrder` se set karta hai;
+  `user_dashboard_data.dart` ka dummy `.meals` bhi update hua.
+- **`home_screen.dart`** — meal-card `onAddPressed` ab
+  `LogScreen(mealType: meal.mealType)` push karta hai. **Bottom-nav ka
+  generic camera-FAB `const LogScreen()` hi rehta hai** (koi mealType) —
+  us case mein Confirm & Log ka historic `'dinner'` default (`_defaultMealType`)
+  unchanged.
+- **`log_screen.dart` / `analyzing_screen.dart`** — naya optional
+  `String? mealType` param, aage forward karte hain.
+- **`confirm_log_screen.dart`** — naya `initialMealType` param.
+  `_mealType` ab `late` hai, `initState` mein set hota hai:
+  `_mealTypes.containsKey(widget.initialMealType) ? widget.initialMealType!
+  : _defaultMealType` (unrecognized value → safe fallback). Chip-select UI
+  aur "Confirm & Log" ka backend `mealType` payload — dono is initial
+  value se chalte hain, user chahe to phir bhi badal sakta hai.
+
+**Tests**: `meal_aggregation_test.dart` — 4 cards ka `mealType`
+breakfast/lunch/dinner/snack order. `confirm_log_screen_test.dart` — har
+4 types ke liye `initialMealType: X` → wahi chip pre-selected (baaki
+`AppColors.surface`), + null → Dinner default, + unrecognized → Dinner
+fallback. `home_screen_test.dart` — Dinner/Snack "+" → pushed `LogScreen`
+ka `.mealType` sahi; empty-meals fixture se saare 4 cards ke "+" apne-apne
+type carry karte hain. `analyzing_screen_test.dart` — `mealType: 'breakfast'`
+poore Analyzing→ConfirmLog thread se Breakfast chip pre-selected land hota
+hai. `flutter analyze` clean; suite **331 pass, 3 fail** (wahi
+pre-existing `history_screen_test.dart` date-flakes).
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
