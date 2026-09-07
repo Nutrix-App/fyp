@@ -25,38 +25,105 @@ MealLogEntry _meal({
 }
 
 void main() {
-  group('buildHistoryData per-day status', () {
-    test(
-      'every meal on a day whose TOTAL exceeds the goal is "Limit Exceeded", '
-      'even if that individual meal alone is well under the goal',
-      () {
-        final today = todayPktDayKey();
-        // Two meals today, neither individually over the 1000 kcal goal,
-        // but their sum (1200) is. Bug would have marked each meal
-        // "Within target range" because 600 < 1000 on its own.
-        final loggedAt = today.add(const Duration(hours: 8)); // 08:00 PKT-ish, well within "today"
+  group('buildHistoryData per-meal "Limit Exceeded" (chronological running total)', () {
+    test('the meal that crosses the goal, and every meal logged after it that day, are red', () {
+      final today = todayPktDayKey();
+      final t0 = today.add(const Duration(hours: 7));
+      // Goal 1000. Running totals: 300, 600, 1100 (crosses), 1300.
+      final meals = [
+        _meal(dishName: 'Meal 1', calories: 300, loggedAt: t0),
+        _meal(dishName: 'Meal 2', calories: 300, loggedAt: t0.add(const Duration(hours: 3))),
+        _meal(dishName: 'Meal 3', calories: 500, loggedAt: t0.add(const Duration(hours: 6))),
+        _meal(dishName: 'Meal 4', calories: 200, loggedAt: t0.add(const Duration(hours: 9))),
+      ];
 
-        final meals = [
-          _meal(dishName: 'Breakfast Dish', calories: 600, loggedAt: loggedAt),
-          _meal(dishName: 'Lunch Dish', calories: 600, loggedAt: loggedAt.add(const Duration(hours: 4))),
-        ];
+      final data = buildHistoryData(
+        meals: meals,
+        calorieGoal: 1000,
+        proteinGoalG: 100,
+        carbsGoalG: 250,
+        fatsGoalG: 70,
+        days: 1,
+      );
 
-        final data = buildHistoryData(
-          meals: meals,
-          calorieGoal: 1000,
-          proteinGoalG: 100,
-          carbsGoalG: 250,
-          fatsGoalG: 70,
-          days: 1,
-        );
+      LogStatus statusOf(String dish) =>
+          data.recentLogs.firstWhere((e) => e.dishName == dish).status;
 
-        expect(data.recentLogs, hasLength(2));
-        for (final entry in data.recentLogs) {
-          expect(entry.status, LogStatus.limitExceeded);
-          expect(entry.statusText, 'Limit Exceeded');
-        }
-      },
-    );
+      expect(statusOf('Meal 1'), isNot(LogStatus.limitExceeded)); // before crossing -> normal
+      expect(statusOf('Meal 2'), isNot(LogStatus.limitExceeded));
+      expect(statusOf('Meal 3'), LogStatus.limitExceeded); // this one crossed the goal
+      expect(statusOf('Meal 4'), LogStatus.limitExceeded); // logged while already over
+      expect(
+        data.recentLogs.firstWhere((e) => e.dishName == 'Meal 3').statusText,
+        'Limit Exceeded',
+      );
+    });
+
+    test('a single meal that alone exceeds the goal is red', () {
+      final today = todayPktDayKey();
+      final meals = [
+        _meal(dishName: 'Huge Plate', calories: 1400, loggedAt: today.add(const Duration(hours: 8))),
+      ];
+
+      final data = buildHistoryData(
+        meals: meals,
+        calorieGoal: 1000,
+        proteinGoalG: 100,
+        carbsGoalG: 250,
+        fatsGoalG: 70,
+        days: 1,
+      );
+
+      expect(data.recentLogs.single.status, LogStatus.limitExceeded);
+    });
+
+    test('a day that never crosses the goal has no red meals', () {
+      final today = todayPktDayKey();
+      final t0 = today.add(const Duration(hours: 8));
+      final meals = [
+        _meal(dishName: 'A', calories: 300, loggedAt: t0),
+        _meal(dishName: 'B', calories: 300, loggedAt: t0.add(const Duration(hours: 3))),
+      ];
+
+      final data = buildHistoryData(
+        meals: meals,
+        calorieGoal: 1000,
+        proteinGoalG: 100,
+        carbsGoalG: 250,
+        fatsGoalG: 70,
+        days: 1,
+      );
+
+      for (final entry in data.recentLogs) {
+        expect(entry.status, isNot(LogStatus.limitExceeded));
+      }
+    });
+
+    test('out-of-order loggedAt is still processed chronologically', () {
+      final today = todayPktDayKey();
+      final t0 = today.add(const Duration(hours: 6));
+      // Passed newest-first; the earlier one (500) should be counted first,
+      // so the 700 is the crossing meal, not the 500.
+      final meals = [
+        _meal(dishName: 'Later 700', calories: 700, loggedAt: t0.add(const Duration(hours: 5))),
+        _meal(dishName: 'Earlier 500', calories: 500, loggedAt: t0),
+      ];
+
+      final data = buildHistoryData(
+        meals: meals,
+        calorieGoal: 1000,
+        proteinGoalG: 100,
+        carbsGoalG: 250,
+        fatsGoalG: 70,
+        days: 1,
+      );
+
+      LogStatus statusOf(String dish) =>
+          data.recentLogs.firstWhere((e) => e.dishName == dish).status;
+
+      expect(statusOf('Earlier 500'), isNot(LogStatus.limitExceeded)); // running 500
+      expect(statusOf('Later 700'), LogStatus.limitExceeded); // running 1200 -> crosses
+    });
 
     test('meals on a day whose total stays under goal are not flagged, even if a sibling day is over', () {
       final today = todayPktDayKey();

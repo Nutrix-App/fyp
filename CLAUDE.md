@@ -2243,6 +2243,41 @@ poore Analyzing→ConfirmLog thread se Breakfast chip pre-selected land hota
 hai. `flutter analyze` clean; suite **331 pass, 3 fail** (wahi
 pre-existing `history_screen_test.dart` date-flakes).
 
+## History "Limit Exceeded" — Per-Meal Chronological Refinement
+
+**Refine ho gaya (2026-09-08).** Pehle History "Recent Logs" mein
+**pura din** hi flag hota tha — jis din ka total calorie-goal cross kare,
+us din ki **har** meal "Limit Exceeded" (red) dikhti thi (dekho pichla
+"...History Per-Day Status Fix" — woh cumulative-day-total fix tha).
+Ab per-meal, chronological:
+
+`history_aggregation.dart`'s `buildHistoryData()` mein har din ke meals
+ko **`loggedAt` order** (chronological, stable tiebreak on original
+index) mein walk karte hain, ek running-total maintain karte hue.
+Jis meal pe `running > calorieGoal` ho jaye — woh **crossing meal** —
+usay aur **us ke baad usi din log hui saari meals** ko `overLimitMealIds`
+set mein daal dete hain. Crossing se **pehle** ki meals normal
+(`LogStatus.withinRange` / `streak`) rehti hain.
+
+- `_logEntryFor()` ab `dailyEntryByDay[day].exceededGoal` (day-level) ki
+  jagah `overLimitMealIds.contains(meal.id)` (per-meal) dekhta hai.
+- `DailyCalorieEntry.exceededGoal` (day-level) **unchanged** — woh abhi
+  bhi weekly-chart bars aur "Healthy streak" break-logic ke liye use
+  hota hai (sahi hai — streak day-level concept hai).
+- Koi widget change nahi — `LogEntryCard` pehle se `LogStatus.limitExceeded`
+  → `AppColors.error` (red accent + kcal + "Limit Exceeded" text) aur
+  `withinRange` → green accent render karta hai. Sirf per-meal `status`
+  ab sahi set hota hai.
+
+**Tests** (`history_aggregation_test.dart`, purana 2-test group naye
+5-test group se replace): 4 meals (300/300/500/200, goal 1000) → #3
+crosses, #3+#4 red, #1+#2 normal; single meal jo akela goal cross kare →
+red; jo din cross na kare → koi red nahi; out-of-order `loggedAt` phir
+bhi chronological process hota hai; sibling-day isolation.
+`flutter analyze` clean; suite **334 pass, 3 fail** (wahi pre-existing
+`history_screen_test.dart` date-flakes — `git stash` se verify kiya,
+clean `master` pe bhi fail; is change se unrelated).
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

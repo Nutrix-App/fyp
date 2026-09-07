@@ -42,6 +42,27 @@ HistoryData buildHistoryData({
   };
   final dailyEntries = [for (final day in dayKeys) dailyEntryByDay[day]!];
 
+  // Per-meal "over the limit" set. Walk each day's meals in the order they
+  // were logged (chronological), keeping a running total. The meal that
+  // pushes the running total past the day's calorie goal is flagged, and
+  // so is every meal logged after it that day — those were all logged
+  // while already over the limit. Meals before the crossing stay normal.
+  final overLimitMealIds = <String>{};
+  for (final day in dayKeys) {
+    final ordered = [...?mealsByDay[day]].asMap().entries.toList()
+      ..sort((a, b) {
+        final byTime = a.value.loggedAt.compareTo(b.value.loggedAt);
+        return byTime != 0 ? byTime : a.key.compareTo(b.key); // stable tiebreak
+      });
+    var running = 0.0;
+    var crossed = false;
+    for (final entry in ordered) {
+      running += entry.value.calories;
+      if (running > calorieGoal) crossed = true;
+      if (crossed) overLimitMealIds.add(entry.value.id);
+    }
+  }
+
   final weeklyAverageKcal = dailyEntries.isEmpty
       ? 0
       : (dailyEntries.map((d) => d.calories).reduce((a, b) => a + b) / dailyEntries.length).round();
@@ -61,7 +82,7 @@ HistoryData buildHistoryData({
 
   final recentLogs = [
     for (final meal in meals.reversed)
-      _logEntryFor(meal, dailyEntryByDay, streakLengthByDay),
+      _logEntryFor(meal, overLimitMealIds, streakLengthByDay),
   ];
 
   final loggedDaysCount = dayKeys.where((day) => (mealsByDay[day] ?? const []).isNotEmpty).length;
@@ -96,11 +117,13 @@ DailyCalorieEntry _dailyEntryFor(DateTime day, List<MealLogEntry> dayMeals, int 
 
 LogEntry _logEntryFor(
   MealLogEntry meal,
-  Map<DateTime, DailyCalorieEntry> dailyEntryByDay,
+  Set<String> overLimitMealIds,
   Map<DateTime, int> streakLengthByDay,
 ) {
   final day = pktDayKey(meal.loggedAt);
-  final exceeded = dailyEntryByDay[day]?.exceededGoal ?? false;
+  // "Limit Exceeded" is now per-meal, not per-day: only the meal that
+  // crossed the day's goal and everything logged after it that day.
+  final exceeded = overLimitMealIds.contains(meal.id);
   final streakLength = streakLengthByDay[day] ?? 0;
 
   final LogStatus status;
