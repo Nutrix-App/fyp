@@ -69,6 +69,24 @@ void main() {
     expect(find.text('275 kcal'), findsOneWidget);
   });
 
+  testWidgets(
+    'an unrecognized ("other") result navigates to Confirm & Log with the "not recognized" card',
+    (tester) async {
+      await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
+      await tester.pumpAndSettle();
+
+      // Not treated as an analyzing-screen error — no Retry/Back card.
+      expect(find.text('Retry'), findsNothing);
+      expect(find.textContaining('AI ANALYZING'), findsNothing);
+
+      // Landed on Confirm & Log's unrecognized state.
+      expect(find.text('Yeh khana pehchana nahi ja saka'), findsOneWidget);
+      expect(find.text('Select Dish Manually'), findsOneWidget);
+      expect(find.text('Confirm & Log'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a low-confidence result shows an error instead of navigating', (tester) async {
     await pumpAndOpen(
       tester,

@@ -38,6 +38,26 @@ AnalyzeService fakeAnalyzeService({
   );
 }
 
+/// An [AnalyzeService] that returns ml_service's "other" (unrecognized —
+/// food, but not one of the 10 supported dishes) response shape: just
+/// `dish`, `is_recognized: false`, and a `message`, with no
+/// weight/calorie/macro fields.
+AnalyzeService unrecognizedAnalyzeService({
+  String message =
+      "Yeh khana humari supported 10 dishes mein se nahi hai. Weight/calories "
+      "estimate nahi ki ja sakti.",
+}) {
+  return AnalyzeService(
+    baseUrl: 'http://localhost:8000',
+    client: MockClient((request) async {
+      return http.Response(
+        jsonEncode({'dish': 'other', 'is_recognized': false, 'message': message}),
+        200,
+      );
+    }),
+  );
+}
+
 /// An [AnalyzeService] whose every call fails with [statusCode]/[detail]
 /// — matches FastAPI's `{"detail": "..."}` error shape (not the Node
 /// backend's `{"message": "...", ...}`).

@@ -8,6 +8,77 @@ void main() {
     expect(dishReferenceData.length, 10);
   });
 
+  group('fromJson', () {
+    test('a normal response parses is_recognized/low_confidence', () {
+      final r = AnalysisResult.fromJson({
+        'dish': 'biryani',
+        'is_recognized': true,
+        'weight_grams': 300,
+        'calories': 495.0,
+        'carbs': 60.0,
+        'protein': 27.0,
+        'fats': 18.0,
+        'method_used': 'plate_calibrated',
+        'source': 'secondary_estimate',
+        'confidence': 92.4,
+        'portion_size': 'medium',
+        'food_ratio': 0.22,
+      });
+      expect(r.isRecognized, isTrue);
+      expect(r.lowConfidence, isFalse);
+      expect(r.message, isNull);
+    });
+
+    test('low_confidence: true is carried through', () {
+      final r = AnalysisResult.fromJson({
+        'dish': 'biryani',
+        'is_recognized': true,
+        'weight_grams': 300,
+        'calories': 495.0,
+        'carbs': 60.0,
+        'protein': 27.0,
+        'fats': 18.0,
+        'method_used': 'estimated',
+        'source': 'secondary_estimate',
+        'confidence': 55.0,
+        'portion_size': 'medium',
+        'food_ratio': 0.22,
+        'low_confidence': true,
+      });
+      expect(r.lowConfidence, isTrue);
+    });
+
+    test('an "other" response parses as unrecognized with a message and zeroed numbers', () {
+      final r = AnalysisResult.fromJson({
+        'dish': 'other',
+        'is_recognized': false,
+        'message': 'Yeh khana humari supported 10 dishes mein se nahi hai.',
+      });
+      expect(r.isRecognized, isFalse);
+      expect(r.dish, 'other');
+      expect(r.message, contains('supported 10 dishes'));
+      expect(r.weightGrams, 0);
+      expect(r.calories, 0);
+    });
+
+    test('a legacy response with no is_recognized key defaults to recognized', () {
+      final r = AnalysisResult.fromJson({
+        'dish': 'biryani',
+        'weight_grams': 300,
+        'calories': 495.0,
+        'carbs': 60.0,
+        'protein': 27.0,
+        'fats': 18.0,
+        'method_used': 'estimated',
+        'source': 'secondary_estimate',
+        'confidence': 92.4,
+        'portion_size': 'medium',
+        'food_ratio': 0.22,
+      });
+      expect(r.isRecognized, isTrue);
+    });
+  });
+
   group('recalculateForDish', () {
     const original = AnalysisResult(
       dish: 'biryani',
@@ -58,6 +129,33 @@ void main() {
     test('an unrecognized dish key returns the original result unchanged', () {
       final result = recalculateForDish(current: original, newDish: 'not_a_real_dish');
       expect(result, same(original));
+    });
+
+    test('correcting an unrecognized ("other") result falls back to the dish medium portion', () {
+      const other = AnalysisResult(
+        dish: 'other',
+        weightGrams: 0,
+        calories: 0,
+        carbs: 0,
+        protein: 0,
+        fats: 0,
+        methodUsed: 'estimated',
+        source: 'secondary_estimate',
+        confidence: 0,
+        portionSize: 'medium',
+        foodRatio: 0,
+        isRecognized: false,
+        message: 'nope',
+      );
+
+      final result = recalculateForDish(current: other, newDish: 'gulab_jamun');
+
+      // gulab_jamun medium portion 65g, per_100g 320 cal -> 208.
+      expect(result.isRecognized, isTrue);
+      expect(result.weightGrams, 65);
+      expect(result.portionSize, 'medium');
+      expect(result.calories, 208.0);
+      expect(result.message, isNull);
     });
   });
 

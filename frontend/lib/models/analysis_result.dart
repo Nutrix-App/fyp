@@ -1,8 +1,17 @@
-/// Shape matches ml_service's POST /analyze response:
-/// {dish, weight_grams, calories, carbs, protein, fats, method_used,
-/// source, confidence, portion_size, food_ratio, plate_detected}. `dish`
-/// is the reference_data.py key (e.g. "biryani"), not a display name.
-/// `confidence` is 0-100.
+/// Shape matches ml_service's POST /analyze response.
+///
+/// Normal (recognized dish) response:
+/// {dish, is_recognized: true, weight_grams, calories, carbs, protein,
+/// fats, method_used, source, confidence, portion_size, food_ratio,
+/// plate_detected, low_confidence?}. `dish` is the reference_data.py key
+/// (e.g. "biryani"), not a display name. `confidence` is 0-100.
+/// `low_confidence` is present+true only when the classifier picked a
+/// specific dish but below ml_service's LOW_CONFIDENCE_THRESHOLD.
+///
+/// "Other" (unrecognized — food, but not one of the 10 supported dishes)
+/// response: {dish: "other", is_recognized: false, message}. NO
+/// weight/calorie/macro fields — nothing to base them on. [fromJson]
+/// zero-fills the numeric fields in that case.
 class AnalysisResult {
   const AnalysisResult({
     required this.dish,
@@ -16,6 +25,9 @@ class AnalysisResult {
     required this.confidence,
     required this.portionSize,
     required this.foodRatio,
+    this.isRecognized = true,
+    this.lowConfidence = false,
+    this.message,
   });
 
   final String dish;
@@ -29,6 +41,21 @@ class AnalysisResult {
   final double confidence; // 0-100
   final String portionSize; // "small" | "medium" | "large"
   final double foodRatio; // 0-1, raw food/plate (or food/image) pixel ratio
+
+  /// false when ml_service classified the photo as "other" — food, but
+  /// not one of the 10 supported dishes. Weight/calories/macros are all
+  /// zero in that case; the UI shows [message] and the manual dish picker
+  /// instead of a result.
+  final bool isRecognized;
+
+  /// true when a specific dish was predicted but below ml_service's
+  /// confidence threshold (65%) — show a "might be wrong, tap Edit"
+  /// warning but keep the result.
+  final bool lowConfidence;
+
+  /// Only set for `is_recognized: false` responses — the explanatory
+  /// text from ml_service.
+  final String? message;
 
   /// [methodUsed] already encodes this 1:1 ("plate_calibrated" iff a
   /// plate was found) — a getter avoids storing the same fact twice.
@@ -49,6 +76,11 @@ class AnalysisResult {
       confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
       portionSize: json['portion_size'] as String? ?? 'medium',
       foodRatio: (json['food_ratio'] as num?)?.toDouble() ?? 0,
+      // Absent key -> recognized (normal response omits it historically;
+      // ml_service now always sends `true`, but stay lenient).
+      isRecognized: json['is_recognized'] as bool? ?? true,
+      lowConfidence: json['low_confidence'] as bool? ?? false,
+      message: json['message'] as String?,
     );
   }
 }
@@ -110,6 +142,7 @@ class DishNutritionPer100g {
     required this.protein,
     required this.fats,
     required this.source,
+    required this.mediumPortionG,
   });
 
   final double calories;
@@ -117,12 +150,18 @@ class DishNutritionPer100g {
   final double protein;
   final double fats;
   final String source; // 'USDA_FoodData_Central' | 'secondary_estimate'
+
+  /// reference_data.py's `portions_g["medium"]` for this dish. Used only
+  /// when the user manually picks a dish for an *unrecognized* ("other")
+  /// photo — there's no weight estimate at all in that case, so we fall
+  /// back to the dish's typical medium serving.
+  final double mediumPortionG;
 }
 
 /// Mirrors ml_service/config/reference_data.py's REFERENCE_DATA per_100g +
-/// source values exactly. Used to locally recalculate calories/macros when
-/// the user manually corrects the predicted dish on Confirm & Log — there's
-/// no backend call for this yet (Phase 4 wires the real endpoint).
+/// source + medium-portion values exactly. Used to locally recalculate
+/// calories/macros when the user manually corrects the predicted dish on
+/// Confirm & Log — there's no backend call for this yet.
 const Map<String, DishNutritionPer100g> dishReferenceData = {
   'biryani': DishNutritionPer100g(
     calories: 165,
@@ -130,6 +169,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 9,
     fats: 6,
     source: 'secondary_estimate',
+    mediumPortionG: 300,
   ),
   'aloo_gobi': DishNutritionPer100g(
     calories: 125,
@@ -137,6 +177,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 3,
     fats: 6,
     source: 'secondary_estimate',
+    mediumPortionG: 175,
   ),
   'aloo_mutter': DishNutritionPer100g(
     calories: 110,
@@ -144,6 +185,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 4,
     fats: 5,
     source: 'secondary_estimate',
+    mediumPortionG: 175,
   ),
   'bhindi': DishNutritionPer100g(
     calories: 130,
@@ -151,6 +193,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 3,
     fats: 8,
     source: 'secondary_estimate',
+    mediumPortionG: 150,
   ),
   'gulab_jamun': DishNutritionPer100g(
     calories: 320,
@@ -158,6 +201,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 4,
     fats: 14,
     source: 'secondary_estimate',
+    mediumPortionG: 65,
   ),
   'gajar_ka_halwa': DishNutritionPer100g(
     calories: 270,
@@ -165,6 +209,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 4,
     fats: 16,
     source: 'secondary_estimate',
+    mediumPortionG: 100,
   ),
   'bhutta': DishNutritionPer100g(
     calories: 100,
@@ -172,6 +217,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 3,
     fats: 1,
     source: 'secondary_estimate',
+    mediumPortionG: 150,
   ),
   'mutton_chops': DishNutritionPer100g(
     calories: 280,
@@ -179,6 +225,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 25,
     fats: 19,
     source: 'secondary_estimate',
+    mediumPortionG: 150,
   ),
   'chicken_wings': DishNutritionPer100g(
     calories: 290,
@@ -186,6 +233,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 26.86,
     fats: 19.46,
     source: 'USDA_FoodData_Central',
+    mediumPortionG: 180,
   ),
   'chicken_roast': DishNutritionPer100g(
     calories: 237,
@@ -193,6 +241,7 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 27.07,
     fats: 13.49,
     source: 'USDA_FoodData_Central',
+    mediumPortionG: 200,
   ),
 };
 
@@ -207,20 +256,30 @@ AnalysisResult recalculateForDish({required AnalysisResult current, required Str
   final per100g = dishReferenceData[newDish];
   if (per100g == null) return current;
 
-  final factor = current.weightGrams / 100.0;
+  // An unrecognized ("other") result has no weight estimate (weightGrams
+  // == 0) — fall back to the picked dish's typical medium serving so the
+  // calories/macros are meaningful rather than all zero.
+  final baseWeight = current.isRecognized && current.weightGrams > 0
+      ? current.weightGrams
+      : per100g.mediumPortionG;
+
+  final factor = baseWeight / 100.0;
   double round1(double value) => (value * 10).round() / 10;
 
   return AnalysisResult(
     dish: newDish,
-    weightGrams: current.weightGrams,
+    weightGrams: baseWeight,
     calories: round1(per100g.calories * factor),
     carbs: round1(per100g.carbs * factor),
     protein: round1(per100g.protein * factor),
     fats: round1(per100g.fats * factor),
-    methodUsed: current.methodUsed,
+    methodUsed: current.isRecognized ? current.methodUsed : 'estimated',
     source: per100g.source,
     confidence: current.confidence,
-    portionSize: current.portionSize,
+    portionSize: current.isRecognized ? current.portionSize : 'medium',
     foodRatio: current.foodRatio,
+    // A manual pick always yields a usable, recognized result.
+    isRecognized: true,
+    lowConfidence: false,
   );
 }

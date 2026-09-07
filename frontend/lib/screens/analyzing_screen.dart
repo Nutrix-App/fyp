@@ -41,7 +41,11 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
       final result = await _analyzeService.analyzeImage(widget.imageBytes);
       if (!mounted) return;
 
-      if (result.confidence < minConfidenceForResult) {
+      // "other" (is_recognized: false): still go to Confirm & Log — that
+      // screen shows a "couldn't recognize this" card with the manual dish
+      // picker. Don't apply the confidence gate here (an "other" response
+      // carries no confidence).
+      if (result.isRecognized && result.confidence < minConfidenceForResult) {
         setState(() {
           _errorMessage =
               "Couldn't confidently identify a supported dish in this photo. "

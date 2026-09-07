@@ -152,6 +152,8 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       ),
     );
 
+    // For an unrecognized ("other") result, _result.dish is "other" — any
+    // real pick is a change worth applying.
     if (selected != null && selected != _result.dish) {
       setState(() {
         _result = recalculateForDish(current: _result, newDish: selected);
@@ -238,8 +240,15 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final displayName = dishDisplayNames[_result.dish] ?? _result.dish;
+    final recognized = _result.isRecognized;
+    final displayName = recognized
+        ? (dishDisplayNames[_result.dish] ?? _result.dish)
+        : 'Yeh khana pehchana nahi ja saka';
     final displayCalories = _manualCalories ?? _result.calories;
+    final showLowConfidenceWarning =
+        recognized &&
+        !_isManuallyCorrected &&
+        (_result.lowConfidence || _result.confidence < lowConfidenceThreshold);
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -299,17 +308,19 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(displayName, style: AppTextStyles.heading),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _isManuallyCorrected
-                                      ? 'Manually selected'
-                                      : '${_result.confidence.round()}% Match',
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
+                                if (recognized) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _isManuallyCorrected
+                                        ? 'Manually selected'
+                                        : '${_result.confidence.round()}% Match',
+                                    style: const TextStyle(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
@@ -320,7 +331,57 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                           ),
                         ],
                       ),
-                      if (!_isManuallyCorrected && _result.confidence < lowConfidenceThreshold) ...[
+                      if (!recognized) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.help_outline_rounded, color: AppColors.warning, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _result.message ??
+                                      "Yeh khana humari supported 10 dishes mein se nahi hai. "
+                                          "Weight aur calories estimate nahi ki ja sakti. Agar yeh "
+                                          "kisi supported dish se milti-julti hai, to neeche se "
+                                          "manually select kar lein.",
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimaryOf(context),
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: _pickDish,
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.edit_rounded, size: 20),
+                                SizedBox(width: 8),
+                                Text('Select Dish Manually'),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (recognized) ...[
+                      if (showLowConfidenceWarning) ...[
                         const SizedBox(height: 12),
                         Container(
                           width: double.infinity,
@@ -457,6 +518,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                           ),
                         ),
                       ),
+                      ],
                     ],
                   ),
                 ),

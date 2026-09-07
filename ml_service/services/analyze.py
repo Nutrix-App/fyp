@@ -10,9 +10,10 @@ from config.reference_data import REFERENCE_DATA, calculate_nutrition, get_porti
 from services.inference import predict_dish, predict_mask
 from services.plate_detection import detect_plate, plate_mask
 
-# predict_dish() has no "not food" class — it always force-picks one of its
-# 10 known dishes, even for a photo with no food in it at all. The
-# segmentation model's mask coverage is a much better signal for that case:
+# The retrained classifier has an "other" class for out-of-scope *food*,
+# but still no "not food at all" class — it never abstains on a photo with
+# no food in it. The segmentation model's mask coverage is a much better
+# signal for that case:
 # spot-checked against 4 genuinely non-food images (app UI screenshots) and
 # 5 real food photos (in-scope and out-of-scope dishes alike) — coverage
 # was exactly 0.00% every time for the non-food images and 13-38% every
@@ -20,6 +21,20 @@ from services.plate_detection import detect_plate, plate_mask
 # (same pending-tuning caveat as this project's other heuristic
 # thresholds), but the separation was clean enough to act on.
 NOT_FOOD_MASK_COVERAGE_THRESHOLD = 0.03
+
+# The retrained classifier's catch-all label — food, but not one of the 10
+# supported dishes. No reference_data.py entry, so no weight/nutrition can
+# be estimated; the /analyze response for this case is just a message.
+OTHER_DISH_KEY = "other"
+
+# Even when the model DOES pick a specific dish, it's sometimes confidently
+# wrong on an out-of-scope photo (observed in testing: haleem -> biryani,
+# etc. — it picks a real class instead of "other"). A sub-threshold
+# confidence is the only partial signal for that, so we surface it as a
+# `low_confidence` flag for the app to warn on. 0.65 (65%) is a starting
+# value — same pending-tuning caveat as this project's other heuristic
+# thresholds; adjust if testing finds a better cut-off.
+LOW_CONFIDENCE_THRESHOLD = 0.65
 
 
 def analyze_image(image: Image.Image) -> dict:
@@ -32,6 +47,22 @@ def analyze_image(image: Image.Image) -> dict:
             status_code=422,
             detail="No food detected in this photo. Please take a clear photo of a plate of food.",
         )
+
+    if dish_key == OTHER_DISH_KEY:
+        # Recognised as food, but not a supported dish. Skip the entire
+        # weight/portion/nutrition pipeline — there's nothing to base it on
+        # — and return just an explanatory message. No weight_grams /
+        # calories / macros keys in this branch.
+        return {
+            "dish": "other",
+            "is_recognized": False,
+            "message": (
+                "Yeh khana humari supported 10 dishes mein se nahi hai. "
+                "Weight/calories estimate nahi ki ja sakti. Aap 'Edit' button se "
+                "manually koi supported-dish select kar sakte hain agar yeh unmein se "
+                "milti-julti ho."
+            ),
+        }
 
     plate = detect_plate(image, size=mask.shape[0])
 
@@ -61,8 +92,9 @@ def analyze_image(image: Image.Image) -> dict:
     weight_grams = REFERENCE_DATA[dish_key]["portions_g"][category]
     nutrition = calculate_nutrition(dish_key, weight_grams)
 
-    return {
+    result = {
         "dish": dish_key,
+        "is_recognized": True,
         "weight_grams": weight_grams,
         "calories": nutrition["calories"],
         "carbs": nutrition["carbs"],
@@ -78,3 +110,10 @@ def analyze_image(image: Image.Image) -> dict:
         "food_ratio": round(area_ratio, 4),
         "plate_detected": plate is not None,
     }
+
+    # A specific dish was picked, but not confidently — the app shows a
+    # "this might be wrong, tap Edit" warning without discarding the result.
+    if confidence < LOW_CONFIDENCE_THRESHOLD:
+        result["low_confidence"] = True
+
+    return result

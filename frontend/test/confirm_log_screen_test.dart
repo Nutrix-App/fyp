@@ -139,6 +139,126 @@ void main() {
     );
   });
 
+  testWidgets('an unrecognized ("other") result shows the not-recognized card, not a result', (
+    tester,
+  ) async {
+    const unrecognized = AnalysisResult(
+      dish: 'other',
+      weightGrams: 0,
+      calories: 0,
+      carbs: 0,
+      protein: 0,
+      fats: 0,
+      methodUsed: 'estimated',
+      source: 'secondary_estimate',
+      confidence: 0,
+      portionSize: 'medium',
+      foodRatio: 0,
+      isRecognized: false,
+      message: 'Yeh khana humari supported 10 dishes mein se nahi hai.',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConfirmLogScreen(
+          initialResult: unrecognized,
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Yeh khana pehchana nahi ja saka'), findsOneWidget);
+    expect(find.text('Select Dish Manually'), findsOneWidget);
+    expect(find.textContaining('supported 10 dishes'), findsOneWidget);
+    // No result / logging affordances until a dish is picked.
+    expect(find.text('Confirm & Log'), findsNothing);
+    expect(find.text('MEAL TYPE'), findsNothing);
+    expect(find.text('Estimated Weight'), findsNothing);
+  });
+
+  testWidgets('picking a dish for an unrecognized result yields a usable medium-portion result', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const unrecognized = AnalysisResult(
+      dish: 'other',
+      weightGrams: 0,
+      calories: 0,
+      carbs: 0,
+      protein: 0,
+      fats: 0,
+      methodUsed: 'estimated',
+      source: 'secondary_estimate',
+      confidence: 0,
+      portionSize: 'medium',
+      foodRatio: 0,
+      isRecognized: false,
+      message: 'Yeh khana humari supported 10 dishes mein se nahi hai.',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConfirmLogScreen(
+          initialResult: unrecognized,
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Select Dish Manually'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aloo Gobi').last);
+    await tester.pumpAndSettle();
+
+    // aloo_gobi: medium portion 175g, per_100g 125 cal -> 218.75 -> 219.
+    expect(find.text('Aloo Gobi'), findsOneWidget);
+    expect(find.text('Manually selected'), findsOneWidget);
+    expect(find.text('175g'), findsOneWidget);
+    expect(find.text('219 kcal'), findsOneWidget);
+    expect(find.text('Confirm & Log'), findsOneWidget);
+    expect(find.text('Yeh khana pehchana nahi ja saka'), findsNothing);
+  });
+
+  testWidgets('a backend low_confidence flag shows the warning even above the local threshold', (
+    tester,
+  ) async {
+    const flaggedResult = AnalysisResult(
+      dish: 'biryani',
+      weightGrams: 300,
+      calories: 495,
+      carbs: 60,
+      protein: 27,
+      fats: 18,
+      methodUsed: 'plate_calibrated',
+      source: 'secondary_estimate',
+      confidence: 82, // above lowConfidenceThreshold (75)
+      portionSize: 'medium',
+      foodRatio: 0.22,
+      lowConfidence: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConfirmLogScreen(
+          initialResult: flaggedResult,
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Yeh prediction kam-confident hai'), findsOneWidget);
+  });
+
   testWidgets('shows the captured photo instead of the placeholder when provided', (
     tester,
   ) async {

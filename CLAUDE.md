@@ -34,7 +34,7 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 | Backend (main API) | **Node.js / Express** — auth, MongoDB, business logic, routing |
 | ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **CORRECTION (2026-08-20)**: yeh line pehle kehti thi "Node backend isay internally call karta hai" — woh kabhi implement nahi hua tha (dead `ML_SERVICE_URL` config tha, Node se koi call nahi thi). Ab **Flutter app seedha ml_service ko call karta hai** `POST /analyze` ke liye (Node bypass), dekho "Camera/Log Flow → ml_service Connect" section neeche. |
 | Database | MongoDB Atlas |
-| Classification Model | EfficientNet-B0 (timm), 10 classes, **94.86% test accuracy** — TRAINED |
+| Classification Model | EfficientNet-B0 (timm), **11 classes** (10 dishes + `other` catch-all), **90.12% test accuracy** — RETRAINED (2026-09-03, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section). Purana 10-class model (94.86%) replace ho chuka. Accuracy thodi kam hai kyunke `other` class add hone se task harder hai — expected trade-off. |
 | Segmentation Model | SMP UNet + ResNet34 encoder, binary mask, **91.85% IoU** — TRAINED |
 | Weight Estimation | Hybrid: Plate-detection (contour + ellipse-fit, handles angled photos) + Standard-table fallback (area-ratio based) |
 | Auth | JWT + bcrypt |
@@ -1961,9 +1961,176 @@ visibility-eye-icon, Signup/Login/Forgot-Password mein) abhi bhi
 mode mein thora kam hai lekin unreadable nahi (mid-gray hai), isliye
 low-priority chhoda gaya time-budget ke andar.
 
+## 11-Class Retrained Classifier + Out-of-Scope `other` Handling
+
+**Add ho gaya (2026-09-03.)** Classification model purane 10-class se naye
+**retrained 11-class** model se replace ho gaya — 10 original dishes +
+ek **`other`** catch-all class jo out-of-scope food (haleem, pulao,
+laddu, rasgulla, sooji-halwa waghera — jo supported 10 mein nahi) ke liye
+retrain hui hai. Yeh "Out-of-Scope-Dish Misclassification" section ke
+**Tier 2** ("food hai lekin supported nahi") ka asal fix hai, jo pehle
+UNSOLVED tha (confidence/margin heuristics proven-unreliable the) —
+retrain hi sahi rasta tha, ab ho gaya.
+
+**Naya model**: `ml_service/models/Nutrix_EfficientNetB0_final.pth`.
+Checkpoint-format purane model se **DIFFERENT** hai — bare state_dict nahi,
+ek **dict**: `{"model_state_dict", "class_names", "num_classes":11,
+"image_size":224, "test_accuracy":0.9012, ...}`. Test accuracy **90.12%**
+(purani 94.86% se thodi kam — `other` class add hone se task genuinely
+harder, expected trade-off).
+
+**Class list (checkpoint ke exact order mein)**:
+`['alo mutter', 'aloo gobi', 'bhindi', 'bhutta', 'biryani',
+'chicken roast', 'chicken wings', 'gajar ka halwa', 'gulab jamun',
+'mutton chop', 'other']`.
+
+### ml_service changes
+
+- **`services/model_loader.py`** — `load_classification_model()` ab
+  checkpoint-dict handle karta hai: weights `checkpoint["model_state_dict"]`
+  se, class-list `checkpoint["class_names"]` se (aur `num_classes`
+  bhi checkpoint se) — **kuch bhi hardcode nahi**, taake future retrain
+  (aur classes / reorder) bina is file ko chhue kaam kare. Naya
+  `get_classification_class_names()` accessor — runtime source-of-truth
+  yehi hai, `class_mapping.py`'s `CLASS_NAMES` sirf human-readable mirror.
+- **`config/class_mapping.py`** — `CLASS_NAMES` ab 11 (upar wali list),
+  `CLASS_NAME_MAPPING` mein `"other" -> "other"` identity-mapping add hui
+  (koi `reference_data.py` entry nahi). `predict_dish()` ab
+  `CLASS_NAME_MAPPING.get(raw, raw)` use karta hai (KeyError-safe for
+  future labels).
+- **`config/reference_data.py`** — `other` ke liye **koi entry nahi**
+  (deliberately) — generic category hai, nutrition-info exist nahi karti.
+- **`services/inference.py`** — `predict_dish()` class-names ab
+  `get_classification_class_names()` (checkpoint) se leta hai, `CLASS_NAMES`
+  import hata diya. `"other"` predict hone par `dish_key == "other"`
+  return karta hai.
+- **`services/analyze.py`** — do naye branches:
+  1. **`dish_key == "other"`** → poora weight/portion/nutrition pipeline
+     **skip**, special response return:
+     `{"dish": "other", "is_recognized": false, "message": "Yeh khana
+     humari supported 10 dishes mein se nahi hai. Weight/calories
+     estimate nahi ki ja sakti. Aap 'Edit' button se manually koi
+     supported-dish select kar sakte hain agar yeh unmein se
+     milti-julti ho."}` — **koi `weight_grams`/`calories`/macros nahi**.
+  2. **Specific dish predict hui lekin `confidence < 0.65`
+     (`LOW_CONFIDENCE_THRESHOLD`)** → normal result, plus ek extra
+     `"low_confidence": true` flag. Yeh isliye ke model kabhi-kabhi
+     out-of-scope dish (haleem, aloo-gobi) ko kisi specific class mein
+     **confidently-galat** predict karta hai `other` ke bajaye —
+     confidence-score hi is uncertainty ka partial signal hai. 0.65
+     starting value hai, same pending-tuning caveat jo project ke baaki
+     heuristic thresholds ka hai.
+  - Normal recognized response mein ab `"is_recognized": true` bhi hai
+    (consistency ke liye). `NOT_FOOD_MASK_COVERAGE_THRESHOLD` (0.03 →
+    422 "no food") wala Tier-1 check **pehle** chalta hai, uske baad
+    `other` check — dono independent.
+
+### Frontend changes
+
+- **`models/analysis_result.dart`** — `AnalysisResult` mein 3 naye
+  optional fields: `isRecognized` (default `true`), `lowConfidence`
+  (default `false`), `message` (nullable). `fromJson` `is_recognized`/
+  `low_confidence`/`message` parse karta hai (absent `is_recognized` →
+  `true`, legacy-response-safe). `DishNutritionPer100g` mein naya
+  `mediumPortionG` field (reference_data.py's `portions_g["medium"]` ka
+  mirror) — sirf tab use hota hai jab user ek **unrecognized** result ke
+  liye manually dish pick kare (koi weight-estimate hi nahi tha us case
+  mein, isliye dish ki typical medium serving fallback). `recalculateForDish()`
+  ab unrecognized→recognized transition handle karta hai (weight =
+  `mediumPortionG`, `methodUsed = "estimated"`, `portionSize = "medium"`,
+  `isRecognized = true`).
+- **`screens/analyzing_screen.dart`** — `!result.isRecognized` (`other`)
+  case pe confidence-gate **skip**, seedha `ConfirmLogScreen` pe navigate
+  (woh screen "not recognized" card dikhata hai) — error nahi.
+- **`screens/confirm_log_screen.dart`** — do naye states:
+  - **Unrecognized (`is_recognized: false`)**: dish-name ki jagah "Yeh
+    khana pehchana nahi ja saka" heading, ek warning-tinted message card,
+    aur ek prominent full-width **"Select Dish Manually"** button (`_pickDish`
+    kholta hai). MEAL TYPE / Estimated Weight / nutrients card / "Confirm &
+    Log" button sab **hidden** jab tak dish pick na ho (kyunke log karne
+    layak nutrition data hi nahi). Dish pick karte hi normal flow (medium
+    portion weight + "Manually selected" badge + Confirm & Log) aa jata hai.
+  - **`low_confidence: true`**: normal result dikhta hai + dish-name ke
+    neeche subtle warning-banner ("Yeh prediction kam-confident hai — agar
+    dish galat lage to 'Edit' button se sahi dish select kar lein.").
+    Trigger condition ab `_result.lowConfidence || confidence <
+    lowConfidenceThreshold` (backend flag OR local 75% threshold) —
+    manual correction ke baad hat jata hai.
+
+### Verification
+
+- `flutter analyze` clean, poori frontend suite **321 tests pass** (naye:
+  `analysis_result_test.dart` fromJson/other/low_confidence parsing +
+  unrecognized→medium-portion recalc; `analyzing_screen_test.dart`
+  unrecognized-navigates-not-errors; `confirm_log_screen_test.dart`
+  not-recognized card + manual-pick-yields-usable-result + backend
+  `low_confidence` flag warning).
+- **ml_service live-verified** (`uvicorn`, real `POST /analyze`):
+  - 10 in-scope test-images: 9/10 sahi class (`Bhindi_1.jpg` → `aloo_mutter`
+    36.1% — misclassified lekin sahi tarah se `low_confidence: true`
+    flagged). Notably `Aloo_Mutter_6.jpg` (jo purane model mein
+    `gulab_jamun` predict hoti thi — "Out-of-Scope" section mein flagged
+    tha) ab sahi `aloo_mutter` (91.8%).
+  - `testimage31.jpg`/`testimage43.jpg` (low-res wings-jaisi images) →
+    real `{"dish":"other","is_recognized":false,"message":...}` response,
+    full HTTP pipeline se — `other` branch end-to-end confirm hua.
+  - Non-food screenshot (`design/Login Screen.png`) → abhi bhi 422 "No
+    food detected" (Tier-1 mask-coverage check untouched).
+  - Monkeypatch-based unit-check: `predict_dish → ("other", 0.88)` →
+    sirf `{dish, is_recognized:false, message}`; `→ ("biryani", 0.51)` →
+    `low_confidence: true`; `→ ("biryani", 0.97)` → koi `low_confidence`
+    key nahi.
+
+### Out-of-scope batch evaluation (2026-09-07) — FYP report numbers
+
+User ne images `test-image/` mein daal di, batch-test chala kar hit-rate
+nikaala. **Do alag cheezein test hui**, distinction zaroori hai:
+
+**(A) 3 newly-added images** (`interior-design-*.jpg`,
+`modern-dining-set-*.jpg`, `modern-minimalist-interior-*.jpg`) — yeh
+**interior-design / dining-room stock photos hain (table+chairs, lamp,
+gamla — koi khana nahi)**. Yeh `other`-class nahi, **Tier-1 "no food"
+guard** test karti hain. Result: **3/3 (100%) → HTTP 422 "No food
+detected"** — koi bogus dish/calorie output nahi, koi crash nahi.
+
+**(B) Out-of-scope FOOD set** — user ka purana curated set jo pehle se
+`test-image/` mein `testimage32`–`testimage43` ke naam se pada tha
+(har image visually identify ki gayi): haleem ×4, chicken pulao ×2,
+motichoor laddu, paneer jamun, sooji/atta halwa ×2, rasgulla — total
+**12 OOD dishes**. Yeh actual `other`-head test karta hai:
+
+| model output | count | % |
+|---|---|---|
+| `other` (is_recognized:false) outright | 9 / 12 | **75.0%** |
+| specific dish lekin `low_confidence: true` flag | 2 / 12 | **16.7%** |
+| **caught (user ko warning/reject dikhta hai)** | **11 / 12** | **91.7%** |
+| silently accepted as real dish (no flag) | 1 / 12 | **8.3%** |
+
+- `low_confidence`-flagged 2: paneer jamun → `gulab_jamun` @ 44.5%,
+  sooji halwa → `gajar_ka_halwa` @ 60.5% (dono < 65% threshold).
+- Silent miss 1: **chicken pulao → `biryani` @ 75.9%** (threshold se
+  upar, koi flag nahi) — yeh pehle se documented failure-mode hai
+  (pulao/biryani visual overlap), retrain-set mein aur pulao negatives
+  chahiye.
+- (`testimage7` = potato+peas curry jo aloo-mutter jaisi dikhti hai →
+  `other`; ambiguous ke user ne isay OOD file kiya ya in-scope, isliye
+  counts se bahar rakha.)
+
+**Cost side — in-scope false positives** (report completeness ke liye):
+10 supported dishes ki 28 unique test-images pe `other`-head ne **4 clear
+in-scope dishes galat reject** kiye — `Aloo_Gobi_14.jpg` (clear aloo
+gobi), `Mutton_Chops_13.jpg` (Western-plated grilled lamb chops),
+`chickenbiryani2.jpg` + `wings2.jpg` (dono low-res stock images).
+In-scope `other` false-positive rate ≈ **4/28 ≈ 14.3%**; is image-set pe
+top-1 accuracy ≈ **23/28 ≈ 82%** (model-card ka 90.12% apne held-out set
+pe hai — yeh folder low-res/atypical stock images ki taraf skewed hai).
+
+Batch script: scratchpad `batch_ood.py` (repo mein commit nahi — throwaway),
+raw per-image output `batch_ood_results.json`.
+
 ## Status Tracker
 
-- [x] Classification model trained
+- [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
 - [x] UNet trained
 - [x] Weight-estimation approach finalized (hybrid)
 - [x] Phase 0 — Project scaffolding (Flutter frontend/ + Provider, Node backend/, Python ml_service/, git + GitHub remote, folder structure)
