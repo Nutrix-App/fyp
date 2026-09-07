@@ -66,8 +66,12 @@ void main() {
     );
   });
 
-  testWidgets('shows a low-confidence warning below lowConfidenceThreshold', (tester) async {
-    const lowConfidenceResult = AnalysisResult(
+  // 65-75% "soft uncertain" band: ml_service does NOT flag it
+  // (low_confidence only fires below 65%, and that gets intercepted on the
+  // Analyzing screen), so it still reaches Confirm & Log — with a nudge
+  // banner under the dish name.
+  testWidgets('shows a soft low-confidence warning in the 65-75% band', (tester) async {
+    const softLowResult = AnalysisResult(
       dish: 'aloo_gobi',
       weightGrams: 200,
       calories: 300,
@@ -76,7 +80,7 @@ void main() {
       fats: 12,
       methodUsed: 'estimated',
       source: 'secondary_estimate',
-      confidence: 55,
+      confidence: 70,
       portionSize: 'medium',
       foodRatio: 0.2,
     );
@@ -84,7 +88,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ConfirmLogScreen(
-          initialResult: lowConfidenceResult,
+          initialResult: softLowResult,
           mealService: fakeMealService(),
           tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
         ),
@@ -92,7 +96,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('55% Match'), findsOneWidget);
+    expect(find.text('70% Match'), findsOneWidget);
     expect(
       find.textContaining('Yeh prediction kam-confident hai'),
       findsOneWidget,
@@ -111,7 +115,7 @@ void main() {
       fats: 12,
       methodUsed: 'estimated',
       source: 'secondary_estimate',
-      confidence: 55,
+      confidence: 70,
       portionSize: 'medium',
       foodRatio: 0.2,
     );
@@ -227,7 +231,11 @@ void main() {
     expect(find.text('Yeh khana pehchana nahi ja saka'), findsNothing);
   });
 
-  testWidgets('a backend low_confidence flag shows the warning even above the local threshold', (
+  // Defensive: in the real flow a `low_confidence: true` result never
+  // reaches Confirm & Log (the Analyzing screen intercepts it into the
+  // uncertain-result card). If one is handed in anyway, the screen must
+  // still render sanely and surface the nudge banner.
+  testWidgets('renders the nudge banner if handed a low_confidence result directly', (
     tester,
   ) async {
     const flaggedResult = AnalysisResult(
@@ -239,7 +247,7 @@ void main() {
       fats: 18,
       methodUsed: 'plate_calibrated',
       source: 'secondary_estimate',
-      confidence: 82, // above lowConfidenceThreshold (75)
+      confidence: 82, // above the local 75 threshold — only the flag drives it
       portionSize: 'medium',
       foodRatio: 0.22,
       lowConfidence: true,

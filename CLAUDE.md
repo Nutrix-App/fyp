@@ -2042,6 +2042,10 @@ harder, expected trade-off).
 - **`screens/analyzing_screen.dart`** — `!result.isRecognized` (`other`)
   case pe confidence-gate **skip**, seedha `ConfirmLogScreen` pe navigate
   (woh screen "not recognized" card dikhata hai) — error nahi.
+  **UPDATE (2026-09-08, dekho "Analyzing-Screen Error/Uncertain-Flow
+  Redesign" section)**: `low_confidence: true` (ya `< minConfidenceForResult`)
+  wale results ab `ConfirmLogScreen` pe nahi jaate — Analyzing screen hi
+  ek "uncertain-result" decision-card mein transition karta hai.
 - **`screens/confirm_log_screen.dart`** — do naye states:
   - **Unrecognized (`is_recognized: false`)**: dish-name ki jagah "Yeh
     khana pehchana nahi ja saka" heading, ek warning-tinted message card,
@@ -2050,12 +2054,15 @@ harder, expected trade-off).
     Log" button sab **hidden** jab tak dish pick na ho (kyunke log karne
     layak nutrition data hi nahi). Dish pick karte hi normal flow (medium
     portion weight + "Manually selected" badge + Confirm & Log) aa jata hai.
-  - **`low_confidence: true`**: normal result dikhta hai + dish-name ke
-    neeche subtle warning-banner ("Yeh prediction kam-confident hai — agar
-    dish galat lage to 'Edit' button se sahi dish select kar lein.").
-    Trigger condition ab `_result.lowConfidence || confidence <
-    lowConfidenceThreshold` (backend flag OR local 75% threshold) —
-    manual correction ke baad hat jata hai.
+  - **Soft low-confidence banner (65-75% band)**: `_result.lowConfidence
+    || confidence < lowConfidenceThreshold` par dish-name ke neeche ek
+    subtle banner. **2026-09-08 ke baad**: `low_confidence: true` (<65%)
+    wale results yahan pahunchte hi nahi (Analyzing screen intercept kar
+    leta hai), isliye yeh banner ab sirf 65-75% "soft uncertain" band ke
+    liye fire hota hai (jahan backend flag nahi lagta lekin frontend
+    threshold se neeche hai). Manual correction ke baad hat jata hai.
+    Widget khud defensive rehta hai — agar koi `low_confidence` result
+    seedha diya jaye to banner phir bhi render hota hai.
 
 ### Verification
 
@@ -2127,6 +2134,72 @@ pe hai — yeh folder low-res/atypical stock images ki taraf skewed hai).
 
 Batch script: scratchpad `batch_ood.py` (repo mein commit nahi — throwaway),
 raw per-image output `batch_ood_results.json`.
+
+## Analyzing-Screen Error/Uncertain-Flow Redesign
+
+**Add ho gaya (2026-09-08).** `analyzing_screen.dart` ke non-loading
+states redesign hue — pehle sirf ek generic error-card tha (message +
+Retry + Back), aur `low_confidence` results seedha Confirm & Log pe jaake
+wahan ek banner dikhate the. Ab teen distinct end-states hain, sab isi
+screen pe (koi navigation nahi except ek usable result pe):
+
+1. **Non-food / error state** (`_errorMessage != null` — 422 "no food",
+   server-down, 400 unreadable-image, koi bhi `AuthException`):
+   - **Top-right "X"** (`Icons.close_rounded`, `LogScreen` jaisa
+     `_CircleIconButton` style) — poore capture-flow se bahar:
+     `Navigator.popUntil((r) => r.isFirst)` (wahi gesture jo Confirm &
+     Log post-log exit karta hai).
+   - **"Back" button HATA diya** — uski jagah do buttons: **"Log
+     Manually"** (left, `OutlinedButton`) aur **"Retry"** (right,
+     `ElevatedButton`).
+
+2. **Uncertain-result state** (naya — `_uncertainResult != null`): jab
+   `result.isRecognized && (result.lowConfidence || result.confidence <
+   minConfidenceForResult)` ho. **Confirm & Log pe navigate NAHI hota** —
+   yeh ek decision-screen hai, result-screen nahi:
+   - Model ka guess + confidence explicitly: *"Humein laga yeh
+     \"{DishName}\" ho sakta hai, lekin sirf {N}% confidence hai."*
+   - Explanation: *"Yeh prediction kaafi confident nahi hai — behtar hoga
+     aap dobara saaf photo lein, ya khana manually log karein."*
+   - Buttons: **"Retry"** + **"Log Manually"**. **Koi "Confirm & Log"
+     nahi, koi editable weight/macros nahi.**
+   - Top-right "X" yahan bhi hai (same exit-flow gesture).
+
+3. Warna: recognized dish → `ConfirmLogScreen` (unchanged); `"other"`
+   (`is_recognized:false`) → `ConfirmLogScreen` ka "not recognized" card
+   (unchanged).
+
+**Shared widgets** (dono cards ke liye): `_OverlayCard` (dark translucent
+shell), `_OverlayActions` (Log-Manually + Retry Row, wahi
+`minimumSize` override jo pichle Chrome layout-crash fix mein aaya tha).
+
+**`lib/screens/log_manually_screen.dart`** (naya) — **placeholder**.
+`_goToLogManually()` isi pe `pushReplacement` karta hai. AppBar "Log
+Manually" + centered "Manual logging coming soon" message. Poora
+manual-entry form (dish picker + weight + macros) alag, abhi-design-nahi-hua
+kaam hai — yeh sirf navigation-hook hai taake button ke paas jaane ki
+jagah ho.
+
+**Interaction with Confirm & Log's soft banner**: `low_confidence` sirf
+<65% par lagta hai (ml_service), aur ab woh Analyzing screen pe hi
+intercept ho jata hai — isliye Confirm & Log ka
+"kam-confident hai" banner ab practically sirf **65-75% band** ke liye
+fire hota hai (backend flag nahi, lekin frontend `lowConfidenceThreshold`
+75 se neeche). Woh banner-code + uske tests defensively rakhe hue hain
+(agar koi `low_confidence` result seedha ConfirmLogScreen ko diya jaye to
+bhi sane render ho).
+
+**Tests**: `analyzing_screen_test.dart` — naye/updated: backend-flag →
+uncertain-card (not Confirm & Log), below-floor-confidence (no flag) →
+uncertain-card, "Log Manually" → placeholder (dono uncertain aur
+no-food se), top-right X → exits flow (uncertain aur error dono se),
+"Back" ab kahin nahi. `confirm_log_screen_test.dart` — low-confidence
+tests ab 70% (65-75% soft band) use karte hain, aur `low_confidence`
+flag wala test "defensive render" ke tor par re-framed.
+`flutter analyze` clean; poori suite **322 pass, 3 fail** — teeno fails
+`history_screen_test.dart` ke pre-existing date-dependent flakes hain
+(`git stash` se verify kiya: clean `master` pe bhi identically fail hote
+hain, is change se unrelated).
 
 ## Status Tracker
 

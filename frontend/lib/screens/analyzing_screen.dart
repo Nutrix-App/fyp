@@ -7,10 +7,23 @@ import '../services/analyze_service.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../theme/app_colors.dart';
 import 'confirm_log_screen.dart';
+import 'log_manually_screen.dart';
 
 /// Analyzing/loading step between Capture and Result — calls ml_service's
 /// real `POST /analyze` while showing this UI (see CLAUDE.md's "Camera/Log
 /// Flow -> ml_service Connect" section).
+///
+/// Three end states, all handled on this screen (no navigation away except
+/// on a usable result):
+///  * **error** — non-food (422), server down, unreadable image. Shows a
+///    message + [Log Manually] / [Retry], plus a top-right X to leave the
+///    whole capture flow.
+///  * **uncertain** — the classifier picked a dish but flagged it
+///    `low_confidence` (or it fell below [minConfidenceForResult]). Shows
+///    the guess + its confidence + [Log Manually] / [Retry]. Deliberately
+///    NOT a result screen: no Confirm & Log, no editable weight/macros.
+///  * otherwise navigates to [ConfirmLogScreen] (recognized dish, or the
+///    "other" not-recognized card).
 class AnalyzingScreen extends StatefulWidget {
   const AnalyzingScreen({super.key, required this.imageBytes, this.analyzeService});
 
@@ -27,6 +40,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
   late final AnalyzeService _analyzeService = widget.analyzeService ?? AnalyzeService();
 
   String? _errorMessage;
+  AnalysisResult? _uncertainResult;
 
   @override
   void initState() {
@@ -35,7 +49,10 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
   }
 
   Future<void> _runAnalysis() async {
-    setState(() => _errorMessage = null);
+    setState(() {
+      _errorMessage = null;
+      _uncertainResult = null;
+    });
 
     try {
       final result = await _analyzeService.analyzeImage(widget.imageBytes);
@@ -43,34 +60,53 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
 
       // "other" (is_recognized: false): still go to Confirm & Log — that
       // screen shows a "couldn't recognize this" card with the manual dish
-      // picker. Don't apply the confidence gate here (an "other" response
-      // carries no confidence).
-      if (result.isRecognized && result.confidence < minConfidenceForResult) {
-        setState(() {
-          _errorMessage =
-              "Couldn't confidently identify a supported dish in this photo. "
-              'Try a clearer, closer shot of the food.';
-        });
+      // picker. It carries no confidence, so the low-confidence check below
+      // doesn't apply.
+      if (result.isRecognized &&
+          (result.lowConfidence || result.confidence < minConfidenceForResult)) {
+        // The classifier did pick a dish, but not confidently enough to
+        // present as a result. Stop here on an "uncertain" decision card
+        // instead of navigating to Confirm & Log.
+        setState(() => _uncertainResult = result);
         return;
       }
 
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 350),
-          pageBuilder: (_, animation, __) =>
-              ConfirmLogScreen(imageBytes: widget.imageBytes, initialResult: result),
-          transitionsBuilder: (_, animation, __, child) =>
-              FadeTransition(opacity: animation, child: child),
-        ),
-      );
+      _goToConfirmLog(result);
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
     }
   }
 
+  void _goToConfirmLog(AnalysisResult result) {
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 350),
+        pageBuilder: (_, animation, __) =>
+            ConfirmLogScreen(imageBytes: widget.imageBytes, initialResult: result),
+        transitionsBuilder: (_, animation, __, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
+  /// Placeholder navigation — the real manual-entry form is a separate
+  /// screen that isn't built yet (see [LogManuallyScreen]).
+  void _goToLogManually() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LogManuallyScreen()),
+    );
+  }
+
+  /// Leave the whole capture flow (Analyzing + the camera screen behind
+  /// it) and go back to wherever it was launched from — same gesture as
+  /// Confirm & Log's post-log exit.
+  void _exitFlow() => Navigator.of(context).popUntil((route) => route.isFirst);
+
   @override
   Widget build(BuildContext context) {
+    final showChrome = _errorMessage != null || _uncertainResult != null;
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -79,14 +115,30 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
           Image.memory(widget.imageBytes, fit: BoxFit.cover),
           Container(color: Colors.black.withValues(alpha: 0.55)),
           Center(
-            child: _errorMessage != null
-                ? _AnalysisErrorCard(
-                    message: _errorMessage!,
+            child: _uncertainResult != null
+                ? _UncertainResultCard(
+                    result: _uncertainResult!,
                     onRetry: _runAnalysis,
-                    onBack: () => Navigator.of(context).pop(),
+                    onLogManually: _goToLogManually,
                   )
-                : const _AnalyzingBadge(),
+                : _errorMessage != null
+                    ? _AnalysisErrorCard(
+                        message: _errorMessage!,
+                        onRetry: _runAnalysis,
+                        onLogManually: _goToLogManually,
+                      )
+                    : const _AnalyzingBadge(),
           ),
+          if (showChrome)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _CircleIconButton(icon: Icons.close_rounded, onTap: _exitFlow),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -129,12 +181,12 @@ class _AnalyzingBadge extends StatelessWidget {
   }
 }
 
-class _AnalysisErrorCard extends StatelessWidget {
-  const _AnalysisErrorCard({required this.message, required this.onRetry, required this.onBack});
+/// Shared shell for the two non-loading states — a dark translucent card
+/// centred over the dimmed photo.
+class _OverlayCard extends StatelessWidget {
+  const _OverlayCard({required this.children});
 
-  final String message;
-  final VoidCallback onRetry;
-  final VoidCallback onBack;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -146,52 +198,145 @@ class _AnalysisErrorCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white24),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 32),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+}
+
+/// Two side-by-side actions ("Log Manually" left, "Retry" right) shared by
+/// the error and uncertain cards.
+class _OverlayActions extends StatelessWidget {
+  const _OverlayActions({required this.onLogManually, required this.onRetry});
+
+  final VoidCallback onLogManually;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      // MainAxisSize.min — the default .max, inside the ancestor
+      // Column(mainAxisSize: min) / Center, trips a known Flutter-web
+      // layout assertion ("BoxConstraints forces an infinite width") once
+      // an ElevatedButton sits in this Row. The card is already centred by
+      // its Center ancestor, so this Row needn't fill extra width.
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        OutlinedButton(
+          onPressed: onLogManually,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Colors.white38),
           ),
-          const SizedBox(height: 20),
-          Row(
-            // MainAxisSize.min — the default .max, combined with the
-            // ancestor Column(mainAxisSize: min) inside Center/Stack,
-            // triggers a known Flutter-web bug ("BoxConstraints forces an
-            // infinite width") once an ElevatedButton sits in this Row.
-            // The card is already centered by its Center ancestor, so
-            // this Row doesn't need to fill/center within extra width
-            // itself — visually identical, just avoids the crash.
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OutlinedButton(
-                onPressed: onBack,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white38),
-                ),
-                child: const Text('Back'),
-              ),
-              const SizedBox(width: 12),
-              ElevatedButton(
-                onPressed: onRetry,
-                // The app-wide ElevatedButtonTheme sets
-                // `minimumSize: Size.fromHeight(52)` (full-width buttons
-                // elsewhere) — that implies an infinite minimum width,
-                // which crashes layout ("BoxConstraints forces an
-                // infinite width") when the button sits side-by-side in
-                // a Row instead of alone. Override with a finite minimum
-                // size here.
-                style: ElevatedButton.styleFrom(minimumSize: const Size(64, 44)),
-                child: const Text('Retry'),
-              ),
-            ],
+          child: const Text('Log Manually'),
+        ),
+        const SizedBox(width: 12),
+        ElevatedButton(
+          onPressed: onRetry,
+          // The app-wide ElevatedButtonTheme sets
+          // `minimumSize: Size.fromHeight(52)`, i.e. an infinite minimum
+          // width — that crashes layout when the button sits side-by-side
+          // in a Row. Override with a finite minimum here.
+          style: ElevatedButton.styleFrom(minimumSize: const Size(64, 44)),
+          child: const Text('Retry'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AnalysisErrorCard extends StatelessWidget {
+  const _AnalysisErrorCard({
+    required this.message,
+    required this.onRetry,
+    required this.onLogManually,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onLogManually;
+
+  @override
+  Widget build(BuildContext context) {
+    return _OverlayCard(
+      children: [
+        const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 32),
+        const SizedBox(height: 12),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+        ),
+        const SizedBox(height: 20),
+        _OverlayActions(onLogManually: onLogManually, onRetry: onRetry),
+      ],
+    );
+  }
+}
+
+/// Shown when the classifier picked a dish but the prediction is
+/// low-confidence — a decision point, not a result. No Confirm & Log, no
+/// editable fields.
+class _UncertainResultCard extends StatelessWidget {
+  const _UncertainResultCard({
+    required this.result,
+    required this.onRetry,
+    required this.onLogManually,
+  });
+
+  final AnalysisResult result;
+  final VoidCallback onRetry;
+  final VoidCallback onLogManually;
+
+  @override
+  Widget build(BuildContext context) {
+    final dishName = dishDisplayNames[result.dish] ?? result.dish;
+    final confidence = result.confidence.round();
+
+    return _OverlayCard(
+      children: [
+        const Icon(Icons.help_outline_rounded, color: AppColors.warning, size: 32),
+        const SizedBox(height: 12),
+        Text(
+          'Humein laga yeh "$dishName" ho sakta hai, lekin sirf $confidence% confidence hai.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            height: 1.35,
           ),
-        ],
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Yeh prediction kaafi confident nahi hai — behtar hoga aap dobara '
+          'saaf photo lein, ya khana manually log karein.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.4),
+        ),
+        const SizedBox(height: 20),
+        _OverlayActions(onLogManually: onLogManually, onRetry: onRetry),
+      ],
+    );
+  }
+}
+
+class _CircleIconButton extends StatelessWidget {
+  const _CircleIconButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.black38),
+        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }

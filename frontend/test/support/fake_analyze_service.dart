@@ -58,6 +58,39 @@ AnalyzeService unrecognizedAnalyzeService({
   );
 }
 
+/// An [AnalyzeService] that returns a recognized dish flagged
+/// `low_confidence: true` (ml_service does this when the top class is
+/// below its 65% threshold). Default: gulab_jamun @ 44%.
+AnalyzeService lowConfidenceAnalyzeService({
+  String dish = 'gulab_jamun',
+  double confidence = 44.0,
+}) {
+  return AnalyzeService(
+    baseUrl: 'http://localhost:8000',
+    client: MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'dish': dish,
+          'is_recognized': true,
+          'weight_grams': 65,
+          'calories': 208.0,
+          'carbs': 29.3,
+          'protein': 2.6,
+          'fats': 9.1,
+          'method_used': 'estimated',
+          'source': 'secondary_estimate',
+          'confidence': confidence,
+          'portion_size': 'medium',
+          'food_ratio': 0.2,
+          'plate_detected': false,
+          'low_confidence': true,
+        }),
+        200,
+      );
+    }),
+  );
+}
+
 /// An [AnalyzeService] whose every call fails with [statusCode]/[detail]
 /// — matches FastAPI's `{"detail": "..."}` error shape (not the Node
 /// backend's `{"message": "...", ...}`).

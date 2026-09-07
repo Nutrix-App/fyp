@@ -87,32 +87,77 @@ void main() {
     },
   );
 
-  testWidgets('a low-confidence result shows an error instead of navigating', (tester) async {
-    await pumpAndOpen(
+  group('low-confidence -> uncertain-result decision card', () {
+    testWidgets('a backend low_confidence flag stops on the uncertain card, not Confirm & Log', (
       tester,
-      analyzeService: fakeAnalyzeService(
-        response: {
-          'dish': 'bhindi',
-          'weight_grams': 100,
-          'calories': 130.0,
-          'carbs': 10.0,
-          'protein': 3.0,
-          'fats': 8.0,
-          'method_used': 'estimated',
-          'source': 'secondary_estimate',
-          'confidence': 22.0, // below minConfidenceForResult (40)
-          'portion_size': 'small',
-          'food_ratio': 0.1,
-          'plate_detected': false,
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
+    ) async {
+      await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService()); // gulab_jamun @ 44%
+      await tester.pumpAndSettle();
 
-    expect(find.textContaining("Couldn't confidently identify"), findsOneWidget);
-    expect(find.textContaining('AI ANALYZING'), findsNothing);
-    expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Back'), findsOneWidget);
+      // The model's guess + its confidence, spelled out.
+      expect(find.textContaining('Gulab Jamun'), findsOneWidget);
+      expect(find.textContaining('44%'), findsOneWidget);
+      expect(find.textContaining('confident nahi'), findsOneWidget);
+
+      // Decision screen, not a result screen.
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text('Confirm & Log'), findsNothing);
+      expect(find.textContaining('AI ANALYZING'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a below-floor confidence (no flag) also stops on the uncertain card', (
+      tester,
+    ) async {
+      await pumpAndOpen(
+        tester,
+        analyzeService: fakeAnalyzeService(
+          response: {
+            'dish': 'bhindi',
+            'is_recognized': true,
+            'weight_grams': 100,
+            'calories': 130.0,
+            'carbs': 10.0,
+            'protein': 3.0,
+            'fats': 8.0,
+            'method_used': 'estimated',
+            'source': 'secondary_estimate',
+            'confidence': 22.0, // below minConfidenceForResult (40), no explicit flag
+            'portion_size': 'small',
+            'food_ratio': 0.1,
+            'plate_detected': false,
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Bhindi'), findsOneWidget);
+      expect(find.textContaining('22%'), findsOneWidget);
+      expect(find.text('Confirm & Log'), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Log Manually'), findsOneWidget);
+    });
+
+    testWidgets('"Log Manually" from the uncertain card goes to the placeholder', (tester) async {
+      await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Manual logging coming soon'), findsOneWidget);
+    });
+
+    testWidgets('the top-right X leaves the whole capture flow', (tester) async {
+      await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget); // back at the launcher
+    });
   });
 
   testWidgets('the analysis server being down shows a clear error, not a crash', (tester) async {
@@ -124,6 +169,8 @@ void main() {
 
     expect(find.text('Internal Server Error'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Log Manually'), findsOneWidget);
+    expect(find.text('Back'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -144,10 +191,29 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Retry'), findsOneWidget);
-      expect(find.text('Back'), findsOneWidget);
+      expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text('Back'), findsNothing);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the no-food error screen: X exits the flow, "Log Manually" opens the placeholder', (
+    tester,
+  ) async {
+    await pumpAndOpen(
+      tester,
+      analyzeService: failingAnalyzeService(
+        statusCode: 422,
+        detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Log Manually'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manual logging coming soon'), findsOneWidget);
+  });
 
   testWidgets('an unreadable-image 400 shows the backend\'s specific detail message', (
     tester,
@@ -201,14 +267,14 @@ void main() {
     expect(find.text('Aloo Mutter'), findsOneWidget); // landed on Confirm & Log
   });
 
-  testWidgets('Back button pops back to the previous (camera) screen', (tester) async {
+  testWidgets('the top-right X on an error screen leaves the whole capture flow', (tester) async {
     await pumpAndOpen(
       tester,
       analyzeService: failingAnalyzeService(statusCode: 500, detail: 'Internal Server Error'),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Back'));
+    await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
 
     expect(find.text('Open'), findsOneWidget);
