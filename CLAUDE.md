@@ -2510,6 +2510,48 @@ navigation-argument se.
 - `flutter analyze` clean; **full frontend suite 363 pass, 0 fail**; **backend 116
   pass** (backend untouched).
 
+## Analyzing-Screen: Out-of-Scope ("other") State — Distinct from Non-Food
+
+**Add ho gaya (2026-09-08).** `analyzing_screen.dart` ab **4th end-state** rakhta
+hai. Pehle `is_recognized: false` ("other") result `ConfirmLogScreen` pe jaata tha
+(uska "Yeh khana pehchana nahi ja saka" card) — ab Analyzing screen par hi ruk
+jaata hai, apne card ke saath.
+
+`_runAnalysis()` mein sabse pehle: `if (!result.isRecognized) { setState(() =>
+_outOfScope = true); return; }` — Confirm & Log tak pahunchta hi nahi.
+
+**Do error-card variants, ab explicitly alag** (dono `_OverlayCard` shell reuse
+karte hain, `_OverlayActions` bhi):
+
+| | Non-food (422 / server-down / bad-image) | **Out-of-scope ("other")** |
+|---|---|---|
+| card | `_AnalysisErrorCard` | **`_OutOfScopeCard` (naya)** |
+| icon | `error_outline_rounded` (red) | `no_meals_rounded` (amber/warning) |
+| message | backend `detail` ("No food detected in this photo…") | **"Yeh khana humari supported dishes mein se nahi hai."** |
+| buttons | **Log Manually + Retry** (2) + top-right dismiss **X** = 3 elements | **Log Manually + Cancel** (2 elements, **koi Retry nahi, koi X nahi**) |
+| "Retry" kyun / kyun nahi | photo dobara le sakte ho | out-of-scope dish ki property hai, dobara-photo same "other" dega |
+| 2nd button action | `_runAnalysis()` (re-analyze) | `_exitFlow()` = `popUntil((r) => r.isFirst)` → seedha Home, poora capture-stack clear |
+
+`_OverlayActions` ab `onRetry` **ya** `onCancel` leta hai (exactly one, assert) —
+label us hisaab se "Retry"/"Cancel". `showChrome` (top-right X) sirf
+`_errorMessage != null || _uncertainResult != null` par — out-of-scope pe **nahi**.
+
+Low-confidence "uncertain" card unchanged (Log Manually + Retry + X). "Log
+Manually" teeno error-ish states se `ManualLogScreen(mealType: widget.mealType)`
+(`pushReplacement`).
+
+**ConfirmLogScreen ka `!isRecognized` handling + uske 2 tests defensive chhode**
+(ab app-flow se unreachable, lekin widget-level intact — low-confidence banner ki
+tarah).
+
+**Tests** (`analyzing_screen_test.dart`, naya "out-of-scope" group, 4): "other" →
+out-of-scope message + exactly [Log Manually, Cancel], **no Retry / no X / no
+Confirm & Log**; "Log Manually" → `ManualLogScreen`; "Cancel" → pops to launcher
+root; aur ek contrast-test ke non-food (422) abhi bhi Retry + X + Log Manually
+(3 elements) rakhta hai. Purana "other → Confirm & Log not-recognized card" test
+replace hua. `flutter analyze` clean; **full frontend suite 366 pass, 0 fail**;
+backend untouched (116 pass).
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

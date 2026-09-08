@@ -115,23 +115,66 @@ void main() {
     expect(chipColor('Dinner'), AppColors.surface); // not the old default
   });
 
-  testWidgets(
-    'an unrecognized ("other") result navigates to Confirm & Log with the "not recognized" card',
-    (tester) async {
+  group('out-of-scope ("other") -> its own card (distinct from non-food)', () {
+    testWidgets('shows the out-of-scope message and exactly Log Manually + Cancel', (
+      tester,
+    ) async {
       await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
       await tester.pumpAndSettle();
 
-      // Not treated as an analyzing-screen error — no Retry/Back card.
-      expect(find.text('Retry'), findsNothing);
-      expect(find.textContaining('AI ANALYZING'), findsNothing);
+      expect(find.text('Yeh khana humari supported dishes mein se nahi hai.'), findsOneWidget);
+      expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
 
-      // Landed on Confirm & Log's unrecognized state.
-      expect(find.text('Yeh khana pehchana nahi ja saka'), findsOneWidget);
-      expect(find.text('Select Dish Manually'), findsOneWidget);
+      // NOT the non-food state: no Retry, no dismiss-X.
+      expect(find.text('Retry'), findsNothing);
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
+      // Never reaches Confirm & Log.
       expect(find.text('Confirm & Log'), findsNothing);
+      expect(find.textContaining('AI ANALYZING'), findsNothing);
       expect(tester.takeException(), isNull);
-    },
-  );
+    });
+
+    testWidgets('"Log Manually" opens the manual-log screen', (tester) async {
+      await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Khana ka naam likhein...'), findsOneWidget); // ManualLogScreen
+    });
+
+    testWidgets('"Cancel" pops the whole capture flow back to the launcher', (tester) async {
+      await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget); // back at the root
+      expect(find.text('Yeh khana humari supported dishes mein se nahi hai.'), findsNothing);
+    });
+
+    testWidgets('a non-food (422) result keeps its own 3-element card (Retry + X + Log Manually)', (
+      tester,
+    ) async {
+      await pumpAndOpen(
+        tester,
+        analyzeService: failingAnalyzeService(
+          statusCode: 422,
+          detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('No food detected'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget); // non-food HAS retry
+      expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget); // and the dismiss-X
+      expect(find.text('Cancel'), findsNothing); // that's the out-of-scope button
+    });
+  });
 
   group('low-confidence -> uncertain-result decision card', () {
     testWidgets('a backend low_confidence flag stops on the uncertain card, not Confirm & Log', (

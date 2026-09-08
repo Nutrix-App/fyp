@@ -13,17 +13,20 @@ import 'manual_log_screen.dart';
 /// real `POST /analyze` while showing this UI (see CLAUDE.md's "Camera/Log
 /// Flow -> ml_service Connect" section).
 ///
-/// Three end states, all handled on this screen (no navigation away except
+/// Four end states, all handled on this screen (no navigation away except
 /// on a usable result):
 ///  * **error** — non-food (422), server down, unreadable image. Shows a
 ///    message + [Log Manually] / [Retry], plus a top-right X to leave the
 ///    whole capture flow.
+///  * **out-of-scope** — the model returned `is_recognized: false`
+///    ("other"). Same card style as the error state, but only [Log
+///    Manually] / [Cancel] — no Retry (a re-shot photo of the same dish
+///    would just come back "other" again), no X.
 ///  * **uncertain** — the classifier picked a dish but flagged it
 ///    `low_confidence` (or it fell below [minConfidenceForResult]). Shows
 ///    the guess + its confidence + [Log Manually] / [Retry]. Deliberately
 ///    NOT a result screen: no Confirm & Log, no editable weight/macros.
-///  * otherwise navigates to [ConfirmLogScreen] (recognized dish, or the
-///    "other" not-recognized card).
+///  * otherwise navigates to [ConfirmLogScreen] (recognized dish).
 class AnalyzingScreen extends StatefulWidget {
   const AnalyzingScreen({
     super.key,
@@ -50,6 +53,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
 
   String? _errorMessage;
   AnalysisResult? _uncertainResult;
+  bool _outOfScope = false;
 
   @override
   void initState() {
@@ -61,18 +65,23 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     setState(() {
       _errorMessage = null;
       _uncertainResult = null;
+      _outOfScope = false;
     });
 
     try {
       final result = await _analyzeService.analyzeImage(widget.imageBytes);
       if (!mounted) return;
 
-      // "other" (is_recognized: false): still go to Confirm & Log — that
-      // screen shows a "couldn't recognize this" card with the manual dish
-      // picker. It carries no confidence, so the low-confidence check below
-      // doesn't apply.
-      if (result.isRecognized &&
-          (result.lowConfidence || result.confidence < minConfidenceForResult)) {
+      // "other" (is_recognized: false): the model says this isn't one of
+      // the supported dishes. Stop here on the out-of-scope card — no
+      // Confirm & Log, and no Retry (a re-shot photo of the same dish
+      // would just be "other" again).
+      if (!result.isRecognized) {
+        setState(() => _outOfScope = true);
+        return;
+      }
+
+      if (result.lowConfidence || result.confidence < minConfidenceForResult) {
         // The classifier did pick a dish, but not confidently enough to
         // present as a result. Stop here on an "uncertain" decision card
         // instead of navigating to Confirm & Log.
@@ -127,19 +136,24 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
           Image.memory(widget.imageBytes, fit: BoxFit.cover),
           Container(color: Colors.black.withValues(alpha: 0.55)),
           Center(
-            child: _uncertainResult != null
-                ? _UncertainResultCard(
-                    result: _uncertainResult!,
-                    onRetry: _runAnalysis,
+            child: _outOfScope
+                ? _OutOfScopeCard(
                     onLogManually: _goToLogManually,
+                    onCancel: _exitFlow,
                   )
-                : _errorMessage != null
-                    ? _AnalysisErrorCard(
-                        message: _errorMessage!,
+                : _uncertainResult != null
+                    ? _UncertainResultCard(
+                        result: _uncertainResult!,
                         onRetry: _runAnalysis,
                         onLogManually: _goToLogManually,
                       )
-                    : const _AnalyzingBadge(),
+                    : _errorMessage != null
+                        ? _AnalysisErrorCard(
+                            message: _errorMessage!,
+                            onRetry: _runAnalysis,
+                            onLogManually: _goToLogManually,
+                          )
+                        : const _AnalyzingBadge(),
           ),
           if (showChrome)
             SafeArea(
@@ -215,13 +229,20 @@ class _OverlayCard extends StatelessWidget {
   }
 }
 
-/// Two side-by-side actions ("Log Manually" left, "Retry" right) shared by
-/// the error and uncertain cards.
+/// "Log Manually" (left) + a primary action (right) — either "Retry"
+/// ([onRetry]) or "Cancel" ([onCancel]). Exactly one of the two is passed.
+/// Shared by the error / out-of-scope / uncertain cards.
 class _OverlayActions extends StatelessWidget {
-  const _OverlayActions({required this.onLogManually, required this.onRetry});
+  const _OverlayActions({
+    required this.onLogManually,
+    this.onRetry,
+    this.onCancel,
+  }) : assert((onRetry == null) != (onCancel == null),
+            'pass exactly one of onRetry / onCancel');
 
   final VoidCallback onLogManually;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -244,13 +265,13 @@ class _OverlayActions extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         ElevatedButton(
-          onPressed: onRetry,
+          onPressed: onRetry ?? onCancel,
           // The app-wide ElevatedButtonTheme sets
           // `minimumSize: Size.fromHeight(52)`, i.e. an infinite minimum
           // width — that crashes layout when the button sits side-by-side
           // in a Row. Override with a finite minimum here.
           style: ElevatedButton.styleFrom(minimumSize: const Size(64, 44)),
-          child: const Text('Retry'),
+          child: Text(onRetry != null ? 'Retry' : 'Cancel'),
         ),
       ],
     );
@@ -281,6 +302,34 @@ class _AnalysisErrorCard extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         _OverlayActions(onLogManually: onLogManually, onRetry: onRetry),
+      ],
+    );
+  }
+}
+
+/// Shown when the model returned `is_recognized: false` ("other"). Same
+/// card shell as [_AnalysisErrorCard], but only Log Manually / Cancel —
+/// no Retry (out-of-scope is a property of the dish, not the photo) and no
+/// dismiss-X.
+class _OutOfScopeCard extends StatelessWidget {
+  const _OutOfScopeCard({required this.onLogManually, required this.onCancel});
+
+  final VoidCallback onLogManually;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return _OverlayCard(
+      children: [
+        const Icon(Icons.no_meals_rounded, color: AppColors.warning, size: 32),
+        const SizedBox(height: 12),
+        const Text(
+          'Yeh khana humari supported dishes mein se nahi hai.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+        ),
+        const SizedBox(height: 20),
+        _OverlayActions(onLogManually: onLogManually, onCancel: onCancel),
       ],
     );
   }
