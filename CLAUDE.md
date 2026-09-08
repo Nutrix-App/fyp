@@ -95,7 +95,9 @@ Image → EfficientNet (dish label) → UNet (food segmentation mask)
   50/100/150, chicken_wings 90/180/270, chicken_roast 100/200/300. FYP report mein
   Swedish Food Agency + 2024 study cite karo.
   (Frontend `dummy_food_data.dart` ka apna alag 0.6x/1.6x scheme hai — woh throwaway
-  dummy-food-DB hai, `reference_data.py` se unrelated; align karna ho to future kaam.)
+  dummy-food-DB hai, `reference_data.py` se unrelated. **Phase 5 mein isay bhi is
+  Swedish-Food-Agency 0.5/1.5 formula pe laana hai** — Open Items section mein
+  explicitly tracked.)
 - `/analyze` response mein `confidence` field bhi hai (0-100) — classification
   model ka softmax probability of the predicted class, Confirm & Log screen ke
   "XX% Match" badge ke liye add kiya gaya.
@@ -195,6 +197,18 @@ Total Nutrients Estimated: XXX kcal [edit]
 
 ## Open Items (Still Need Deciding)
 
+- [ ] **Phase 5 — Real Food Database → apply Swedish Food Agency portion
+      formula.** `ml_service/config/reference_data.py` ki portion-tiers ab
+      formalized hain — `medium` = authoritative standard serving, `small =
+      round(medium * 0.5)`, `large = round(medium * 1.5)` (Swedish Food
+      Agency 50/100/150 scheme, research-backed; dekho "Weight/Calorie
+      Estimation" section). **LEKIN** frontend ka `dummy_food_data.dart`
+      abhi apna alag 0.6x/1.6x scheme use karta hai (throwaway dummy DB).
+      Jab Manual Log ki Food-Database real backend/API se connect hogi
+      (Phase 5), tab **wahan bhi wahi 0.5x/1.0x/1.5x formula apply karni
+      hai** — `dummy_food_data.dart` ki 0.6/1.6 ratios ko replace karo,
+      taake dono jagah (analyze pipeline + manual log) consistent
+      research-backed tiers rahein.
 - [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
 - [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
 - [x] Profile & Settings screens abhi bhi zyadatar Provider-backed dummy
