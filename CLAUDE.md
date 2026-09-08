@@ -2456,25 +2456,58 @@ data pe — koi dataset/backend abhi nahi).
   `FloatingActionButton(...camera...)` → `const LogChoiceFab()` (unka `import
   'log_screen.dart'` bhi `log_choice_sheet.dart` se replace hua).
 
-### `lib/screens/manual_log_screen.dart` (naya, DUMMY)
+### `lib/screens/manual_log_screen.dart` — REDESIGNED (multi-item cart, 2026-09-08)
 
-`log_manually_screen.dart` (purana "coming soon" placeholder) **delete** — yeh uski
-poori jagah leta hai. `LogManuallyScreen` → `ManualLogScreen`.
+Pehla version single-dish (search → 1 dish → grams → snackbar) tha. **Poora
+redesign** — multi-item cart + browse/discovery UI. Sab **dummy-data se**
+(`lib/data/dummy_food_data.dart`), "Log This Meal" abhi bhi sirf snackbar.
+`log_manually_screen.dart` placeholder pehle hi delete ho chuka tha;
+`LogManuallyScreen` → `ManualLogScreen` (constructor `{super.key, this.mealType}`
+unchanged — `analyzing_screen.dart` / `log_choice_sheet.dart` waise hi use karte
+hain).
 
-- **Header**: Back-arrow (`Navigator.pop()`) + "Log Manually" (`AppTextStyles.heading`,
-  Expanded+ellipsis).
-- **Search state**: `AppTextField` ("Khana ka naam likhein...", search action) +
-  controller-listener se live typeahead. Filtered list = `_dummyDishes` (20 dishes,
-  in-scope 10 + out-of-scope 10 jaise Haleem/Nihari/Chapli-Kabab/Samosa/Rasgulla),
-  har ek `{name, calPer100, carbs/protein/fatsPer100}` **hardcoded**. Empty query →
-  poori list; no-match → "No dishes match ..." message.
-- **Detail state** (dish select karne par): dish-name + "Change" button (wapas
-  search); **QUANTITY** = 3 `MealTypeChip` presets (Small/Medium/Large = 100/200/300g)
-  + ek "Grams" `AppTextField` (digits-only), dono two-way synced; **Estimated
-  Nutrition** card (`primaryLight` bg, confirm_log jaisa) — `per100 * grams/100`
-  dummy-calc; **MEAL TYPE** = `MealTypeChip` row (`widget.mealType` se pre-selected,
-  warna 'dinner'); **"Log This Meal"** → sirf snackbar ("Backend integration baad
-  mein hoga — abhi manual log save nahi hota"), koi API-call / navigation nahi.
+**`lib/data/dummy_food_data.dart` (naya)** — real food-DB / `GET /api/foods` ka
+stand-in, alag file taake baad mein swap asaan ho:
+- `DummyFood` — `{name, category, emoji, cal/carbs/protein/fatsPer100g,
+  portionUnit ("plate"/"katori"/"piece"/"cup"/"glass"), gramsPerPortion}` +
+  computed getters `caloriesPerPortion` etc (`per100g * gramsPerPortion / 100`).
+- `dummyFoods` — 24 dishes across 6 `foodCategories` (Curries/Rice/Sweets/
+  Snacks/Drinks/Breads).
+- `recentlyLoggedNames` / `frequentlyUsedNames` — dummy name-lists (sab
+  `dummyFoods` mein maujood).
+- **`suggestedMealSlot(DateTime)`** — pure, unit-tested: 04–10:59 breakfast,
+  11–15:59 lunch, 16–21:59 dinner, warna snack. `suggestionsForSlot(slot)` →
+  2-3 curated `DummyFood`.
+- **`CartLine {DummyFood food; int quantity}`** + `MealTotals` +
+  **`mealTotalsFor(List<CartLine>)`** — pure total-math, unit-tested.
+
+**Browse state** (`_addingItem || _cart.isEmpty`):
+- Header "Log Manually" + Back-arrow.
+- `AppTextField` search ("Khana ka naam likhein...", controller-listener typeahead).
+- Jab search-empty **aur** koi category selected na ho ("discovery" mode):
+  **RECENTLY LOGGED** + **FREQUENTLY USED** horizontal quick-add pills (tap → cart),
+  aur **"SUGGESTED FOR <Meal>"** horizontal `_FoodCard` row (`suggestedMealSlot`
+  ya `widget.mealType` se).
+- **CATEGORIES** — horizontal `MealTypeChip` row (6 categories), tap-toggle (dobara
+  tap → clear).
+- **Results** — 2-column `GridView` of `_FoodCard` (emoji + name + "N kcal / unit"),
+  search-text **AND** category se filtered. Empty → "No dishes match your search."
+
+**Cart state ("Confirm Your Meal")**:
+- Header "Confirm Your Meal" + "N items".
+- **ADDED ITEMS** — har `CartLine` ke liye ek **`AddedItemCard`** (naya reusable
+  widget, `lib/widgets/added_item_card.dart`): emoji + name + line-kcal + stepper
+  `[−] "N unit" [+]` + `✕` remove. Stepper `[−]` at qty 1 → line remove; cart
+  empty → wapas browse.
+- **"+ Add Another Item"** (`OutlinedButton.icon`) → `_addingItem = true` (browse,
+  cart preserved).
+- **MEAL TYPE** — `MealTypeChip` row; init `widget.mealType ??
+  suggestedMealSlot(now)`.
+- **Meal Total** card (`primaryLight` bg, confirm_log jaisa) — `mealTotalsFor(_cart)`
+  se calories + macros, **live** jab qty/item badle.
+- **"Log This Meal"** → snackbar only, no nav/API.
+
+Same dish dobara add → uski line ki `quantity++` (nayi row nahi).
 
 ### Shared widget: `lib/widgets/meal_type_chip.dart` (naya)
 
@@ -2496,10 +2529,18 @@ navigation-argument se.
 
 ### Tests
 
-- Naya `manual_log_screen_test.dart` (11): search-state + list, typeahead filter,
-  no-match, dish-select → detail sections, quantity presets + custom-grams recompute,
-  "Change" wapas search, `mealType` pre-select (+ default Dinner), chip switch,
-  "Log This Meal" snackbar (no nav), Back-arrow pops.
+- Naya `dummy_food_data_test.dart` (13): `suggestedMealSlot` har hour-band +
+  boundaries; data integrity (har food ki known category, har category mein ≥1
+  food, quick-add/suggestion names sab resolve, suggestionsForSlot 2-3);
+  per-portion math + `mealTotalsFor` (single, scaled, multi-line, empty).
+- `manual_log_screen_test.dart` (16, rewrite): browse renders (search/quick-add/
+  suggestion/categories/grid); search filters grid + hides discovery; category
+  chip filters + toggle-clears; "Suggested for" follows `mealType` arg; dish →
+  cart with 1 item + correct total; stepper +/- updates line + running total;
+  `[−]` at 1 removes + back to browse; multi-item total + `✕` remove updates;
+  same-dish-twice bumps qty; "Add Another Item" keeps cart; meal-type from arg /
+  from clock / chip-switch; "Log This Meal" snackbar (no nav); quick-add chip →
+  cart; Back-arrow pops.
 - `home_screen_test.dart`: naya "+" choice-sheet group — FAB opens sheet, FAB→Scan
   (mealType null), FAB→Manual, meal-card→Scan (carries card's mealType),
   meal-card→Manual (carries mealType), all-4-cards→Scan loop. (Purane direct
@@ -2507,8 +2548,8 @@ navigation-argument se.
 - `analyzing_screen_test.dart`: "Log Manually" tests ab `ManualLogScreen` (search
   hint) assert karte hain, `Manual logging coming soon` nahi.
 - `history_screen_test.dart`: FAB test ab choice-sheet options assert karta hai.
-- `flutter analyze` clean; **full frontend suite 363 pass, 0 fail**; **backend 116
-  pass** (backend untouched).
+- `flutter analyze` clean; **full frontend suite 385 pass, 0 fail** (Manual Log
+  redesign + dummy-data tests ke baad); **backend 116 pass** (backend untouched).
 
 ## Analyzing-Screen: Out-of-Scope ("other") State — Distinct from Non-Food
 

@@ -1,22 +1,32 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../data/dummy_food_data.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/added_item_card.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/meal_type_chip.dart';
 
 /// Manual meal entry — reached from the bottom-nav "+" choice sheet
-/// ("Log Manually"), and from the Analyzing screen's error / low-confidence
+/// ("Log Manually") and from the Analyzing screen's error / low-confidence
 /// "Log Manually" buttons.
 ///
-/// DUMMY DATA for now: the dish list + per-100g values below are hardcoded,
-/// and "Log This Meal" only shows a snackbar — no backend call yet.
+/// DUMMY DATA for now ([dummyFoods]); "Log This Meal" only shows a
+/// snackbar — no backend call yet.
+///
+/// Two states:
+///  * **browse** — search, quick-add chips ("Recently Logged" /
+///    "Frequently Used"), category filter, a "Suggested for `<meal>`"
+///    section (from the clock), and a 2-column results grid.
+///  * **cart** ("Confirm Your Meal") — the picked items with per-item
+///    steppers + remove, a running total, meal-type chips, and "Log This
+///    Meal". "+ Add Another Item" flips back to browse without losing the
+///    cart.
 class ManualLogScreen extends StatefulWidget {
   const ManualLogScreen({super.key, this.mealType});
 
-  /// Pre-selects the "Meal Type" chips when set (carried from a Home
-  /// "Today's Meals" card's "+"). Unknown / null -> falls back to dinner.
+  /// Pre-selects the meal-type chips. Unknown / null -> falls back to the
+  /// time-of-day suggestion ([suggestedMealSlot]).
   final String? mealType;
 
   @override
@@ -25,46 +35,69 @@ class ManualLogScreen extends StatefulWidget {
 
 class _ManualLogScreenState extends State<ManualLogScreen> {
   final _searchController = TextEditingController();
-  final _gramsController = TextEditingController(text: '200');
 
-  _DummyDish? _selected;
-  int _grams = 200;
+  final List<CartLine> _cart = [];
+  String? _category;
+  bool _addingItem = true; // start on the browse state
   late String _mealType;
-
-  static const _portionPresets = {'Small': 100, 'Medium': 200, 'Large': 300};
 
   @override
   void initState() {
     super.initState();
-    _mealType = kMealTypeLabels.containsKey(widget.mealType) ? widget.mealType! : 'dinner';
+    _mealType = kMealTypeLabels.containsKey(widget.mealType)
+        ? widget.mealType!
+        : suggestedMealSlot(DateTime.now());
     _searchController.addListener(() => setState(() {}));
-    _gramsController.addListener(_syncGramsFromField);
   }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _gramsController.dispose();
     super.dispose();
   }
 
-  void _syncGramsFromField() {
-    final value = int.tryParse(_gramsController.text);
-    if (value != null && value > 0 && value != _grams) {
-      setState(() => _grams = value);
-    }
+  bool get _showBrowse => _addingItem || _cart.isEmpty;
+
+  List<DummyFood> get _filtered {
+    final q = _searchController.text.trim().toLowerCase();
+    return dummyFoods.where((f) {
+      final matchesText = q.isEmpty || f.name.toLowerCase().contains(q);
+      final matchesCat = _category == null || f.category == _category;
+      return matchesText && matchesCat;
+    }).toList();
   }
 
-  void _setGrams(int grams) {
-    _gramsController.text = grams.toString();
-    setState(() => _grams = grams);
+  bool get _showDiscovery => _searchController.text.trim().isEmpty && _category == null;
+
+  void _addToCart(DummyFood food) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      final idx = _cart.indexWhere((l) => l.food.name == food.name);
+      if (idx >= 0) {
+        _cart[idx].quantity++;
+      } else {
+        _cart.add(CartLine(food));
+      }
+      _addingItem = false;
+      _searchController.clear();
+      _category = null;
+    });
   }
 
-  List<_DummyDish> get _matches {
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _dummyDishes;
-    return _dummyDishes.where((d) => d.name.toLowerCase().contains(query)).toList();
-  }
+  void _increment(CartLine line) => setState(() => line.quantity++);
+
+  void _decrement(CartLine line) => setState(() {
+        if (line.quantity > 1) {
+          line.quantity--;
+        } else {
+          _removeLine(line);
+        }
+      });
+
+  void _removeLine(CartLine line) => setState(() {
+        _cart.remove(line);
+        if (_cart.isEmpty) _addingItem = true;
+      });
 
   void _logMeal() {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -96,171 +129,170 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'Log Manually',
+                      _showBrowse ? 'Log Manually' : 'Confirm Your Meal',
                       style: AppTextStyles.heading.copyWith(
                         color: AppColors.textPrimaryOf(context),
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (!_showBrowse)
+                    Text(
+                      '${_cart.length} item${_cart.length == 1 ? '' : 's'}',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+                    ),
                 ],
               ),
             ),
-            Expanded(
-              child: _selected == null ? _buildSearch(context) : _buildDetails(context),
-            ),
+            Expanded(child: _showBrowse ? _buildBrowse(context) : _buildCart(context)),
           ],
         ),
       ),
     );
   }
 
-  // ---- search / typeahead ----------------------------------------------------
+  // ---------------------------------------------------------------- browse ---
 
-  Widget _buildSearch(BuildContext context) {
-    final matches = _matches;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-          child: AppTextField(
-            controller: _searchController,
-            hint: 'Khana ka naam likhein...',
-            textInputAction: TextInputAction.search,
-            suffixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
-          ),
-        ),
-        if (matches.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: Text(
-              'No dishes match "${_searchController.text.trim()}"',
-              style: AppTextStyles.body,
-            ),
-          )
-        else
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              itemCount: matches.length,
-              separatorBuilder: (_, __) => Divider(height: 1, color: AppColors.borderOf(context)),
-              itemBuilder: (context, i) {
-                final dish = matches[i];
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    dish.name,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimaryOf(context),
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${dish.calPer100} kcal / 100g',
-                    style: TextStyle(fontSize: 12.5, color: AppColors.textMutedOf(context)),
-                  ),
-                  trailing: Icon(Icons.add_circle_outline_rounded, color: AppColors.accentOf(context)),
-                  onTap: () {
-                    FocusScope.of(context).unfocus();
-                    setState(() => _selected = dish);
-                  },
-                );
-              },
-            ),
-          ),
-      ],
-    );
-  }
-
-  // ---- selected dish: quantity + preview + meal type -----------------------
-
-  Widget _buildDetails(BuildContext context) {
-    final dish = _selected!;
-    final factor = _grams / 100.0;
-    int scaled(double per100) => (per100 * factor).round();
-
+  Widget _buildBrowse(BuildContext context) {
+    final results = _filtered;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(dish.name, style: AppTextStyles.heading),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _selected = null),
-                child: const Text('Change'),
-              ),
-            ],
+          AppTextField(
+            controller: _searchController,
+            hint: 'Khana ka naam likhein...',
+            textInputAction: TextInputAction.search,
+            suffixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
           ),
-          const SizedBox(height: 20),
-          _sectionLabel(context, 'QUANTITY'),
+          const SizedBox(height: 16),
+          if (_showDiscovery) ...[
+            _quickAddRow(context, 'Recently Logged', recentlyLoggedNames),
+            const SizedBox(height: 14),
+            _quickAddRow(context, 'Frequently Used', frequentlyUsedNames),
+            const SizedBox(height: 18),
+            _suggestedSection(context),
+            const SizedBox(height: 18),
+          ],
+          _label(context, 'CATEGORIES'),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final entry in _portionPresets.entries)
-                MealTypeChip(
-                  label: entry.value == _grams ? '${entry.key} (${entry.value}g)' : entry.key,
-                  selected: entry.value == _grams,
-                  onTap: () => _setGrams(entry.value),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
           SizedBox(
-            width: 160,
-            child: AppTextField(
-              label: 'Grams',
-              controller: _gramsController,
-              hint: 'e.g. 250',
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              textInputAction: TextInputAction.done,
+            height: 38,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: foodCategories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final cat = foodCategories[i];
+                return MealTypeChip(
+                  label: cat,
+                  selected: _category == cat,
+                  onTap: () => setState(() => _category = _category == cat ? null : cat),
+                );
+              },
             ),
           ),
-          const SizedBox(height: 24),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(20),
+          const SizedBox(height: 18),
+          _label(context, _category == null ? 'ALL DISHES' : _category!.toUpperCase()),
+          const SizedBox(height: 10),
+          if (results.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('No dishes match your search.', style: AppTextStyles.body),
+            )
+          else
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.45,
+              children: [for (final f in results) _FoodCard(food: f, onTap: () => _addToCart(f))],
             ),
-            child: Column(
-              children: [
-                const Text(
-                  'Estimated Nutrition',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${scaled(dish.calPer100.toDouble())} kcal',
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _MacroLabel(label: 'PROTEIN', value: '${scaled(dish.proteinPer100)}g'),
-                    _MacroLabel(label: 'CARBS', value: '${scaled(dish.carbsPer100)}g'),
-                    _MacroLabel(label: 'FATS', value: '${scaled(dish.fatsPer100)}g'),
-                  ],
-                ),
-              ],
+        ],
+      ),
+    );
+  }
+
+  Widget _quickAddRow(BuildContext context, String title, List<String> names) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label(context, title.toUpperCase()),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: names.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final food = foodByName(names[i]);
+              return _QuickChip(food: food, onTap: () => _addToCart(food));
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _suggestedSection(BuildContext context) {
+    final slot = kMealTypeLabels.containsKey(widget.mealType)
+        ? widget.mealType!
+        : suggestedMealSlot(DateTime.now());
+    final items = suggestionsForSlot(slot);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label(context, 'SUGGESTED FOR ${kMealTypeLabels[slot]!.toUpperCase()}'),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 130,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => SizedBox(
+              width: 150,
+              child: _FoodCard(food: items[i], onTap: () => _addToCart(items[i])),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  // ------------------------------------------------------------------ cart ---
+
+  Widget _buildCart(BuildContext context) {
+    final totals = mealTotalsFor(_cart);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(context, 'ADDED ITEMS'),
+          const SizedBox(height: 10),
+          for (final line in _cart) ...[
+            AddedItemCard(
+              key: ValueKey(line.food.name),
+              line: line,
+              onIncrement: () => _increment(line),
+              onDecrement: () => _decrement(line),
+              onRemove: () => _removeLine(line),
+            ),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 2),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _addingItem = true),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Add Another Item'),
+          ),
           const SizedBox(height: 24),
-          _sectionLabel(context, 'MEAL TYPE'),
+          _label(context, 'MEAL TYPE'),
           const SizedBox(height: 10),
           Wrap(
             spacing: 10,
@@ -273,6 +305,41 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                   onTap: () => setState(() => _mealType = entry.key),
                 ),
             ],
+          ),
+          const SizedBox(height: 24),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              children: [
+                const Text(
+                  'Meal Total',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${totals.calories} kcal',
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _MacroLabel(label: 'PROTEIN', value: '${totals.proteinG}g'),
+                    _MacroLabel(label: 'CARBS', value: '${totals.carbsG}g'),
+                    _MacroLabel(label: 'FATS', value: '${totals.fatsG}g'),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 28),
           ElevatedButton(
@@ -291,7 +358,7 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
     );
   }
 
-  Widget _sectionLabel(BuildContext context, String text) => Text(
+  Widget _label(BuildContext context, String text) => Text(
         text,
         style: TextStyle(
           fontSize: 12,
@@ -300,6 +367,93 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
           letterSpacing: 0.5,
         ),
       );
+}
+
+/// 2-column grid card in the browse state — emoji + name + per-portion kcal.
+class _FoodCard extends StatelessWidget {
+  const _FoodCard({required this.food, required this.onTap});
+
+  final DummyFood food;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: AppColors.cardOf(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.borderOf(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(food.emoji, style: const TextStyle(fontSize: 20)),
+            Text(
+              food.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+            Text(
+              '${food.caloriesPerPortion} kcal / ${food.portionUnit}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Small pill for the "Recently Logged" / "Frequently Used" rows — tap to
+/// add straight to the cart.
+class _QuickChip extends StatelessWidget {
+  const _QuickChip({required this.food, required this.onTap});
+
+  final DummyFood food;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.cardOf(context),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.borderOf(context)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(food.emoji, style: const TextStyle(fontSize: 15)),
+            const SizedBox(width: 6),
+            Text(
+              food.name,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _MacroLabel extends StatelessWidget {
@@ -329,39 +483,3 @@ class _MacroLabel extends StatelessWidget {
     );
   }
 }
-
-/// Hardcoded stand-in for a real food database. Mix of the 10 in-scope
-/// dishes and common out-of-scope ones, so the search feels realistic.
-/// per-100g values are rough dummy figures.
-class _DummyDish {
-  const _DummyDish(this.name, this.calPer100, this.carbsPer100, this.proteinPer100, this.fatsPer100);
-
-  final String name;
-  final int calPer100;
-  final double carbsPer100;
-  final double proteinPer100;
-  final double fatsPer100;
-}
-
-const _dummyDishes = <_DummyDish>[
-  _DummyDish('Chicken Biryani', 165, 20, 9, 6),
-  _DummyDish('Aloo Gobi', 125, 15, 3, 6),
-  _DummyDish('Aloo Mutter', 110, 13, 4, 5),
-  _DummyDish('Bhindi Masala', 130, 10, 3, 8),
-  _DummyDish('Bhutta (Boiled Corn)', 100, 21, 3, 1),
-  _DummyDish('Chicken Wings', 290, 0, 27, 19),
-  _DummyDish('Chicken Roast', 237, 0, 27, 13),
-  _DummyDish('Mutton Chops', 280, 3, 25, 19),
-  _DummyDish('Gajar Ka Halwa', 270, 28, 4, 16),
-  _DummyDish('Gulab Jamun', 320, 45, 4, 14),
-  _DummyDish('Haleem', 180, 14, 12, 8),
-  _DummyDish('Chicken Pulao', 190, 24, 8, 6),
-  _DummyDish('Nihari', 250, 6, 18, 17),
-  _DummyDish('Chapli Kabab', 260, 5, 17, 19),
-  _DummyDish('Chicken Karahi', 175, 5, 16, 10),
-  _DummyDish('Daal Chawal', 150, 26, 6, 2),
-  _DummyDish('Samosa', 290, 30, 5, 17),
-  _DummyDish('Chana Chaat', 160, 22, 7, 4),
-  _DummyDish('Rasgulla', 190, 40, 4, 2),
-  _DummyDish('Sooji Halwa', 350, 45, 5, 17),
-];
