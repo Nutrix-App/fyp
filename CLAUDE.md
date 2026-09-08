@@ -2552,6 +2552,33 @@ root; aur ek contrast-test ke non-food (422) abhi bhi Retry + X + Log Manually
 replace hua. `flutter analyze` clean; **full frontend suite 366 pass, 0 fail**;
 backend untouched (116 pass).
 
+## Analyzing-Screen "Retry" → Back to Camera Screen
+
+**Fix ho gaya (2026-09-08).** Non-food error-card aur low-confidence
+"uncertain"-card ke **"Retry"** button ka behaviour badla.
+
+- **Pehle**: "Retry" `_runAnalysis()` ko dobara call karta tha — matlab wahi
+  purani `imageBytes` par phir se `POST /analyze`. Non-food image pe yeh hamesha
+  wahi 422 dobara deता tha (confusing — kuch "retry" nahi hota tha, same error).
+- **Ab**: naya `_backToCamera()` = **`Navigator.of(context).pop()`** — Analyzing
+  route pop ho kar neeche wali **`LogScreen`** (scan-frame UI, capture button)
+  reveal ho jati hai. User pehle camera-screen dekhta hai, phir khud capture-button
+  dabata hai — **seedha file-picker nahi khulta**. Plain `pop()` isliye ke Analyzing
+  route hamesha `LogScreen._capture()` se hi push hoti hai (stack: `… → LogScreen →
+  AnalyzingScreen`), to pop clean hai — stack mein purani Analyzing screen nahi
+  rehti.
+- Dono jagah (error-card `_AnalysisErrorCard` + uncertain-card `_UncertainResultCard`)
+  ka `onRetry` ab `_backToCamera`. Out-of-scope card mein Retry hai hi nahi
+  (Log Manually + Cancel). Top-right X (`_exitFlow`, `popUntil(isFirst)`) aur
+  "Log Manually" (`pushReplacement(ManualLogScreen)`) unchanged.
+
+**Tests** (`analyzing_screen_test.dart`): purana "Retry succeeds after an initial
+failure" (jo re-analyze assume karta tha) hataya. Naya group — `LogScreen →
+AnalyzingScreen` stack (`navigatorKey` se), phir "Retry" → `LogScreen` visible
+("Nutrition Scan" + "Center the dish inside the frame"), `AnalyzingScreen` stack
+se gone; non-food aur low-confidence dono ke liye. `flutter analyze` clean;
+**full frontend suite 367 pass, 0 fail**; backend untouched (116 pass).
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

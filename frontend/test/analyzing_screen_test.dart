@@ -3,10 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
 import 'package:nutrix/screens/analyzing_screen.dart';
+import 'package:nutrix/screens/log_screen.dart';
 import 'package:nutrix/services/analyze_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
 
@@ -316,44 +315,55 @@ void main() {
     expect(find.text('Could not read image file'), findsOneWidget);
   });
 
-  testWidgets('Retry succeeds after an initial failure', (tester) async {
-    var shouldFail = true;
-    final analyzeService = AnalyzeService(
-      baseUrl: 'http://localhost:8000',
-      client: MockClient((request) async {
-        if (shouldFail) {
-          return http.Response(jsonEncode({'detail': 'Internal Server Error'}), 500);
-        }
-        return http.Response(
-          jsonEncode({
-            'dish': 'aloo_mutter',
-            'weight_grams': 250,
-            'calories': 275.0,
-            'carbs': 32.5,
-            'protein': 10.0,
-            'fats': 12.5,
-            'method_used': 'plate_calibrated',
-            'source': 'secondary_estimate',
-            'confidence': 92.4,
-            'portion_size': 'large',
-            'food_ratio': 0.34,
-            'plate_detected': true,
-          }),
-          200,
-        );
-      }),
-    );
+  group('Retry -> back to the camera screen (not a re-analyze, not the file picker)', () {
+    // Stack it the way production does: LogScreen (camera) -> AnalyzingScreen.
+    final navKey = GlobalKey<NavigatorState>();
 
-    await pumpAndOpen(tester, analyzeService: analyzeService);
-    await tester.pumpAndSettle();
-    expect(find.text('Internal Server Error'), findsOneWidget);
+    Future<void> pumpFromCamera(WidgetTester tester, AnalyzeService analyzeService) async {
+      await tester.pumpWidget(MaterialApp(navigatorKey: navKey, home: const LogScreen()));
+      await tester.pumpAndSettle();
+      navKey.currentState!.push(
+        MaterialPageRoute(
+          builder: (_) => AnalyzingScreen(
+            imageBytes: _fakeImageBytes,
+            analyzeService: analyzeService,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
-    shouldFail = false;
-    await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
+    testWidgets('non-food error: "Retry" reveals the scan-frame camera screen', (tester) async {
+      await pumpFromCamera(
+        tester,
+        failingAnalyzeService(
+          statusCode: 422,
+          detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
+        ),
+      );
+      expect(find.textContaining('No food detected'), findsOneWidget);
 
-    expect(find.text('Internal Server Error'), findsNothing);
-    expect(find.text('Aloo Mutter'), findsOneWidget); // landed on Confirm & Log
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      // Back on LogScreen — scan-frame UI, capture button, NOT a picker dialog.
+      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(find.text('Center the dish inside the frame'), findsOneWidget);
+      // The Analyzing route is gone from the stack.
+      expect(find.byType(AnalyzingScreen), findsNothing);
+      expect(find.textContaining('No food detected'), findsNothing);
+    });
+
+    testWidgets('low-confidence: "Retry" also goes back to the camera screen', (tester) async {
+      await pumpFromCamera(tester, lowConfidenceAnalyzeService());
+      expect(find.textContaining('confident nahi'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(find.byType(AnalyzingScreen), findsNothing);
+    });
   });
 
   testWidgets('the top-right X on an error screen leaves the whole capture flow', (tester) async {

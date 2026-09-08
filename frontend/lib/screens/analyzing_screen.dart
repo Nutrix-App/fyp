@@ -17,15 +17,17 @@ import 'manual_log_screen.dart';
 /// on a usable result):
 ///  * **error** — non-food (422), server down, unreadable image. Shows a
 ///    message + [Log Manually] / [Retry], plus a top-right X to leave the
-///    whole capture flow.
+///    whole capture flow. [Retry] pops back to the camera screen (scan
+///    frame) — not a re-analyze of the same photo.
 ///  * **out-of-scope** — the model returned `is_recognized: false`
 ///    ("other"). Same card style as the error state, but only [Log
 ///    Manually] / [Cancel] — no Retry (a re-shot photo of the same dish
 ///    would just come back "other" again), no X.
 ///  * **uncertain** — the classifier picked a dish but flagged it
 ///    `low_confidence` (or it fell below [minConfidenceForResult]). Shows
-///    the guess + its confidence + [Log Manually] / [Retry]. Deliberately
-///    NOT a result screen: no Confirm & Log, no editable weight/macros.
+///    the guess + its confidence + [Log Manually] / [Retry] (same
+///    back-to-camera behaviour). Deliberately NOT a result screen: no
+///    Confirm & Log, no editable weight/macros.
 ///  * otherwise navigates to [ConfirmLogScreen] (recognized dish).
 class AnalyzingScreen extends StatefulWidget {
   const AnalyzingScreen({
@@ -124,6 +126,14 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
   /// Confirm & Log's post-log exit.
   void _exitFlow() => Navigator.of(context).popUntil((route) => route.isFirst);
 
+  /// "Retry" — pop back to the camera screen ([LogScreen]) that pushed
+  /// this one, so the user sees the scan-frame UI and taps capture again
+  /// themselves. Deliberately NOT a re-run of `analyzeImage` on the same
+  /// bytes (that would just reproduce the same result), and NOT a jump
+  /// straight into the file picker. A plain pop keeps the stack clean —
+  /// this Analyzing route is only ever pushed from [LogScreen].
+  void _backToCamera() => Navigator.of(context).pop();
+
   @override
   Widget build(BuildContext context) {
     final showChrome = _errorMessage != null || _uncertainResult != null;
@@ -144,13 +154,13 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
                 : _uncertainResult != null
                     ? _UncertainResultCard(
                         result: _uncertainResult!,
-                        onRetry: _runAnalysis,
+                        onRetry: _backToCamera,
                         onLogManually: _goToLogManually,
                       )
                     : _errorMessage != null
                         ? _AnalysisErrorCard(
                             message: _errorMessage!,
-                            onRetry: _runAnalysis,
+                            onRetry: _backToCamera,
                             onLogManually: _goToLogManually,
                           )
                         : const _AnalyzingBadge(),
