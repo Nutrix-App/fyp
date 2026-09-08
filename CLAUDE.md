@@ -2495,19 +2495,41 @@ stand-in, alag file taake baad mein swap asaan ho:
 
 **Cart state ("Confirm Your Meal")**:
 - Header "Confirm Your Meal" + "N items".
-- **ADDED ITEMS** — har `CartLine` ke liye ek **`AddedItemCard`** (naya reusable
-  widget, `lib/widgets/added_item_card.dart`): emoji + name + line-kcal + stepper
-  `[−] "N unit" [+]` + `✕` remove. Stepper `[−]` at qty 1 → line remove; cart
-  empty → wapas browse.
-- **"+ Add Another Item"** (`OutlinedButton.icon`) → `_addingItem = true` (browse,
-  cart preserved).
-- **MEAL TYPE** — `MealTypeChip` row; init `widget.mealType ??
-  suggestedMealSlot(now)`.
-- **Meal Total** card (`primaryLight` bg, confirm_log jaisa) — `mealTotalsFor(_cart)`
-  se calories + macros, **live** jab qty/item badle.
-- **"Log This Meal"** → snackbar only, no nav/API.
+- **ADDED ITEMS** — har `CartLine` ke liye ek **`AddedItemCard`** (reusable widget,
+  `lib/widgets/added_item_card.dart`, ab `StatefulWidget`): emoji + name + line-kcal
+  + `✕` remove, **plus** ek **plate-size selector (Small / Medium / Large chips)**
+  aur ek **editable grams `TextField`** (`suffixText: 'g'`).
+- **`CartLine {food, size, grams}`** — add karne pe default `size='medium'`,
+  `grams = food.gramsForSize('medium')` (= `gramsPerPortion`). Sizes derive:
+  `smallG = round(mediumG*0.6)`, `largeG = round(mediumG*1.6)`,
+  `largeMaxG = round(mediumG*2.2)` (reference_data.py ke small/medium/large tiers
+  ka pattern).
+- **Size chip tap** → `grams` us size ke default pe snap.
+- **Grams manually edit** (`onChanged`) → `portionFitForGrams(food, grams)` (pure,
+  midpoints between tiers) se re-classify:
+  - fit != current size (aur exceedsLarge nahi) → selector **auto-switch** us size
+    pe + floating **SnackBar** "This looks like a `<Small/Medium/Large>` portion"
+    (3s, `hideCurrentSnackBar` pehle).
+  - `grams > largeMaxG` → SnackBar "This exceeds our Large portion size", size
+    Large pe **clamp**, lekin user ki grams **honour** (sirf informational).
+  - fit == current size → koi hint nahi.
+- **"+ Add Another Item"** → browse (cart preserved).
+- **MEAL TYPE** — `MealTypeChip` row; init `widget.mealType ?? suggestedMealSlot(now)`.
+- **Meal Total** card — `mealTotalsFor(_cart)` (grams-based) se calories + macros,
+  **live** jab size/grams/item badle.
+- **"Log This Meal"** → snackbar only ("Manual logging isn't connected to the
+  backend yet." — **English**, purani Roman-Urdu string swap hui).
 
-Same dish dobara add → uski line ki `quantity++` (nayi row nahi).
+Same dish dobara add → **no-op** (already cart mein hai; size/grams card pe edit
+karo, nayi row nahi banti).
+
+### Language note
+
+App standard = **English** (dekho "messages **English**" decision, 2026-09-08).
+Manual Log ki search-placeholder ("Khana ka naam likhein..." → **"Search food..."**)
+aur log-meal snackbar ab English. Baaki Roman-Urdu strings (out-of-scope card
+"Yeh khana...", low-confidence card "confident nahi hai") user ne explicitly
+Roman-Urdu maangi thin — woh waise hi hain.
 
 ### Shared widget: `lib/widgets/meal_type_chip.dart` (naya)
 
@@ -2529,18 +2551,20 @@ navigation-argument se.
 
 ### Tests
 
-- Naya `dummy_food_data_test.dart` (13): `suggestedMealSlot` har hour-band +
+- `dummy_food_data_test.dart` (17): `suggestedMealSlot` har hour-band +
   boundaries; data integrity (har food ki known category, har category mein ≥1
   food, quick-add/suggestion names sab resolve, suggestionsForSlot 2-3);
   per-portion math + `mealTotalsFor` (single, scaled, multi-line, empty).
-- `manual_log_screen_test.dart` (16, rewrite): browse renders (search/quick-add/
+- `manual_log_screen_test.dart` (24, rewrite): browse renders (search/quick-add/
   suggestion/categories/grid); search filters grid + hides discovery; category
   chip filters + toggle-clears; "Suggested for" follows `mealType` arg; dish →
-  cart with 1 item + correct total; stepper +/- updates line + running total;
-  `[−]` at 1 removes + back to browse; multi-item total + `✕` remove updates;
-  same-dish-twice bumps qty; "Add Another Item" keeps cart; meal-type from arg /
-  from clock / chip-switch; "Log This Meal" snackbar (no nav); quick-add chip →
-  cart; Back-arrow pops.
+  cart at Medium with that weight; **Small/Large chip snaps grams + total**;
+  **grams-edit into Large band → auto-switch + "looks like a Large portion" hint**;
+  **Small-band edit → auto-switch to Small**; **grams > largeMax → "exceeds our
+  Large portion size", clamp to Large, keep grams**; in-range edit → no hint;
+  multi-item total + `✕` remove; last-item remove → browse; same-dish-again → no
+  dup; "Add Another Item" keeps cart; meal-type from arg / clock / chip-switch;
+  "Log This Meal" snackbar; quick-add chip → cart; Back-arrow pops.
 - `home_screen_test.dart`: naya "+" choice-sheet group — FAB opens sheet, FAB→Scan
   (mealType null), FAB→Manual, meal-card→Scan (carries card's mealType),
   meal-card→Manual (carries mealType), all-4-cards→Scan loop. (Purane direct
@@ -2548,8 +2572,9 @@ navigation-argument se.
 - `analyzing_screen_test.dart`: "Log Manually" tests ab `ManualLogScreen` (search
   hint) assert karte hain, `Manual logging coming soon` nahi.
 - `history_screen_test.dart`: FAB test ab choice-sheet options assert karta hai.
-- `flutter analyze` clean; **full frontend suite 385 pass, 0 fail** (Manual Log
-  redesign + dummy-data tests ke baad); **backend 116 pass** (backend untouched).
+- `flutter analyze` clean; **full frontend suite 390 pass / 3 fail** — teeno fail
+  wahi pre-existing `history_screen_test.dart` date-flakes (`git stash` se clean
+  HEAD pe bhi fail, is change se unrelated); **backend 116 pass** (untouched).
 
 ## Analyzing-Screen: Out-of-Scope ("other") State — Distinct from Non-Food
 

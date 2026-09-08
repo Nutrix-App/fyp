@@ -27,19 +27,55 @@ class DummyFood {
   final double proteinPer100g;
   final double fatsPer100g;
 
-  /// Familiar serving unit shown in the quantity stepper, e.g. "plate",
-  /// "katori", "piece", "cup".
+  /// Familiar serving noun, e.g. "plate", "katori", "piece", "cup".
   final String portionUnit;
+
+  /// The Medium serving weight. Small / Large are derived from it (same
+  /// spirit as reference_data.py's portions_g small/medium/large tiers).
   final int gramsPerPortion;
 
-  int get caloriesPerPortion => (caloriesPer100g * gramsPerPortion / 100).round();
-  double get carbsPerPortion => carbsPer100g * gramsPerPortion / 100;
-  double get proteinPerPortion => proteinPer100g * gramsPerPortion / 100;
-  double get fatsPerPortion => fatsPer100g * gramsPerPortion / 100;
+  int get smallG => (gramsPerPortion * 0.6).round();
+  int get mediumG => gramsPerPortion;
+  int get largeG => (gramsPerPortion * 1.6).round();
 
-  /// "1 plate", "2 katori", …
-  String portionLabel(int qty) => '$qty $portionUnit';
+  /// Anything above this is "bigger than our Large portion".
+  int get largeMaxG => (gramsPerPortion * 2.2).round();
+
+  int gramsForSize(String size) => switch (size) {
+        'small' => smallG,
+        'large' => largeG,
+        _ => mediumG,
+      };
+
+  int caloriesForGrams(int grams) => (caloriesPer100g * grams / 100).round();
+  double carbsForGrams(int grams) => carbsPer100g * grams / 100;
+  double proteinForGrams(int grams) => proteinPer100g * grams / 100;
+  double fatsForGrams(int grams) => fatsPer100g * grams / 100;
+
+  int get caloriesPerPortion => caloriesForGrams(mediumG);
 }
+
+/// Which plate size a manually-typed grams value best matches.
+enum PortionFit { small, medium, large, exceedsLarge }
+
+/// Classify [grams] against [food]'s Small/Medium/Large ranges. Boundaries
+/// are the midpoints between the tier weights; past [DummyFood.largeMaxG]
+/// it's [PortionFit.exceedsLarge]. Pure — unit-tested.
+PortionFit portionFitForGrams(DummyFood food, int grams) {
+  if (grams > food.largeMaxG) return PortionFit.exceedsLarge;
+  final sMid = (food.smallG + food.mediumG) / 2;
+  final mMid = (food.mediumG + food.largeG) / 2;
+  if (grams < sMid) return PortionFit.small;
+  if (grams < mMid) return PortionFit.medium;
+  return PortionFit.large;
+}
+
+const portionSizes = <String>['small', 'medium', 'large'];
+const portionSizeLabels = <String, String>{
+  'small': 'Small',
+  'medium': 'Medium',
+  'large': 'Large',
+};
 
 const foodCategories = <String>[
   'Curries',
@@ -357,17 +393,21 @@ const _slotSuggestionNames = <String, List<String>>{
 List<DummyFood> suggestionsForSlot(String slot) =>
     (_slotSuggestionNames[slot] ?? const <String>[]).map(foodByName).toList();
 
-/// One line in the manual-log cart: a food + how many portions of it.
+/// One line in the manual-log cart: a food, a plate [size]
+/// ('small'|'medium'|'large'), and the actual [grams] (defaults to that
+/// size's weight; the user can override the grams and [size] then follows
+/// via [portionFitForGrams]).
 class CartLine {
-  CartLine(this.food, [this.quantity = 1]);
+  CartLine(this.food, [this.size = 'medium']) : grams = food.gramsForSize(size);
 
   final DummyFood food;
-  int quantity;
+  String size;
+  int grams;
 
-  int get calories => food.caloriesPerPortion * quantity;
-  double get carbsG => food.carbsPerPortion * quantity;
-  double get proteinG => food.proteinPerPortion * quantity;
-  double get fatsG => food.fatsPerPortion * quantity;
+  int get calories => food.caloriesForGrams(grams);
+  double get carbsG => food.carbsForGrams(grams);
+  double get proteinG => food.proteinForGrams(grams);
+  double get fatsG => food.fatsForGrams(grams);
 }
 
 class MealTotals {

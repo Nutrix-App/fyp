@@ -72,10 +72,9 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
   void _addToCart(DummyFood food) {
     FocusScope.of(context).unfocus();
     setState(() {
-      final idx = _cart.indexWhere((l) => l.food.name == food.name);
-      if (idx >= 0) {
-        _cart[idx].quantity++;
-      } else {
+      // Already in the cart? Just show it — its size/grams are edited on
+      // the card, not by re-adding.
+      if (!_cart.any((l) => l.food.name == food.name)) {
         _cart.add(CartLine(food));
       }
       _addingItem = false;
@@ -84,25 +83,50 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
     });
   }
 
-  void _increment(CartLine line) => setState(() => line.quantity++);
-
-  void _decrement(CartLine line) => setState(() {
-        if (line.quantity > 1) {
-          line.quantity--;
-        } else {
-          _removeLine(line);
-        }
-      });
-
   void _removeLine(CartLine line) => setState(() {
         _cart.remove(line);
         if (_cart.isEmpty) _addingItem = true;
       });
 
+  /// A Small/Medium/Large chip was tapped — snap grams to that size.
+  void _selectSize(CartLine line, String size) => setState(() {
+        line.size = size;
+        line.grams = line.food.gramsForSize(size);
+      });
+
+  /// The grams field was edited. Keep the number, but re-classify the
+  /// plate size — auto-switching the selector and flashing a hint when the
+  /// typed weight matches a different size (or blows past Large).
+  void _editGrams(CartLine line, int grams) {
+    final fit = portionFitForGrams(line.food, grams);
+    setState(() {
+      line.grams = grams;
+      if (fit == PortionFit.exceedsLarge) {
+        line.size = 'large'; // clamp the selector, but honour the grams
+        _showPortionHint('This exceeds our Large portion size');
+      } else if (fit.name != line.size) {
+        line.size = fit.name;
+        _showPortionHint('This looks like a ${portionSizeLabels[fit.name]} portion');
+      }
+    });
+  }
+
+  void _showPortionHint(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+  }
+
   void _logMeal() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Backend integration baad mein hoga — abhi manual log save nahi hota.'),
+        content: Text('Manual logging isn\'t connected to the backend yet.'),
       ),
     );
   }
@@ -162,7 +186,7 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
         children: [
           AppTextField(
             controller: _searchController,
-            hint: 'Khana ka naam likhein...',
+            hint: 'Search food...',
             textInputAction: TextInputAction.search,
             suffixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
           ),
@@ -279,8 +303,8 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
             AddedItemCard(
               key: ValueKey(line.food.name),
               line: line,
-              onIncrement: () => _increment(line),
-              onDecrement: () => _decrement(line),
+              onSizeSelected: (s) => _selectSize(line, s),
+              onGramsEdited: (g) => _editGrams(line, g),
               onRemove: () => _removeLine(line),
             ),
             const SizedBox(height: 10),

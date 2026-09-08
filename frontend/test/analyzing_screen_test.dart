@@ -141,7 +141,7 @@ void main() {
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Khana ka naam likhein...'), findsOneWidget); // ManualLogScreen
+      expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen
     });
 
     testWidgets('"Cancel" pops the whole capture flow back to the launcher', (tester) async {
@@ -234,7 +234,7 @@ void main() {
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Khana ka naam likhein...'), findsOneWidget); // ManualLogScreen search
+      expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen search
     });
 
     testWidgets('the top-right X leaves the whole capture flow', (tester) async {
@@ -300,7 +300,7 @@ void main() {
 
     await tester.tap(find.text('Log Manually'));
     await tester.pumpAndSettle();
-    expect(find.text('Khana ka naam likhein...'), findsOneWidget); // ManualLogScreen search
+    expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen search
   });
 
   testWidgets('an unreadable-image 400 shows the backend\'s specific detail message', (
