@@ -19,11 +19,11 @@ import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/initials_avatar.dart';
 import '../widgets/insight_card.dart';
+import '../widgets/log_choice_sheet.dart';
 import '../widgets/macro_progress_bar.dart';
 import '../widgets/meal_card.dart';
 import 'history_screen.dart';
 import 'insights_screen.dart';
-import 'log_screen.dart';
 import 'nutribot_screen.dart';
 import 'profile_screen.dart';
 
@@ -157,12 +157,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(context, const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
+      floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.home,
         onHomeTap: () {},
@@ -439,9 +434,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           for (final meal in data.meals) ...[
             MealCard(
               meal: meal,
-              // Carry this card's meal type through the capture flow so
-              // Confirm & Log lands with "Meal Type" already set to it.
-              onAddPressed: () => _push(context, LogScreen(mealType: meal.mealType)),
+              // Same "+" choice sheet as the bottom-nav FAB, but with this
+              // card's meal type carried through whichever path is picked.
+              onAddPressed: () => showLogChoiceSheet(context, mealType: meal.mealType),
             ),
             const SizedBox(height: 12),
           ],

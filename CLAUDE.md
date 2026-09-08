@@ -100,12 +100,14 @@ lekin overall structure/flow same rakhna hai jo Figma mein hai.
 
 Splash (2s auto-skip) → Onboarding (3 screens) → Signup/Login/Forgot-Password →
 User Setup (Identity → Stats → Goal) → Home Dashboard → [Bottom nav: Home | History |
-Log(camera) | NutriBot | Profile]
+"+" (choice menu: Scan Food / Log Manually) | NutriBot | Profile]
 
 Sab screens (Flutter) ban chuki hain aur ab zyadatar real backend se connected hain (dekho
-Status Tracker). **NutriBot** bottom-nav tab hai (UI shell only, hardcoded reply — jaisa hamesha
-tha). **Nutrition Insights** ab tab nahi — Home Dashboard pe ek section hai (top-2 cards +
-"See all" → poori list standalone route ki tarah, Back-arrow se seedha Home). Dekho
+Status Tracker). Central **"+"** FAB ek choice-sheet deta hai — "Scan Food (Photo)" (camera
+flow) ya "Log Manually" (`manual_log_screen.dart`, dummy). **NutriBot** bottom-nav tab hai
+(UI shell only, hardcoded reply — jaisa hamesha tha). **Nutrition Insights** ab tab nahi —
+Home Dashboard pe ek section hai (top-2 cards + "See all" → poori list standalone route ki
+tarah, Back-arrow se seedha Home). Dekho "Bottom-Nav "+" Choice Menu + Manual Log Screen" +
 "Insights: Home-Section + Standalone Route (NutriBot Tab Restored)" section.
 
 ## Design Quality Bar (Zaroori)
@@ -2430,6 +2432,85 @@ karta hai — wahi standalone-push.
   se seedha Home (`Hi Scheeza!`). Nav-test wapas NutriBot pe.
 - `flutter analyze` clean; **full frontend suite 350 pass, 0 fail** (aaj ke run pe
   purane 3 `history_screen_test` date-flakes bhi pass); **backend 116 pass**.
+
+## Bottom-Nav "+" Choice Menu + Manual Log Screen (dummy)
+
+**Add ho gaya (2026-09-08).** Central bottom-nav FAB ab seedha camera nahi kholta —
+pehle ek choice-menu deता hai. Aur ek naya **Manual Log** screen ban gaya (dummy
+data pe — koi dataset/backend abhi nahi).
+
+### FAB → choice sheet (`lib/widgets/log_choice_sheet.dart`)
+
+- Naya `LogChoiceFab` widget — FAB icon ab `Icons.camera_alt_rounded` se **`Icons.add_rounded`** (plain "+").
+- Tap → `showLogChoiceSheet(context, {mealType})` — History ke filter-sheet jaisa
+  hi `showModalBottomSheet` (rounded-top, `SafeArea > Column(min)`, `AppTextStyles.heading`
+  title "Add a meal") — 2 `ListTile` options:
+  - **"Scan Food (Photo)"** (camera icon) → `LogScreen(mealType:)` push (existing camera flow).
+  - **"Log Manually"** (pencil icon) → `ManualLogScreen(mealType:)` push.
+- **Meal-type carry-forward**: Home Dashboard ke meal-card "+" (jaise "Lunch" ka)
+  ab `showLogChoiceSheet(context, mealType: meal.mealType)` call karta hai (pehle
+  seedha `LogScreen` push karta tha) — user Scan chune ya Manual, dono paths mein
+  `mealType` navigation-argument se aage jata hai.
+- Sab **9 nav-bar screens** (home / history / profile / reminders / account_security /
+  change_email / change_password / stats_edit / nutribot) ka purana inline
+  `FloatingActionButton(...camera...)` → `const LogChoiceFab()` (unka `import
+  'log_screen.dart'` bhi `log_choice_sheet.dart` se replace hua).
+
+### `lib/screens/manual_log_screen.dart` (naya, DUMMY)
+
+`log_manually_screen.dart` (purana "coming soon" placeholder) **delete** — yeh uski
+poori jagah leta hai. `LogManuallyScreen` → `ManualLogScreen`.
+
+- **Header**: Back-arrow (`Navigator.pop()`) + "Log Manually" (`AppTextStyles.heading`,
+  Expanded+ellipsis).
+- **Search state**: `AppTextField` ("Khana ka naam likhein...", search action) +
+  controller-listener se live typeahead. Filtered list = `_dummyDishes` (20 dishes,
+  in-scope 10 + out-of-scope 10 jaise Haleem/Nihari/Chapli-Kabab/Samosa/Rasgulla),
+  har ek `{name, calPer100, carbs/protein/fatsPer100}` **hardcoded**. Empty query →
+  poori list; no-match → "No dishes match ..." message.
+- **Detail state** (dish select karne par): dish-name + "Change" button (wapas
+  search); **QUANTITY** = 3 `MealTypeChip` presets (Small/Medium/Large = 100/200/300g)
+  + ek "Grams" `AppTextField` (digits-only), dono two-way synced; **Estimated
+  Nutrition** card (`primaryLight` bg, confirm_log jaisa) — `per100 * grams/100`
+  dummy-calc; **MEAL TYPE** = `MealTypeChip` row (`widget.mealType` se pre-selected,
+  warna 'dinner'); **"Log This Meal"** → sirf snackbar ("Backend integration baad
+  mein hoga — abhi manual log save nahi hota"), koi API-call / navigation nahi.
+
+### Shared widget: `lib/widgets/meal_type_chip.dart` (naya)
+
+`confirm_log_screen.dart` ka private `_MealTypeChip` + `_mealTypes` map yahan
+extract hue — `MealTypeChip` + `kMealTypeLabels`. `confirm_log_screen.dart` ab
+inhi ko use karta hai (behaviour/look identical). `reminders_screen.dart` ka apna
+`_MealTypeChip` abhi chhoda (out of scope).
+
+### Navigation — Manual Log ab 3 jagah se
+
+1. Bottom-nav "+" menu ka "Log Manually".
+2. Analyzing-screen ka non-food (422) error-card ka "Log Manually" (pehle
+   placeholder tha).
+3. Analyzing-screen ka low-confidence "uncertain-result" card ka "Log Manually"
+   (pehle placeholder tha).
+Teeno `ManualLogScreen(mealType: ...)` par jaate hain — error/uncertain paths
+`AnalyzingScreen.mealType` forward karte hain (`pushReplacement`), FAB-menu
+navigation-argument se.
+
+### Tests
+
+- Naya `manual_log_screen_test.dart` (11): search-state + list, typeahead filter,
+  no-match, dish-select → detail sections, quantity presets + custom-grams recompute,
+  "Change" wapas search, `mealType` pre-select (+ default Dinner), chip switch,
+  "Log This Meal" snackbar (no nav), Back-arrow pops.
+- `home_screen_test.dart`: naya "+" choice-sheet group — FAB opens sheet, FAB→Scan
+  (mealType null), FAB→Manual, meal-card→Scan (carries card's mealType),
+  meal-card→Manual (carries mealType), all-4-cards→Scan loop. (Purane direct
+  meal-card→LogScreen tests replace hue; FAB→camera test hata.)
+- `analyzing_screen_test.dart`: "Log Manually" tests ab `ManualLogScreen` (search
+  hint) assert karte hain, `Manual logging coming soon` nahi.
+- `history_screen_test.dart`: FAB test ab choice-sheet options assert karta hai.
+- `flutter analyze` clean; **full frontend suite 363 pass, 0 fail**; **backend 116
+  pass** (backend untouched).
+
+## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
 - [x] UNet trained

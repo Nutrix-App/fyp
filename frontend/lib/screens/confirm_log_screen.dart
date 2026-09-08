@@ -10,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
+import '../widgets/meal_type_chip.dart';
 
 /// Post-analysis confirm/edit screen — design/confirm and log.png.
 /// Loaded with a dummy AnalysisResult shaped exactly like ml_service's
@@ -52,14 +53,6 @@ class ConfirmLogScreen extends StatefulWidget {
   State<ConfirmLogScreen> createState() => _ConfirmLogScreenState();
 }
 
-// Keys match backend/models/MealLog.js's mealType enum.
-const _mealTypes = {
-  'breakfast': 'Breakfast',
-  'lunch': 'Lunch',
-  'dinner': 'Dinner',
-  'snack': 'Snack',
-};
-
 /// Selected when the flow was started from the generic camera FAB rather
 /// than a specific Home meal card (unchanged historic behaviour).
 const _defaultMealType = 'dinner';
@@ -81,7 +74,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     _result = widget.initialResult ?? dummyAnalysisResult;
     // Pre-select the meal type from the Home card that started this flow;
     // ignore anything that isn't one of the four known keys.
-    _mealType = _mealTypes.containsKey(widget.initialMealType)
+    _mealType = kMealTypeLabels.containsKey(widget.initialMealType)
         ? widget.initialMealType!
         : _defaultMealType;
   }
@@ -443,8 +436,8 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         spacing: 10,
                         runSpacing: 10,
                         children: [
-                          for (final entry in _mealTypes.entries)
-                            _MealTypeChip(
+                          for (final entry in kMealTypeLabels.entries)
+                            MealTypeChip(
                               label: entry.value,
                               selected: _mealType == entry.key,
                               onTap: () => setState(() => _mealType = entry.key),
@@ -576,38 +569,6 @@ class _RoundIconButton extends StatelessWidget {
     );
   }
 }
-
-class _MealTypeChip extends StatelessWidget {
-  const _MealTypeChip({required this.label, required this.selected, required this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 
 class _MacroLabel extends StatelessWidget {
   const _MacroLabel({required this.label, required this.value});

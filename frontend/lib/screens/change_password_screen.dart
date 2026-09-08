@@ -12,7 +12,7 @@ import '../widgets/app_text_field.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import 'history_screen.dart';
-import 'log_screen.dart';
+import '../widgets/log_choice_sheet.dart';
 import 'nutribot_screen.dart';
 
 /// Account & Security -> "Change Password". New screen (2026-08-22) — the
@@ -138,12 +138,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(context, const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
+      floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

@@ -239,13 +239,19 @@ void main() {
     expect(find.text('Open'), findsOneWidget);
   });
 
-  testWidgets('FAB navigates to the Log placeholder screen', (tester) async {
+  testWidgets('the "+" FAB opens the log choice sheet', (tester) async {
     await pumpTallAndOpen(tester);
 
-    await tester.tap(find.byIcon(Icons.camera_alt_rounded));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingActionButton),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Nutrition Scan'), findsOneWidget);
+    expect(find.text('Scan Food (Photo)'), findsOneWidget);
+    expect(find.text('Log Manually'), findsOneWidget);
   });
 
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {

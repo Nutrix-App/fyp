@@ -21,7 +21,7 @@ import '../widgets/settings_row.dart';
 import 'account_security_screen.dart';
 import 'history_screen.dart';
 import 'legal_document_screen.dart';
-import 'log_screen.dart';
+import '../widgets/log_choice_sheet.dart';
 import 'login_screen.dart';
 import 'nutribot_screen.dart';
 import 'reminders_screen.dart';
@@ -181,12 +181,7 @@ class ProfileScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(context, const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
+      floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

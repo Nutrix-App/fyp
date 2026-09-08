@@ -11,7 +11,7 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import 'history_screen.dart';
-import 'log_screen.dart';
+import '../widgets/log_choice_sheet.dart';
 import 'profile_screen.dart';
 
 const _staticReply = 'NutriBot abhi development mein hai — jald aa raha hai!';
@@ -122,12 +122,7 @@ class _NutriBotScreenState extends State<NutriBotScreen> {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(context, const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
+      floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.nutriBot,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

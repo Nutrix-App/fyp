@@ -11,7 +11,7 @@ import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
-import 'log_screen.dart';
+import '../widgets/log_choice_sheet.dart';
 import 'nutribot_screen.dart';
 
 class StatsEditScreen extends StatefulWidget {
@@ -301,12 +301,7 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(context, const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
+      floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.profile,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

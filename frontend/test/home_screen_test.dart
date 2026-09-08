@@ -13,9 +13,11 @@ import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/home_screen.dart';
 import 'package:nutrix/screens/log_screen.dart';
+import 'package:nutrix/screens/manual_log_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
+import 'package:nutrix/widgets/meal_card.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
@@ -214,54 +216,96 @@ void main() {
     expect(find.text('Not logged yet'), findsNWidgets(4));
   });
 
-  testWidgets("not-logged meal cards' + button navigates to the Log screen", (
-    tester,
-  ) async {
-    await pumpTall(tester);
+  group('the "+" choice sheet (bottom-nav FAB and meal-card quick-add)', () {
+    // The meal-card "+" icons and the FAB all use Icons.add_rounded — scope
+    // the finder so tests target the right one.
+    Finder mealCardAdd(int index) => find.descendant(
+      of: find.byType(MealCard).at(index),
+      matching: find.byIcon(Icons.add_rounded),
+    );
+    final fabAdd = find.descendant(
+      of: find.byType(FloatingActionButton),
+      matching: find.byIcon(Icons.add_rounded),
+    );
 
-    // Dinner and Snack are both "not logged yet" and each render a "+"
-    // quick-add button (Breakfast/Lunch are already logged, no button).
-    final addButtons = find.byIcon(Icons.add_rounded);
-    expect(addButtons, findsNWidgets(2));
+    testWidgets('the FAB opens a sheet with both options', (tester) async {
+      await pumpTall(tester);
 
-    await tester.tap(addButtons.first); // Dinner's +
-    await tester.pumpAndSettle();
-    expect(find.text('Nutrition Scan'), findsOneWidget);
-    // The card's meal type rides along into the capture flow.
-    expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, 'dinner');
-  });
-
-  testWidgets("Snack card's + button navigates to the Log screen with its meal type", (
-    tester,
-  ) async {
-    await pumpTall(tester);
-
-    await tester.tap(find.byIcon(Icons.add_rounded).last); // Snack's +
-    await tester.pumpAndSettle();
-    expect(find.text('Nutrition Scan'), findsOneWidget);
-    expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, 'snack');
-  });
-
-  testWidgets("every meal card's + button carries its own meal type", (tester) async {
-    // Nothing logged -> all four cards render a "+" in
-    // breakfast/lunch/dinner/snack order.
-    await pumpTall(tester, mealService: fakeMealService(meals: const []));
-
-    const expected = ['breakfast', 'lunch', 'dinner', 'snack'];
-    final addButtons = find.byIcon(Icons.add_rounded);
-    expect(addButtons, findsNWidgets(4));
-
-    for (var i = 0; i < expected.length; i++) {
-      await tester.tap(addButtons.at(i));
+      await tester.tap(fabAdd);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<LogScreen>(find.byType(LogScreen)).mealType,
-        expected[i],
-        reason: 'card #$i should start the flow as ${expected[i]}',
-      );
-      await tester.tap(find.byIcon(Icons.close_rounded)); // LogScreen's close
+
+      expect(find.text('Scan Food (Photo)'), findsOneWidget);
+      expect(find.text('Log Manually'), findsOneWidget);
+    });
+
+    testWidgets('FAB -> "Scan Food" opens the camera flow with no meal type', (tester) async {
+      await pumpTall(tester);
+
+      await tester.tap(fabAdd);
       await tester.pumpAndSettle();
-    }
+      await tester.tap(find.text('Scan Food (Photo)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, isNull);
+    });
+
+    testWidgets('FAB -> "Log Manually" opens the manual-log screen', (tester) async {
+      await pumpTall(tester);
+
+      await tester.tap(fabAdd);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Khana ka naam likhein...'), findsOneWidget);
+      expect(tester.widget<ManualLogScreen>(find.byType(ManualLogScreen)).mealType, isNull);
+    });
+
+    testWidgets('a meal-card "+" -> "Scan Food" carries that card\'s meal type', (tester) async {
+      await pumpTall(tester); // Dinner + Snack are the two not-logged cards (index 2, 3)
+
+      await tester.tap(mealCardAdd(2)); // Dinner card
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan Food (Photo)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, 'dinner');
+    });
+
+    testWidgets('a meal-card "+" -> "Log Manually" carries that card\'s meal type', (tester) async {
+      await pumpTall(tester);
+
+      await tester.tap(mealCardAdd(3)); // Snack card
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Khana ka naam likhein...'), findsOneWidget);
+      expect(tester.widget<ManualLogScreen>(find.byType(ManualLogScreen)).mealType, 'snack');
+    });
+
+    testWidgets("every meal card's \"+\" -> Scan carries its own meal type", (tester) async {
+      await pumpTall(tester, mealService: fakeMealService(meals: const []));
+
+      const expected = ['breakfast', 'lunch', 'dinner', 'snack'];
+      expect(find.byType(MealCard), findsNWidgets(4));
+
+      for (var i = 0; i < expected.length; i++) {
+        await tester.tap(mealCardAdd(i));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Scan Food (Photo)'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<LogScreen>(find.byType(LogScreen)).mealType,
+          expected[i],
+          reason: 'card #$i should start the flow as ${expected[i]}',
+        );
+        await tester.tap(find.byIcon(Icons.close_rounded)); // LogScreen's close
+        await tester.pumpAndSettle();
+      }
+    });
   });
 
   testWidgets('History nav item navigates to the History screen', (tester) async {
@@ -272,13 +316,6 @@ void main() {
     expect(find.text('Weekly Progress'), findsOneWidget);
   });
 
-  testWidgets('FAB navigates to the Log placeholder screen', (tester) async {
-    await pumpTall(tester);
-
-    await tester.tap(find.byIcon(Icons.camera_alt_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('Nutrition Scan'), findsOneWidget);
-  });
 
   testWidgets('NutriBot and Profile nav items navigate correctly', (tester) async {
     await pumpTall(tester);

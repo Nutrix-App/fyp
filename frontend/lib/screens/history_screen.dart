@@ -19,7 +19,7 @@ import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import '../widgets/log_entry_card.dart';
 import '../widgets/weekly_progress_chart.dart';
-import 'log_screen.dart';
+import '../widgets/log_choice_sheet.dart';
 import 'nutribot_screen.dart';
 import 'profile_screen.dart';
 
@@ -183,12 +183,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
+      floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.history,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

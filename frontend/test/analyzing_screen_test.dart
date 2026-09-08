@@ -185,14 +185,14 @@ void main() {
       expect(find.text('Log Manually'), findsOneWidget);
     });
 
-    testWidgets('"Log Manually" from the uncertain card goes to the placeholder', (tester) async {
+    testWidgets('"Log Manually" from the uncertain card opens the manual-log screen', (tester) async {
       await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Manual logging coming soon'), findsOneWidget);
+      expect(find.text('Khana ka naam likhein...'), findsOneWidget); // ManualLogScreen search
     });
 
     testWidgets('the top-right X leaves the whole capture flow', (tester) async {
@@ -244,7 +244,7 @@ void main() {
     },
   );
 
-  testWidgets('the no-food error screen: X exits the flow, "Log Manually" opens the placeholder', (
+  testWidgets('the no-food error screen: "Log Manually" opens the manual-log screen', (
     tester,
   ) async {
     await pumpAndOpen(
@@ -258,7 +258,7 @@ void main() {
 
     await tester.tap(find.text('Log Manually'));
     await tester.pumpAndSettle();
-    expect(find.text('Manual logging coming soon'), findsOneWidget);
+    expect(find.text('Khana ka naam likhein...'), findsOneWidget); // ManualLogScreen search
   });
 
   testWidgets('an unreadable-image 400 shows the backend\'s specific detail message', (

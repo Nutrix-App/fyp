@@ -7,7 +7,7 @@ import '../services/analyze_service.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../theme/app_colors.dart';
 import 'confirm_log_screen.dart';
-import 'log_manually_screen.dart';
+import 'manual_log_screen.dart';
 
 /// Analyzing/loading step between Capture and Result — calls ml_service's
 /// real `POST /analyze` while showing this UI (see CLAUDE.md's "Camera/Log
@@ -102,11 +102,11 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     );
   }
 
-  /// Placeholder navigation — the real manual-entry form is a separate
-  /// screen that isn't built yet (see [LogManuallyScreen]).
+  /// Opens the manual meal-entry screen, carrying the meal-type context
+  /// forward (same [ManualLogScreen] the bottom-nav "+" menu reaches).
   void _goToLogManually() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const LogManuallyScreen()),
+      MaterialPageRoute(builder: (_) => ManualLogScreen(mealType: widget.mealType)),
     );
   }
 
