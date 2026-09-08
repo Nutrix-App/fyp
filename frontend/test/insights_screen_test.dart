@@ -6,7 +6,6 @@ import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/insights_screen.dart';
 import 'package:nutrix/services/insights_service.dart';
-import 'package:nutrix/widgets/initials_avatar.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_token_storage.dart';
@@ -37,7 +36,7 @@ void main() {
   testWidgets('shows the header, subtitle, and fetched insight cards', (tester) async {
     await pumpTall(tester, providerWith(fakeInsightsService()));
 
-    expect(find.text('Insights'), findsWidgets); // header + bottom-nav label
+    expect(find.text('Insights'), findsOneWidget); // top-bar title
     expect(find.text("Based on the meals you've logged"), findsOneWidget);
     expect(find.textContaining('low on protein today'), findsOneWidget);
   });
@@ -105,12 +104,46 @@ void main() {
     expect(find.textContaining('low on protein today'), findsOneWidget);
   });
 
-  testWidgets('the top-bar avatar navigates to Profile', (tester) async {
-    await pumpTall(tester, providerWith(fakeInsightsService()));
+  testWidgets('the top-bar Back arrow pops the screen (straight back to where it was pushed from)', (
+    tester,
+  ) async {
+    final provider = providerWith(fakeInsightsService());
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.tap(find.byType(InitialsAvatar));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider<InsightsProvider>.value(value: provider),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const InsightsScreen()),
+                  ),
+                  child: const Text('Open Insights'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Insights'));
+    await tester.pumpAndSettle();
+    expect(find.text("Based on the meals you've logged"), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
 
-    expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
+    expect(find.text('Open Insights'), findsOneWidget); // back on the launcher
+    expect(find.text("Based on the meals you've logged"), findsNothing);
   });
 }

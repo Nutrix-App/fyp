@@ -26,9 +26,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       illustrationBuilder: (context) => const ScanIllustration(),
     ),
     OnboardingPage(
-      title: 'Smart Nutrition Insights',
+      title: 'Your AI Dietitian',
       subtitle:
-          'NutriX reviews what you log and gives you simple, personalised tips — when to add more protein, when to eat lighter tomorrow.',
+          'Chat with NutriBot anytime to get recipe ideas, track meals via text, or ask health-related questions.',
       illustrationBuilder: (context) => const ChatIllustration(),
     ),
     OnboardingPage(

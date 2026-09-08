@@ -1,29 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../navigation/route_names.dart';
 import '../providers/insights_provider.dart';
-import '../providers/profile_provider.dart';
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/app_bottom_nav.dart';
-import '../widgets/initials_avatar.dart';
 import '../widgets/insight_card.dart';
-import 'history_screen.dart';
-import 'log_screen.dart';
-import 'profile_screen.dart';
 
-/// The "Insights" tab (was the NutriBot chat placeholder). Rule-based
-/// nutrition suggestions from `GET /api/insights` — the backend compares
-/// the user's logged meals against their calorie/macro goals with plain
-/// threshold rules (no chat, no AI) and returns a short list of cards.
+/// The full "Nutrition Insights" list. NOT a bottom-nav tab — it's a
+/// standalone route pushed from the Home dashboard's "Insights" section
+/// ("See all"). Rule-based nutrition suggestions from `GET /api/insights`:
+/// the backend compares the user's logged meals against their
+/// calorie/macro goals with plain threshold rules (no chat, no AI) and
+/// returns a short list of cards.
+///
+/// The top-bar Back arrow pops straight back to Home (`Navigator.pop()`) —
+/// this screen is always exactly one push deep, so nothing else can sit
+/// in between.
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key, this.mealService, this.tokenStorage});
 
-  /// Forwarded to History/Profile (which eager-fetch on open), same DI
-  /// chain as the other tab screens — not used by this screen itself.
+  /// Kept for call-site symmetry with the tab screens (Home forwards its
+  /// own instances) — not used by this screen itself.
   final MealService? mealService;
   final TokenStorage? tokenStorage;
 
@@ -42,82 +41,32 @@ class _InsightsScreenState extends State<InsightsScreen> {
     });
   }
 
-  void _push(BuildContext context, Widget screen, {String? name}) {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        settings: name != null ? RouteSettings(name: name) : null,
-        transitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, animation, __) => screen,
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final profile = context.watch<ProfileProvider>().profile;
-
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _push(context, const LogScreen()),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-      ),
-      bottomNavigationBar: AppBottomNav(
-        current: AppTab.insights,
-        onHomeTap: () =>
-            Navigator.of(context).popUntil((route) => route.isFirst),
-        onHistoryTap: () => _push(
-          context,
-          HistoryScreen(
-            mealService: widget.mealService,
-            tokenStorage: widget.tokenStorage,
-          ),
-        ),
-        onInsightsTap: () {},
-        onProfileTap: () => _push(
-          context,
-          ProfileScreen(
-            mealService: widget.mealService,
-            tokenStorage: widget.tokenStorage,
-          ),
-          name: profileRouteName,
-        ),
-      ),
       body: SafeArea(
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              padding: const EdgeInsets.fromLTRB(8, 8, 20, 0),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Insights', style: AppTextStyles.logo),
-                  InkWell(
-                    onTap: () => _push(
-                      context,
-                      ProfileScreen(
-                        mealService: widget.mealService,
-                        tokenStorage: widget.tokenStorage,
-                      ),
-                    ),
-                    customBorder: const CircleBorder(),
-                    child: InitialsAvatar(
-                      name: profile.name,
-                      photoBytes: context.watch<ProfileProvider>().photoBytes,
-                    ),
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    color: AppColors.textPrimaryOf(context),
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
+                  const SizedBox(width: 4),
+                  const Text('Insights', style: AppTextStyles.logo),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               child: Text(
                 'Based on the meals you\'ve logged',
                 style: TextStyle(

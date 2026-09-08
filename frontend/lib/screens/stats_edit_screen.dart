@@ -12,12 +12,12 @@ import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
 import 'log_screen.dart';
-import 'insights_screen.dart';
+import 'nutribot_screen.dart';
 
 class StatsEditScreen extends StatefulWidget {
   const StatsEditScreen({super.key, this.mealService, this.tokenStorage});
 
-  /// Forwarded to History/Insights (which eager-fetch on open), same
+  /// Forwarded to History/NutriBot (which eager-fetch on open), same
   /// reasoning as HomeScreen's own DI chain.
   final MealService? mealService;
   final TokenStorage? tokenStorage;
@@ -314,9 +314,9 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
           context,
           HistoryScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
-        onInsightsTap: () => _push(
+        onNutriBotTap: () => _push(
           context,
-          InsightsScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
         onProfileTap: () =>
             Navigator.of(context).popUntil((route) => route.settings.name == profileRouteName),

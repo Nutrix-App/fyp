@@ -8,11 +8,13 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/splash_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 
+import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
@@ -32,6 +34,13 @@ void main() {
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      // HomeScreen (a possible Splash destination) eager-loads insights.
+      ChangeNotifierProvider(
+        create: (_) => InsightsProvider(
+          service: fakeInsightsService(insights: const []),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
     ],
     child: MaterialApp(
       home: SplashScreen(

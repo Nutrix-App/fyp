@@ -22,8 +22,9 @@ import '../widgets/insight_card.dart';
 import '../widgets/macro_progress_bar.dart';
 import '../widgets/meal_card.dart';
 import 'history_screen.dart';
-import 'log_screen.dart';
 import 'insights_screen.dart';
+import 'log_screen.dart';
+import 'nutribot_screen.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -169,9 +170,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           context,
           HistoryScreen(mealService: _mealService, tokenStorage: _tokenStorage),
         ),
-        onInsightsTap: () => _push(
+        onNutriBotTap: () => _push(
           context,
-          InsightsScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+          NutriBotScreen(mealService: _mealService, tokenStorage: _tokenStorage),
         ),
         onProfileTap: () => _push(
           context,

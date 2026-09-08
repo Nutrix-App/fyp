@@ -24,9 +24,15 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 - Profile/settings
 - **Nutrition Insights** — rule-based suggestion cards from logged meals vs. goals (see "Rule-Based Nutrition Insights" section below)
 
-**NutriBot chatbot = SCRAPPED.** The old "NutriBot" chat placeholder was replaced (2026-09-08) with a
-**rule-based Insights feature** — no LLM, no chat UI. The "NutriBot" bottom-nav tab is now the "Insights"
-tab. Details in the "Rule-Based Nutrition Insights (Replaced NutriBot Tab)" section below.
+**NutriBot chatbot = FUTURE feature, UI shell only** (chat bubbles, suggested prompts, input bar; every
+message gets one hardcoded reply "NutriBot abhi development mein hai — jald aa raha hai!"). It stays a
+bottom-nav tab.
+
+**Nutrition Insights ≠ NutriBot's replacement.** Teammate ne pehle NutriBot ko Insights se replace kar diya
+tha (commit `8dc20d1`), lekin **2026-09-08 ko restructure hua**: NutriBot wapas nav-tab hai, aur Insights
+ab **Home dashboard ka ek section** hai (top-2 cards + "See all"), jahan se poori list ek **standalone
+route** ki tarah khulti hai — koi bottom-nav tab nahi. Dekho "Rule-Based Nutrition Insights" +
+"Insights: Home-Section + Standalone Route (NutriBot Tab Restored)" sections.
 
 ## Tech Stack (Confirmed — Purane SDS document se DIFFERENT hai, woh outdated hai)
 
@@ -94,12 +100,13 @@ lekin overall structure/flow same rakhna hai jo Figma mein hai.
 
 Splash (2s auto-skip) → Onboarding (3 screens) → Signup/Login/Forgot-Password →
 User Setup (Identity → Stats → Goal) → Home Dashboard → [Bottom nav: Home | History |
-Log(camera) | Insights | Profile]
+Log(camera) | NutriBot | Profile]
 
 Sab screens (Flutter) ban chuki hain aur ab zyadatar real backend se connected hain (dekho
-Status Tracker). Purana **NutriBot chat placeholder scrap ho gaya (2026-09-08)** — us bottom-nav
-slot mein ab **Insights** tab hai (rule-based nutrition suggestion cards, `GET /api/insights` se).
-Koi chat-bubble UI / LLM nahi. Dekho "Rule-Based Nutrition Insights (Replaced NutriBot Tab)" section.
+Status Tracker). **NutriBot** bottom-nav tab hai (UI shell only, hardcoded reply — jaisa hamesha
+tha). **Nutrition Insights** ab tab nahi — Home Dashboard pe ek section hai (top-2 cards +
+"See all" → poori list standalone route ki tarah, Back-arrow se seedha Home). Dekho
+"Insights: Home-Section + Standalone Route (NutriBot Tab Restored)" section.
 
 ## Design Quality Bar (Zaroori)
 
@@ -2282,13 +2289,22 @@ clean `master` pe bhi fail; is change se unrelated).
 
 ## Rule-Based Nutrition Insights (Replaced NutriBot Tab)
 
+> **⚠️ FRONTEND STRUCTURE SUPERSEDED (2026-09-08, same day).** Yeh section as-written
+> teammate ke original commit (`8dc20d1`) ko describe karta hai jisme NutriBot tab ko
+> Insights tab se replace kiya gaya tha. Baad mein restructure hua — **NutriBot tab
+> wapas aa gaya, Insights ab tab nahi**. Neeche wali "Insights: Home-Section +
+> Standalone Route (NutriBot Tab Restored)" section authoritative hai frontend
+> structure ke liye. **Backend (yeh section ka "### Backend" part) unchanged aur
+> valid hai** — `/api/insights`, `healthMetrics.js`, `insightRules.js`, 116 tests.
+
 **Ban gaya (2026-09-08).** NutriBot chat placeholder (chat bubbles + hardcoded reply)
 ko poori tarah **replace** kar diya ek **rule-based nutrition Insights feature** se —
 koi LLM/AI/chat nahi, sirf if-else threshold rules logged meals pe. FYP core feature,
 1-month deadline ke hisab se jaan-boojh kar simple + defensible rakha.
 
 **Decisions (user, 2026-09-08):** goal-math Node mein port; messages **English**;
-NutriBot tab → "Insights" tab **plus** Home dashboard pe ek section.
+~~NutriBot tab → "Insights" tab **plus** Home dashboard pe ek section~~ → **restructured**:
+NutriBot tab restored, Insights sirf Home section + standalone route.
 
 ### Backend (Node/Express)
 
@@ -2355,7 +2371,65 @@ NutriBot tab → "Insights" tab **plus** Home dashboard pe ek section.
   se extend karna hoga; abhi sirf kcal+3 macros track hote hain.
 - ChatLog-style persistence (insights history) — abhi har call fresh compute hota hai.
 
-## Status Tracker
+## Insights: Home-Section + Standalone Route (NutriBot Tab Restored)
+
+**Restructure (2026-09-08).** Teammate ke `8dc20d1` merge ke baad user ne DONO
+features chahe, lekin alag structure mein: NutriBot bhi, Insights bhi — **magar
+Insights bottom-nav tab nahi**.
+
+### 1. NutriBot restored
+`nutribot_screen.dart`, `models/chat_message.dart`, `test/nutribot_screen_test.dart`
+git history se (`8dc20d1^` = `54223d2`) waise hi restore kiye jaise pehle the —
+UI-shell only (chat bubbles, suggested prompts, input bar, hardcoded
+`_staticReply`), koi backend/LLM nahi.
+
+### 2. Insights backend — SAB RAKHA, kuch delete nahi
+`/api/insights`, `insightsController.js`, `insightsRoutes.js`, `healthMetrics.js`,
+`insightRules.js`, teeno backend test files — untouched. **116 backend tests pass.**
+
+### 3. Bottom-nav wapas 5 original tabs
+`app_bottom_nav.dart` `54223d2` pe revert: `AppTab.nutriBot` / `onNutriBotTap` /
+`Icons.smart_toy_outlined` / label "NutriBot" wapas. `AppTab.insights` /
+`onInsightsTap` gone. 8 nav-bar screens (`account_security` / `change_email` /
+`change_password` / `history` / `profile` / `reminders` / `stats_edit` /
+`onboarding_screen`) `54223d2` pe revert → dobara `NutriBotScreen` pe navigate karte
+hain. Onboarding page-2 copy wapas "Your AI Dietitian" / NutriBot wording pe.
+
+### 4. Home "Insights" section — RAKHA
+`home_screen.dart` mein teammate ka Insights section (achievement banner ke baad,
+`InsightsProvider.topInsights(2)` + "See all" agar `insights.length > 2`) as-is
+raha. `_loadDashboard()` ka `unawaited(context.read<InsightsProvider>().load())`
+bhi raha (didPopNext pe refresh). Sirf bottom-nav callback `onInsightsTap` →
+`onNutriBotTap` (→ `NutriBotScreen`) revert hua. `main.dart` ka `InsightsProvider`
+MultiProvider registration raha.
+
+### 5. InsightsScreen — ab standalone route, tab nahi
+`insights_screen.dart` rewrite: **`AppBottomNav` + camera-FAB hata diye** (tab
+affordances the), top-bar avatar bhi hata diya. Ab top-bar = **Back-arrow
+(`Icons.arrow_back_rounded`) + "Insights" title**. Back-arrow `Navigator.of(context).pop()`
+karta hai — screen hamesha exactly ek push deep hoti hai (Home ke "See all" se),
+isliye pop seedha Home Dashboard pe le jata hai, beech mein kuch nahi. Card list /
+pull-to-refresh / loading-empty-error states / `initState` `load()` — sab bache.
+Home ka "See all" `_push(context, InsightsScreen(...))` (PageRouteBuilder fade)
+karta hai — wahi standalone-push.
+
+### Tests
+- `nutribot_screen_test.dart` restored (6 tests).
+- `bottom_nav_navigation_test.dart` / `onboarding_screen_test.dart` `54223d2` pe
+  revert, phir `bottom_nav` mein `InsightsProvider` (fake) wiring re-add (Home ab
+  usay eager-load karta hai).
+- **6 test files ko `InsightsProvider` (fake-backed) chahiye** jahan woh HomeScreen
+  render karti hain — `home_screen_test`, `bottom_nav_navigation_test`,
+  `login_screen_test`, `signup_screen_test`, `splash_screen_test`,
+  `user_setup_screen_test` — sabme add kiya. (Teammate ne sirf pehle 2 update kiye
+  the, baaki 4 uske commit pe toot rahe the.)
+- `insights_screen_test.dart`: "avatar → Profile" test hata kar "Back-arrow pops
+  straight back to launcher" test; header ab `findsOneWidget` (nav-label gaya).
+- `home_screen_test.dart`: naya group — Insights section top-2 + "See all" dikhta
+  hai, "See all" standalone list kholta hai (3rd card + Back-arrow visible), Back
+  se seedha Home (`Hi Scheeza!`). Nav-test wapas NutriBot pe.
+- `flutter analyze` clean; **full frontend suite 350 pass, 0 fail** (aaj ke run pe
+  purane 3 `history_screen_test` date-flakes bhi pass); **backend 116 pass**.
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
 - [x] UNet trained
@@ -2366,7 +2440,7 @@ NutriBot tab → "Insights" tab **plus** Home dashboard pe ek section.
 - [x] Phase 3 — Frontend screens (Flutter): Splash, Onboarding, Signup/Login/Forgot-Password,
       User Setup, Home Dashboard, History, Camera capture (Log -> Analyzing -> Confirm & Log),
       Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
-      (UI shell only — **baad mein Insights feature se replace ho gaya, 2026-09-08**). Sab
+      (UI shell only — hardcoded reply, koi backend/LLM nahi; nav-tab hai). Sab
       Provider-backed dummy/static data pe bani thin, koi backend call nahi.
 - [x] Backend setup — **DECISION**: Node backend ml_service ko internally
       call NAHI karta (purana plan tha, kabhi implement nahi hua) —
@@ -2390,9 +2464,11 @@ NutriBot tab → "Insights" tab **plus** Home dashboard pe ek section.
       2FA/biometrics/reminders (backend mein exist hi nahi karte abhi),
       profile-photo upload (local-state only, no Cloudinary/backend
       storage — see below).
-- [x] **Nutrition Insights feature (2026-09-08)** — NutriBot chat placeholder scrapped,
-      replaced with a rule-based Insights tab + Home section. `GET /api/insights`
-      (Node), `healthMetrics.js` + `insightRules.js` utils, `InsightsService`/
-      `InsightsProvider`/`InsightsScreen`/`InsightCard` (Flutter). No LLM. Dekho
-      "Rule-Based Nutrition Insights (Replaced NutriBot Tab)" section above.
+- [x] **Nutrition Insights feature (2026-09-08)** — rule-based suggestion cards.
+      `GET /api/insights` (Node), `healthMetrics.js` + `insightRules.js` utils,
+      `InsightsService`/`InsightsProvider`/`InsightsScreen`/`InsightCard` (Flutter).
+      No LLM. **Structure**: NutriBot bottom-nav tab RESTORED; Insights is a Home
+      Dashboard section (top-2 + "See all") that opens the full list as a
+      standalone route (Back-arrow → Home). Dekho "Insights: Home-Section +
+      Standalone Route (NutriBot Tab Restored)" section above.
 - [ ] Testing

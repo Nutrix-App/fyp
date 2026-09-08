@@ -23,7 +23,7 @@ import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import 'log_screen.dart';
 import 'login_screen.dart';
-import 'insights_screen.dart';
+import 'nutribot_screen.dart';
 import 'reminders_screen.dart';
 import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
@@ -194,9 +194,9 @@ class ProfileScreen extends StatelessWidget {
           context,
           HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
-        onInsightsTap: () => _push(
+        onNutriBotTap: () => _push(
           context,
-          InsightsScreen(mealService: mealService, tokenStorage: tokenStorage),
+          NutriBotScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
         onProfileTap: () {},
       ),

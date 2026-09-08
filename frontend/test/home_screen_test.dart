@@ -111,17 +111,18 @@ void main() {
     UserService? userService,
     MealService? mealService,
     FakeTokenStorage? tokenStorage,
+    // Defaults to empty so the Home "Insights" section stays hidden and
+    // can't perturb the assertions in most tests — the section itself is
+    // covered by its own test below and insights_screen_test.dart.
+    List<Map<String, dynamic>> insights = const [],
   }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
-      // Empty insights so the Home "Insights" section stays hidden and
-      // can't perturb the assertions below — the section itself is
-      // covered by its own test and insights_screen_test.dart.
       ChangeNotifierProvider(
         create: (_) => InsightsProvider(
-          service: fakeInsightsService(insights: const []),
+          service: fakeInsightsService(insights: insights),
           tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
         ),
       ),
@@ -141,13 +142,19 @@ void main() {
     UserService? userService,
     MealService? mealService,
     FakeTokenStorage? tokenStorage,
+    List<Map<String, dynamic>> insights = const [],
   }) async {
     tester.view.physicalSize = const Size(400, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      wrap(userService: userService, mealService: mealService, tokenStorage: tokenStorage),
+      wrap(
+        userService: userService,
+        mealService: mealService,
+        tokenStorage: tokenStorage,
+        insights: insights,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -273,12 +280,60 @@ void main() {
     expect(find.text('Nutrition Scan'), findsOneWidget);
   });
 
-  testWidgets('Insights and Profile nav items navigate correctly', (tester) async {
+  testWidgets('NutriBot and Profile nav items navigate correctly', (tester) async {
     await pumpTall(tester);
 
-    await tester.tap(find.text('Insights'));
+    await tester.tap(find.text('NutriBot'));
     await tester.pumpAndSettle();
-    expect(find.text("Based on the meals you've logged"), findsOneWidget);
+    expect(find.text('Personal AI Dietitian • Online'), findsOneWidget);
+  });
+
+  group('Home "Insights" section (not a nav tab — a Home section + standalone route)', () {
+    // 3+ insights so the top-2 preview shows AND "See all" appears.
+    const threeInsights = [
+      {'id': 'a', 'type': 'warning', 'nutrient': 'calories', 'message': 'Insight card A alpha.'},
+      {'id': 'b', 'type': 'suggestion', 'nutrient': 'protein', 'message': 'Insight card B beta.'},
+      {'id': 'c', 'type': 'suggestion', 'nutrient': 'carbs', 'message': 'Insight card C gamma.'},
+    ];
+
+    testWidgets('shows the top 2 cards and a "See all" link', (tester) async {
+      await pumpTall(tester, insights: threeInsights);
+
+      expect(find.text('Insights'), findsOneWidget); // the Home section header
+      expect(find.textContaining('Insight card A'), findsOneWidget);
+      expect(find.textContaining('Insight card B'), findsOneWidget);
+      expect(find.textContaining('Insight card C'), findsNothing); // beyond the top 2
+      expect(find.text('See all'), findsOneWidget);
+      // The bottom-nav 4th tab is NutriBot, not Insights — Insights is a
+      // Home section, not a tab.
+      expect(find.text('NutriBot'), findsOneWidget);
+    });
+
+    testWidgets('"See all" opens the full Insights list as a standalone route', (tester) async {
+      await pumpTall(tester, insights: threeInsights);
+
+      await tester.tap(find.text('See all'));
+      await tester.pumpAndSettle();
+
+      // Full list screen — its subtitle + the 3rd card now visible.
+      expect(find.text("Based on the meals you've logged"), findsOneWidget);
+      expect(find.textContaining('Insight card C'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+    });
+
+    testWidgets('Back from the Insights list returns straight to Home', (tester) async {
+      await pumpTall(tester, insights: threeInsights);
+
+      await tester.tap(find.text('See all'));
+      await tester.pumpAndSettle();
+      expect(find.text("Based on the meals you've logged"), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hi Scheeza!'), findsOneWidget); // back on Home
+      expect(find.text("Based on the meals you've logged"), findsNothing);
+    });
   });
 
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {

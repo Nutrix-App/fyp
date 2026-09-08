@@ -3,11 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/user_setup_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 
+import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
@@ -34,6 +36,13 @@ void main() {
     providers: [
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      // HomeScreen (reached after completing setup) eager-loads insights.
+      ChangeNotifierProvider(
+        create: (_) => InsightsProvider(
+          service: fakeInsightsService(insights: const []),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
     ],
     child: MaterialApp(
       home: Builder(

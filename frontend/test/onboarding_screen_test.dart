@@ -19,7 +19,7 @@ void main() {
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Smart Nutrition Insights'), findsOneWidget);
+    expect(find.text('Your AI Dietitian'), findsOneWidget);
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
@@ -32,7 +32,7 @@ void main() {
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
-    expect(find.text('Smart Nutrition Insights'), findsOneWidget);
+    expect(find.text('Your AI Dietitian'), findsOneWidget);
     expect(find.text('Create an Account'), findsNothing);
 
     await tester.tap(find.text('Skip'));
