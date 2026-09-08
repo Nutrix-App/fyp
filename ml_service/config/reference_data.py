@@ -15,59 +15,83 @@ SOURCING NOTE (important — keep this comment, reference in FYP report):
   yeh SECONDARY estimates hain, USDA jitni authoritative nahi, lekin
   reasonable/defensible hain.
 
-Portion sizes (small/medium/large) khud estimate ki gayi hain average
-serving ke around ek reasonable range banate hue — koi single source
-teeno tiers explicitly nahi deta.
+Portion-tier methodology (small/medium/large):
+- The "medium" gram value per dish is treated as the AUTHORITATIVE
+  standard serving (unchanged — sourced as described above).
+- "small" and "large" are NOT hand-estimated any more. They are derived
+  from the standard serving using the Swedish Food Agency (Livsmedelsverket)
+  portion-size approach — Small = 50% and Large = 150% of the standard
+  serving (the 50% / 100% / 150% tier scheme). This same 0.5x / 1.0x / 1.5x
+  scheme is used in a 2024 peer-reviewed food-portion / nutrition-estimation
+  study, so these tiers are research-backed rather than arbitrary.
+      small = round(medium * 0.5)
+      large = round(medium * 1.5)
+- Applies to all 10 supported dishes. "other" has no REFERENCE_DATA entry
+  (generic catch-all, no nutrition data), so no tiers there.
+
+FYP report: cite the Swedish Food Agency portion methodology + the 2024
+study for the 50/100/150 tiering.
 """
+
+
+def _tiers(medium: int) -> dict:
+    """Small/Medium/Large grams from the standard (medium) serving, per the
+    Swedish Food Agency 50% / 100% / 150% portion scheme."""
+    return {
+        "small": round(medium * 0.5),
+        "medium": medium,
+        "large": round(medium * 1.5),
+    }
+
 
 REFERENCE_DATA = {
     "biryani": {
-        "portions_g": {"small": 200, "medium": 300, "large": 450},
+        "portions_g": _tiers(300),
         "per_100g": {"calories": 165, "carbs": 20, "protein": 9, "fats": 6},
         "source": "secondary_estimate",
     },
     "aloo_gobi": {
-        "portions_g": {"small": 100, "medium": 175, "large": 250},
+        "portions_g": _tiers(175),
         "per_100g": {"calories": 125, "carbs": 15, "protein": 3, "fats": 6},
         "source": "secondary_estimate",
     },
     "aloo_mutter": {
-        "portions_g": {"small": 100, "medium": 175, "large": 250},
+        "portions_g": _tiers(175),
         "per_100g": {"calories": 110, "carbs": 13, "protein": 4, "fats": 5},
         "source": "secondary_estimate",
     },
     "bhindi": {
-        "portions_g": {"small": 100, "medium": 150, "large": 200},
+        "portions_g": _tiers(150),
         "per_100g": {"calories": 130, "carbs": 10, "protein": 3, "fats": 8},
         "source": "secondary_estimate",
     },
     "gulab_jamun": {
-        "portions_g": {"small": 30, "medium": 65, "large": 120},
+        "portions_g": _tiers(65),
         "per_100g": {"calories": 320, "carbs": 45, "protein": 4, "fats": 14},
         "source": "secondary_estimate",
     },
     "gajar_ka_halwa": {
-        "portions_g": {"small": 50, "medium": 100, "large": 150},
+        "portions_g": _tiers(100),
         "per_100g": {"calories": 270, "carbs": 28, "protein": 4, "fats": 16},
         "source": "secondary_estimate",
     },
     "bhutta": {
-        "portions_g": {"small": 100, "medium": 150, "large": 200},
+        "portions_g": _tiers(150),
         "per_100g": {"calories": 100, "carbs": 21, "protein": 3, "fats": 1},
         "source": "secondary_estimate",
     },
     "mutton_chops": {
-        "portions_g": {"small": 80, "medium": 150, "large": 220},
+        "portions_g": _tiers(150),
         "per_100g": {"calories": 280, "carbs": 3, "protein": 25, "fats": 19},
         "source": "secondary_estimate",
     },
     "chicken_wings": {
-        "portions_g": {"small": 100, "medium": 180, "large": 260},
+        "portions_g": _tiers(180),
         "per_100g": {"calories": 290, "carbs": 0, "protein": 26.86, "fats": 19.46},
         "source": "USDA_FoodData_Central",
     },
     "chicken_roast": {
-        "portions_g": {"small": 100, "medium": 200, "large": 300},
+        "portions_g": _tiers(200),
         "per_100g": {"calories": 237, "carbs": 0, "protein": 27.07, "fats": 13.49},
         "source": "USDA_FoodData_Central",
     },

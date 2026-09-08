@@ -82,6 +82,20 @@ Image → EfficientNet (dish label) → UNet (food segmentation mask)
 - `get_portion_grams()` ke thresholds (0.15/0.30) abhi generic hain, dono paths
   (plate-relative aur whole-image ratio) same thresholds share karte hain — real
   test-images se tune karne honge (already flagged in reference_data.py, Phase 5 kaam hai).
+- **Portion-tier methodology (2026-09-09)**: `reference_data.py` mein har dish ka
+  **`medium`** gram-value authoritative "standard serving" hai (unchanged). **`small`
+  aur `large` ab hand-estimated nahi** — Swedish Food Agency (Livsmedelsverket)
+  portion-approach ke **50% / 100% / 150%** tier-scheme se derive hote hain
+  (`small = round(medium * 0.5)`, `large = round(medium * 1.5)`) via `_tiers()`
+  helper. Yehi 0.5x/1.5x scheme ek 2024 peer-reviewed food-portion / nutrition-
+  estimation study mein bhi use hua hai — is se portion-tiers **research-backed**
+  hain, arbitrary nahi. Applies to all 10 dishes (`other` ka koi entry nahi).
+  Naye values (S/M/L): biryani 150/300/450, aloo_gobi & aloo_mutter 88/175/262,
+  bhindi & bhutta & mutton_chops 75/150/225, gulab_jamun 32/65/98, gajar_ka_halwa
+  50/100/150, chicken_wings 90/180/270, chicken_roast 100/200/300. FYP report mein
+  Swedish Food Agency + 2024 study cite karo.
+  (Frontend `dummy_food_data.dart` ka apna alag 0.6x/1.6x scheme hai — woh throwaway
+  dummy-food-DB hai, `reference_data.py` se unrelated; align karna ho to future kaam.)
 - `/analyze` response mein `confidence` field bhi hai (0-100) — classification
   model ka softmax probability of the predicted class, Confirm & Log screen ke
   "XX% Match" badge ke liye add kiya gaya.
