@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/user_setup_screen.dart';
@@ -36,6 +37,7 @@ void main() {
     providers: [
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ChangeNotifierProvider(create: (_) => HistoryProvider()),
       // HomeScreen (reached after completing setup) eager-loads insights.
       ChangeNotifierProvider(
         create: (_) => InsightsProvider(

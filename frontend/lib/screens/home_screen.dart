@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/history_provider.dart';
 import '../providers/insights_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
@@ -14,7 +15,9 @@ import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
+import '../utils/history_aggregation.dart';
 import '../utils/meal_aggregation.dart';
+import '../utils/weekly_consistency.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/initials_avatar.dart';
@@ -22,6 +25,7 @@ import '../widgets/insight_card.dart';
 import '../widgets/log_choice_sheet.dart';
 import '../widgets/macro_progress_bar.dart';
 import '../widgets/meal_card.dart';
+import '../widgets/weekly_consistency_card.dart';
 import 'history_screen.dart';
 import 'insights_screen.dart';
 import 'nutribot_screen.dart';
@@ -125,6 +129,21 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         mealCards: aggregateMealCards(
           meals: mealsForDate.meals,
           calorieGoal: dashboard.data.calorieGoal,
+        ),
+      );
+
+      // Last 7 PKT days, grouped per-day (same helper the History screen
+      // uses) — feeds the "Weekly Consistency" card.
+      final historyMeals = await _mealService.getMealsHistory(token: token, days: 7);
+      if (!mounted) return;
+      context.read<HistoryProvider>().setData(
+        buildHistoryData(
+          meals: historyMeals,
+          calorieGoal: dashboard.data.calorieGoal,
+          proteinGoalG: dashboard.data.proteinGoalG,
+          carbsGoalG: dashboard.data.carbsGoalG,
+          fatsGoalG: dashboard.data.fatsGoalG,
+          days: 7,
         ),
       );
 
@@ -373,6 +392,23 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               ),
             ),
           ],
+          Builder(
+            builder: (context) {
+              final historyDays = context.watch<HistoryProvider>().data.days;
+              if (historyDays.isEmpty) return const SizedBox.shrink();
+              return Column(
+                children: [
+                  const SizedBox(height: 16),
+                  WeeklyConsistencyCard(
+                    consistency: buildWeeklyConsistency(
+                      days: historyDays,
+                      calorieGoal: data.calorieGoal,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
           Builder(
             builder: (context) {
               final insightsProvider = context.watch<InsightsProvider>();

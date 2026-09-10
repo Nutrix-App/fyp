@@ -16,8 +16,10 @@ import 'package:nutrix/screens/log_screen.dart';
 import 'package:nutrix/screens/manual_log_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/utils/pkt_date.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
 import 'package:nutrix/widgets/meal_card.dart';
+import 'package:nutrix/widgets/weekly_consistency_card.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
@@ -373,6 +375,86 @@ void main() {
     });
   });
 
+  group('Weekly Consistency card', () {
+    // History meals across the last 7 PKT days (goal stays 2000 for the
+    // default user). Within range: today, -1, -4  -> 3/7. Streak counts
+    // back from today: today (within) + -1 (within), then -2 is much-over
+    // -> streak of 2.
+    MealService consistencyMealService() {
+      String isoDaysAgo(int daysAgo) {
+        // Noon PKT that day, expressed in UTC (PKT = UTC+5).
+        final key = todayPktDayKey().subtract(Duration(days: daysAgo));
+        return key.add(const Duration(hours: 7)).toIso8601String();
+      }
+
+      Map<String, dynamic> meal(String id, int calories, int daysAgo) => {
+        'id': id,
+        'dishName': 'Something',
+        'portionSize': 'medium',
+        'estimatedGrams': 100,
+        'calories': calories,
+        'protein': 0,
+        'carbs': 0,
+        'fats': 0,
+        'mealType': 'lunch',
+        'isManuallyAdjusted': false,
+        'loggedAt': isoDaysAgo(daysAgo),
+      };
+
+      final history = [
+        meal('h0', 1500, 0), // today  -> within range
+        meal('h1', 1800, 1), // -> within range
+        meal('h2', 2600, 2), // -> much over (red)
+        // day -3: nothing logged -> grey
+        meal('h4', 1900, 4), // -> within range
+        meal('h5', 2100, 5), // -> slightly over (amber)
+        // day -6: nothing logged -> grey
+      ];
+
+      return MealService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          if (request.method == 'GET' && request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode({'meals': history}), 200);
+          }
+          if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'meals': <Map<String, dynamic>>[],
+                'totals': {'calories': 0, 'protein': 0, 'carbs': 0, 'fats': 0},
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({'message': 'unused'}), 200);
+        }),
+      );
+    }
+
+    testWidgets('renders 7 heatmap cells with the percentage + streak text', (tester) async {
+      await pumpTall(tester, mealService: consistencyMealService());
+
+      expect(find.text('Weekly Consistency'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(WeeklyConsistencyCard),
+          matching: find.byType(AspectRatio),
+        ),
+        findsNWidgets(7),
+      );
+      expect(find.text('43% (3/7 din target ke andar)'), findsOneWidget);
+      expect(find.text('🔥 2-Day Streak'), findsOneWidget);
+    });
+
+    testWidgets('a week with nothing logged in it shows 0% and no streak', (tester) async {
+      // defaultMeals() are dated well outside the trailing 7-day window.
+      await pumpTall(tester);
+
+      expect(find.text('0% (0/7 din target ke andar)'), findsOneWidget);
+      expect(find.text('No streak yet'), findsOneWidget);
+    });
+  });
+
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {
     await pumpTall(tester);
 
@@ -500,6 +582,11 @@ void main() {
         client: MockClient((request) async {
           if (request.method != 'GET') {
             return http.Response(jsonEncode({'message': 'unused'}), 200);
+          }
+          // The Weekly Consistency card also GETs /history each load — not
+          // what this test is counting.
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode({'meals': <Map<String, dynamic>>[]}), 200);
           }
           callCount++;
           // Second (and later) call reflects a newly-logged meal.
