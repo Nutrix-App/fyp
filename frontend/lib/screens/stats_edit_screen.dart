@@ -12,7 +12,7 @@ import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
-import 'nutribot_screen.dart';
+import 'exercise_screen.dart';
 
 class StatsEditScreen extends StatefulWidget {
   const StatsEditScreen({super.key, this.mealService, this.tokenStorage});
@@ -309,9 +309,9 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
           context,
           HistoryScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onExerciseTap: () => _push(
           context,
-          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+          ExerciseScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
         onProfileTap: () =>
             Navigator.of(context).popUntil((route) => route.settings.name == profileRouteName),

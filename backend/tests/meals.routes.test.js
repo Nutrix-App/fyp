@@ -4,6 +4,7 @@ const { connect, closeDatabase, clearDatabase } = require('./testDb');
 const app = require('../app');
 const User = require('../models/User');
 const MealLog = require('../models/MealLog');
+const ChatConversation = require('../models/ChatConversation');
 const generateToken = require('../utils/generateToken');
 const { pktDayRange, todayInPkt } = require('../utils/pktDate');
 
@@ -534,5 +535,26 @@ describe('account-deletion cascade regression (DELETE /api/users/me)', () => {
 
     const remainingForOtherUser = await MealLog.countDocuments({ userId: otherUser._id });
     expect(remainingForOtherUser).toBe(1);
+  });
+
+  test('removes all of the deleted user\'s NutriBot chat conversations', async () => {
+    const { user, token } = await createUserAndToken();
+    await ChatConversation.create({
+      userId: user._id,
+      title: 'Should be deleted',
+      messages: [{ sender: 'user', text: 'hi' }],
+    });
+    const { user: otherUser } = await createUserAndToken('untouched-chat@nutrix.com');
+    await ChatConversation.create({
+      userId: otherUser._id,
+      title: 'Should survive',
+      messages: [{ sender: 'user', text: 'hi' }],
+    });
+
+    const res = await request(app).delete('/api/users/me').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+
+    expect(await ChatConversation.countDocuments({ userId: user._id })).toBe(0);
+    expect(await ChatConversation.countDocuments({ userId: otherUser._id })).toBe(1);
   });
 });

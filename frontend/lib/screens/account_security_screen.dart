@@ -15,7 +15,7 @@ import 'change_password_screen.dart';
 import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
-import 'nutribot_screen.dart';
+import 'exercise_screen.dart';
 
 class AccountSecurityScreen extends StatelessWidget {
   const AccountSecurityScreen({
@@ -90,9 +90,9 @@ class AccountSecurityScreen extends StatelessWidget {
           context,
           HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onExerciseTap: () => _push(
           context,
-          NutriBotScreen(mealService: mealService, tokenStorage: tokenStorage),
+          ExerciseScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
         onProfileTap: () => Navigator.of(context).pop(),
       ),

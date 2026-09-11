@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const MealLog = require('../models/MealLog');
+const ChatConversation = require('../models/ChatConversation');
 
 const SALT_ROUNDS = 12;
 
@@ -90,6 +91,10 @@ const deleteMe = async (req, res) => {
   const userId = req.user._id;
 
   await MealLog.deleteMany({ userId });
+  // NutriBot chat threads also reference the user — same cascade reasoning
+  // as MealLog (added 2026-09-11 alongside the ChatConversation model;
+  // without this, deleted accounts would leave orphaned chat history).
+  await ChatConversation.deleteMany({ userId });
   await User.findByIdAndDelete(userId);
 
   res.status(200).json({ message: 'Account deleted successfully' });

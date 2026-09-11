@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/route_names.dart';
+import '../providers/chat_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
@@ -23,7 +25,7 @@ import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import 'login_screen.dart';
-import 'nutribot_screen.dart';
+import 'exercise_screen.dart';
 import 'reminders_screen.dart';
 import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
@@ -132,6 +134,8 @@ class ProfileScreen extends StatelessWidget {
       context.read<ProfileProvider>().reset();
       context.read<DashboardProvider>().reset();
       context.read<HistoryProvider>().reset();
+      context.read<ChatProvider>().reset();
+      chatBubbleVisible.value = false;
 
       Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
@@ -162,6 +166,9 @@ class ProfileScreen extends StatelessWidget {
     await (tokenStorage ?? SecureTokenStorage()).deleteToken();
     if (!context.mounted) return;
 
+    context.read<ChatProvider>().reset();
+    chatBubbleVisible.value = false;
+
     Navigator.of(context).pushAndRemoveUntil(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
@@ -189,9 +196,9 @@ class ProfileScreen extends StatelessWidget {
           context,
           HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onExerciseTap: () => _push(
           context,
-          NutriBotScreen(mealService: mealService, tokenStorage: tokenStorage),
+          ExerciseScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
         onProfileTap: () {},
       ),

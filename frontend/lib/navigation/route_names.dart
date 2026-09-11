@@ -10,3 +10,15 @@ const String profileRouteName = '/profile';
 /// Confirm & Log after logging a meal — so it can refetch instead of
 /// showing stale totals until the next full app restart.
 final routeObserver = RouteObserver<PageRoute<void>>();
+
+/// The app's single Navigator key — lets the root-level floating NutriBot
+/// chat bubble (which lives in `MaterialApp.builder`, above the Navigator)
+/// open the chat sheet with a context that has a Navigator + the app
+/// providers in scope.
+final appNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Whether the global floating chat bubble should be shown. Toggled `true`
+/// once HomeScreen is installed as the navigator root (post-login / post-
+/// setup) and `false` on sign-out / account deletion — so the bubble never
+/// shows on Splash / Onboarding / auth / User-Setup.
+final chatBubbleVisible = ValueNotifier<bool>(false);

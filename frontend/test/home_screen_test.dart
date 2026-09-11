@@ -319,12 +319,12 @@ void main() {
   });
 
 
-  testWidgets('NutriBot and Profile nav items navigate correctly', (tester) async {
+  testWidgets('Exercise and Profile nav items navigate correctly', (tester) async {
     await pumpTall(tester);
 
-    await tester.tap(find.text('NutriBot'));
+    await tester.tap(find.text('Exercise'));
     await tester.pumpAndSettle();
-    expect(find.text('Personal AI Dietitian • Online'), findsOneWidget);
+    expect(find.text('Exercise feature coming soon'), findsOneWidget);
   });
 
   group('Home "Insights" section (not a nav tab — a Home section + standalone route)', () {
@@ -343,9 +343,9 @@ void main() {
       expect(find.textContaining('Insight card B'), findsOneWidget);
       expect(find.textContaining('Insight card C'), findsNothing); // beyond the top 2
       expect(find.text('See all'), findsOneWidget);
-      // The bottom-nav 4th tab is NutriBot, not Insights — Insights is a
+      // The bottom-nav 4th tab is Exercise, not Insights — Insights is a
       // Home section, not a tab.
-      expect(find.text('NutriBot'), findsOneWidget);
+      expect(find.text('Exercise'), findsOneWidget);
     });
 
     testWidgets('"See all" opens the full Insights list as a standalone route', (tester) async {

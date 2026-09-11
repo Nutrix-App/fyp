@@ -15,7 +15,7 @@ import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
-import 'nutribot_screen.dart';
+import 'exercise_screen.dart';
 
 class ChangeEmailScreen extends StatefulWidget {
   const ChangeEmailScreen({
@@ -149,9 +149,9 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
           context,
           HistoryScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
-        onNutriBotTap: () => _push(
+        onExerciseTap: () => _push(
           context,
-          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+          ExerciseScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
         onProfileTap: () =>
             Navigator.of(context).popUntil((route) => route.settings.name == profileRouteName),

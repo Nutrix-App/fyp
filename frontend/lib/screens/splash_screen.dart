@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../navigation/route_names.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
@@ -91,6 +92,7 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
 
     if (token == null) {
+      chatBubbleVisible.value = false;
       _goTo(const OnboardingScreen());
       return;
     }
@@ -98,6 +100,8 @@ class _SplashScreenState extends State<SplashScreen>
     try {
       final profile = await _userService.getMe(token: token);
       if (!mounted) return;
+      // The floating NutriBot bubble is post-auth only.
+      chatBubbleVisible.value = profile.isSetupComplete;
       _goTo(
         profile.isSetupComplete
             ? HomeScreen(
@@ -116,6 +120,7 @@ class _SplashScreenState extends State<SplashScreen>
         await _tokenStorage.deleteToken();
       }
       if (!mounted) return;
+      chatBubbleVisible.value = false;
       _goTo(const OnboardingScreen());
     }
   }

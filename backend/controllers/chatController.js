@@ -1,0 +1,102 @@
+const mongoose = require('mongoose');
+const ChatConversation = require('../models/ChatConversation');
+const { respondToMessage } = require('../services/chatService');
+
+// First user message, condensed, as the thread title.
+const makeTitle = (message) => {
+  const clean = String(message || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return 'New chat';
+  return clean.length > 48 ? `${clean.slice(0, 47)}…` : clean;
+};
+
+const previewOf = (convo) => {
+  if (!convo.messages.length) return '';
+  const last = convo.messages[convo.messages.length - 1].text;
+  return last.length > 120 ? `${last.slice(0, 119)}…` : last;
+};
+
+const conversationDetail = (c) => ({
+  id: c._id,
+  title: c.title,
+  messages: c.messages.map((m) => ({ sender: m.sender, text: m.text, timestamp: m.timestamp })),
+  createdAt: c.createdAt,
+  updatedAt: c.updatedAt,
+});
+
+// Same "belongs to someone else looks identical to doesn't exist" rule as
+// the meal endpoints — never distinguish 403 from 404.
+const findOwnedConversation = async (id, userId) => {
+  if (!mongoose.isValidObjectId(id)) return null;
+  const convo = await ChatConversation.findById(id);
+  if (!convo || convo.userId.toString() !== userId.toString()) return null;
+  return convo;
+};
+
+// @route POST /api/chat   body: { message, conversationId? }
+// Runs the RAG pipeline (classify -> retrieve real meal data -> generate),
+// appends both the user message and the bot reply to the conversation
+// (creating one if no id was given), and returns { reply, conversationId }.
+const postChat = async (req, res) => {
+  const { message, conversationId } = req.body;
+
+  let convo;
+  if (conversationId) {
+    convo = await findOwnedConversation(conversationId, req.user._id);
+    if (!convo) return res.status(404).json({ message: 'Conversation not found' });
+  } else {
+    convo = new ChatConversation({
+      userId: req.user._id,
+      title: makeTitle(message),
+      messages: [],
+    });
+  }
+
+  const history = convo.messages.map((m) => ({ sender: m.sender, text: m.text }));
+
+  let result;
+  try {
+    result = await respondToMessage({ userId: req.user._id, message, history });
+  } catch (err) {
+    if (err.code === 'GEMINI_NOT_CONFIGURED') {
+      return res.status(503).json({
+        message: 'NutriBot is not configured on the server yet.',
+      });
+    }
+    console.error('[chat] Gemini failure:', err.message);
+    return res.status(502).json({
+      message: "NutriBot couldn't respond right now. Please try again in a moment.",
+    });
+  }
+
+  convo.messages.push({ sender: 'user', text: message });
+  convo.messages.push({ sender: 'bot', text: result.reply });
+  await convo.save();
+
+  res.status(200).json({ reply: result.reply, conversationId: convo._id });
+};
+
+// @route GET /api/chat/conversations
+const getConversations = async (req, res) => {
+  const convos = await ChatConversation.find({ userId: req.user._id })
+    .sort({ updatedAt: -1 })
+    .limit(50);
+
+  res.status(200).json({
+    conversations: convos.map((c) => ({
+      id: c._id,
+      title: c.title,
+      lastMessagePreview: previewOf(c),
+      messageCount: c.messages.length,
+      updatedAt: c.updatedAt,
+    })),
+  });
+};
+
+// @route GET /api/chat/conversations/:id
+const getConversation = async (req, res) => {
+  const convo = await findOwnedConversation(req.params.id, req.user._id);
+  if (!convo) return res.status(404).json({ message: 'Conversation not found' });
+  res.status(200).json({ conversation: conversationDetail(convo) });
+};
+
+module.exports = { postChat, getConversations, getConversation, makeTitle };

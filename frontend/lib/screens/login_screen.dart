@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../navigation/route_names.dart';
 import '../services/auth_service.dart';
 import '../services/google_auth_service.dart';
 import '../services/meal_service.dart';
@@ -127,6 +128,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _navigateAfterAuth(AuthResponse response) {
     if (response.isSetupComplete) {
+      // Home is about to become the navigator root — the floating NutriBot
+      // bubble is post-auth only.
+      chatBubbleVisible.value = true;
       Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 350),

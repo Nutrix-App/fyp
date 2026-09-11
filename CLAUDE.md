@@ -24,15 +24,20 @@ Chicken Roast, Gajar Ka Halwa, Bhindi, Mutton Chops, Gulab Jamun
 - Profile/settings
 - **Nutrition Insights** — rule-based suggestion cards from logged meals vs. goals (see "Rule-Based Nutrition Insights" section below)
 
-**NutriBot chatbot = FUTURE feature, UI shell only** (chat bubbles, suggested prompts, input bar; every
-message gets one hardcoded reply "NutriBot abhi development mein hai — jald aa raha hai!"). It stays a
-bottom-nav tab.
+**NutriBot chatbot — REAL hai ab (2026-09-11), koi bottom-nav tab nahi.**
+Pehle "future feature, UI shell only, bottom-nav tab" tha — ab yeh ek real
+**Gemini-2.5-flash-backed RAG chatbot** hai (user ke apne real logged-meals
+se retrieval), poori app mein ek **persistent floating chat-bubble** (right
+edge, lower-third) se accessible, jo tap karne par ek 80%-height bottom-sheet
+overlay kholta hai. Bottom-nav ki purani "NutriBot" slot ab **"Exercise"**
+placeholder tab hai (future feature, abhi UI-only). Dekho "NutriBot Becomes
+a Real Gemini-RAG Chatbot + Global Floating Chat Bubble" section neeche.
 
 **Nutrition Insights ≠ NutriBot's replacement.** Teammate ne pehle NutriBot ko Insights se replace kar diya
-tha (commit `8dc20d1`), lekin **2026-09-08 ko restructure hua**: NutriBot wapas nav-tab hai, aur Insights
-ab **Home dashboard ka ek section** hai (top-2 cards + "See all"), jahan se poori list ek **standalone
-route** ki tarah khulti hai — koi bottom-nav tab nahi. Dekho "Rule-Based Nutrition Insights" +
-"Insights: Home-Section + Standalone Route (NutriBot Tab Restored)" sections.
+tha (commit `8dc20d1`), lekin **2026-09-08 ko restructure hua**: Insights ab
+**Home dashboard ka ek section** hai (top-2 cards + "See all"), jahan se poori list ek **standalone
+route** ki tarah khulti hai — koi bottom-nav tab nahi (NutriBot bhi ab tab nahi hai, upar dekho).
+Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Route" sections.
 
 ## Tech Stack (Confirmed — Purane SDS document se DIFFERENT hai, woh outdated hai)
 
@@ -43,6 +48,7 @@ route** ki tarah khulti hai — koi bottom-nav tab nahi. Dekho "Rule-Based Nutri
 | Backend (main API) | **Node.js / Express** — auth, MongoDB, business logic, routing |
 | ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **CORRECTION (2026-08-20)**: yeh line pehle kehti thi "Node backend isay internally call karta hai" — woh kabhi implement nahi hua tha (dead `ML_SERVICE_URL` config tha, Node se koi call nahi thi). Ab **Flutter app seedha ml_service ko call karta hai** `POST /analyze` ke liye (Node bypass), dekho "Camera/Log Flow → ml_service Connect" section neeche. |
 | Database | MongoDB Atlas |
+| NutriBot chat (RAG) | **Google Gemini** (`@google/genai` SDK, **`gemini-3.6-flash`** — `gemini-2.5-flash` retired mid-session, dekho live-verification note below) — called server-side from `backend/services/geminiClient.js`, two calls per message (intent-classify + reply-generate). `GEMINI_API_KEY` in `backend/.env`. Dekho "NutriBot Becomes a Real Gemini-RAG Chatbot + Global Floating Chat Bubble" section. |
 | Classification Model | EfficientNet-B0 (timm), **11 classes** (10 dishes + `other` catch-all), **90.12% test accuracy** — RETRAINED (2026-09-03, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section). Purana 10-class model (94.86%) replace ho chuka. Accuracy thodi kam hai kyunke `other` class add hone se task harder hai — expected trade-off. |
 | Segmentation Model | SMP UNet + ResNet34 encoder, binary mask, **91.85% IoU** — TRAINED |
 | Weight Estimation | Hybrid: Plate-detection (contour + ellipse-fit, handles angled photos) + Standard-table fallback (area-ratio based) |
@@ -116,15 +122,17 @@ lekin overall structure/flow same rakhna hai jo Figma mein hai.
 
 Splash (2s auto-skip) → Onboarding (3 screens) → Signup/Login/Forgot-Password →
 User Setup (Identity → Stats → Goal) → Home Dashboard → [Bottom nav: Home | History |
-"+" (choice menu: Scan Food / Log Manually) | NutriBot | Profile]
+"+" (choice menu: Scan Food / Log Manually) | Exercise | Profile]
 
 Sab screens (Flutter) ban chuki hain aur ab zyadatar real backend se connected hain (dekho
 Status Tracker). Central **"+"** FAB ek choice-sheet deta hai — "Scan Food (Photo)" (camera
-flow) ya "Log Manually" (`manual_log_screen.dart`, dummy). **NutriBot** bottom-nav tab hai
-(UI shell only, hardcoded reply — jaisa hamesha tha). **Nutrition Insights** ab tab nahi —
-Home Dashboard pe ek section hai (top-2 cards + "See all" → poori list standalone route ki
-tarah, Back-arrow se seedha Home). Dekho "Bottom-Nav "+" Choice Menu + Manual Log Screen" +
-"Insights: Home-Section + Standalone Route (NutriBot Tab Restored)" section.
+flow) ya "Log Manually" (`manual_log_screen.dart`, dummy). **Exercise** bottom-nav tab hai
+(placeholder, "coming soon" — future feature). **NutriBot** ab tab nahi hai — ek global
+**floating chat-bubble** hai (real Gemini-RAG chatbot, poori app mein accessible). **Nutrition
+Insights** bhi tab nahi — Home Dashboard pe ek section hai (top-2 cards + "See all" → poori
+list standalone route ki tarah, Back-arrow se seedha Home). Dekho "Bottom-Nav "+" Choice Menu
++ Manual Log Screen" + "Insights: Home-Section + Standalone Route" + "NutriBot Becomes a Real
+Gemini-RAG Chatbot + Global Floating Chat Bubble" sections.
 
 ## Design Quality Bar (Zaroori)
 
@@ -2673,6 +2681,301 @@ AnalyzingScreen` stack (`navigatorKey` se), phir "Retry" → `LogScreen` visible
 se gone; non-food aur low-confidence dono ke liye. `flutter analyze` clean;
 **full frontend suite 367 pass, 0 fail**; backend untouched (116 pass).
 
+## NutriBot Becomes a Real Gemini-RAG Chatbot + Global Floating Chat Bubble (Bottom-Nav "NutriBot" → "Exercise")
+
+**Add ho gaya (2026-09-11).** Do bare structural changes ek saath: (1) NutriBot
+bottom-nav **tab poori tarah hata di gayi**, uski jagah ek **"Exercise"
+placeholder tab** aa gayi (future feature, abhi sirf "coming soon"); (2) NutriBot
+khud ab **ek real, Gemini-backed RAG chatbot** hai, jo poori app mein ek
+**persistent floating chat-bubble** se accessible hai (koi screen/tab nahi).
+
+### Decisions (user se confirm kiye, 2026-09-10)
+
+- **Bubble position**: right edge, **lower-third** (fixed, draggable nahi).
+- **Bubble reach**: sirf **main app screens** (Home/History/Exercise/Profile +
+  poora Log→Analyzing→Confirm&Log capture-flow) — Splash/Onboarding/Signup/
+  Login/Forgot-Password/User-Setup par **nahi** dikhti (login se pehle
+  `/api/chat` beykar hai, JWT-protected hai).
+- **Overlay mechanism**: `showModalBottomSheet(isScrollControlled: true)`,
+  `FractionallySizedBox(heightFactor: 0.8)` — upar 20% dim scrim tap-to-close
+  (default modal-barrier behavior). Conversation-history list isi sheet ke
+  andar **in-place swap** hoti hai (chat-view ↔ history-view), koi alag route
+  nahi.
+- **Gemini SDK**: naya **`@google/genai`** (purana `@google/generative-ai`
+  ab deprecated hai). Model: **`gemini-2.5-flash`**. **Do Gemini calls per
+  message**: (1) intent + entity classify (JSON mode), (2) retrieved-context
+  ke sath final reply generate — task-spec ke mutabiq (single function-calling
+  call ki bajaye, taake retrieval-dispatch explicit/testable rahe).
+
+### PART A — Bottom-Nav "Exercise" Placeholder
+
+- `app_bottom_nav.dart`'s `AppTab.nutriBot` → `AppTab.exercise`,
+  `onNutriBotTap` → `onExerciseTap`, icon `smart_toy_outlined` →
+  `fitness_center_rounded`, label "NutriBot" → "Exercise".
+- Naya `lib/screens/exercise_screen.dart` — same Scaffold/bottom-nav/FAB
+  pattern jo baaki tab-screens follow karte hain, body mein sirf ek centered
+  "Exercise feature coming soon" message + icon. Koi backend/logic nahi.
+- Purana `lib/screens/nutribot_screen.dart` (aur `lib/models/chat_message.dart`,
+  jo sirf usi ke liye tha) **poori tarah delete** — uska chat-UI content ab
+  floating-bubble-overlay mein move ho gaya hai (neeche dekho). Saare 9 screens
+  jo `NutriBotScreen` push karte thay (Home/History/Profile/Reminders/Account
+  & Security/Change Email/Change Password/Stats Edit) ab `ExerciseScreen` push
+  karte hain, same DI-forwarding pattern (`mealService`/`tokenStorage`) ke sath.
+
+### PART B — Floating Chat Bubble (Frontend Architecture)
+
+**Root-level Stack** (`main.dart`): `MaterialApp`'s `builder:` param ab
+`ChatBubbleHost(child:)` return karta hai — `ChatBubbleHost` (naya,
+`lib/widgets/floating_chat_bubble.dart`) ek `Stack([child, _FloatingChatBubble()])`
+hai, jo poori app (Navigator sameet) ke **upar** overlay hoti hai. `builder`
+ka context `MultiProvider` ke **neeche** hai (providers `MaterialApp` se upar
+`main.dart` mein already declared hain), isliye bubble providers access kar
+sakti hai — lekin **Navigator ke upar** hai, isliye `showModalBottomSheet`
+lagane ke liye ek naya `lib/navigation/route_names.dart`'s
+**`appNavigatorKey`** (`GlobalKey<NavigatorState>`) use hota hai
+(`MaterialApp(navigatorKey: appNavigatorKey)`), jiska `.currentContext`
+Navigator + providers dono ke neeche hota hai.
+
+**Visibility gating** — same file mein naya **`chatBubbleVisible`**
+(`ValueNotifier<bool>`), globally toggled (koi route-name-sniffing nahi,
+explicit hai):
+- `true` set hota hai jahan bhi `HomeScreen` navigator-root banti hai
+  (`pushAndRemoveUntil`) — Login/Signup ka `_navigateAfterAuth()`,
+  UserSetup ka "Complete Setup", aur Splash ka `_decideNextScreen()`
+  (`isSetupComplete` ke hisab se).
+- `false` set hota hai Splash ke Onboarding/401-fallback paths par, aur
+  Profile screen ke Sign-Out/Delete-Account par (jab wapis Login/Signup
+  jaati hai) — saath hi `ChatProvider.reset()` bhi call hota hai (stale
+  chat kisi doosre account mein na leak ho, `DashboardProvider`/
+  `HistoryProvider`/`ProfileProvider.reset()` jaisa hi pattern).
+- Bubble khud bhi `ChatProvider.overlayOpen` true hone par chhup jaati hai
+  (jab sheet khud khuli ho, bubble redundant hai).
+
+**Bubble widget**: 56px circle, `AppColors.primary`, `Icons.forum_rounded`,
+`Positioned(right: 16, bottom: height*0.22 clamped [96,260])` — "right edge,
+lower-third". Tap → `showChatSheet(appNavigatorKey.currentContext!)`.
+
+**`lib/widgets/chat_sheet.dart`**'s `showChatSheet(context)` — `ChatProvider`
+capture karta hai (`context.read`), `setOverlayOpen(true)`, phir
+`showModalBottomSheet(isScrollControlled: true, useSafeArea: true,
+backgroundColor: transparent, barrierColor: dim-black)` jisme
+`FractionallySizedBox(heightFactor: 0.8)` ke andar ek `ChangeNotifierProvider
+.value(value: chatProvider, child: _ChatSheet())` hai (same instance
+explicitly re-provide kiya gaya modal-route subtree mein — bulletproof,
+route-tree ke upar-wale provider par depend nahi karna padta). `finally`
+block mein `setOverlayOpen(false)`.
+
+`_ChatSheet` (StatefulWidget, local `enum _View { chat, history }`):
+- **Chat view**: header (online-dot + "NutriBot" title, "New Chat"
+  icon-button, "History" icon-button, Close "X"), suggested-prompt chips
+  (sirf jab conversation fresh ho — `messages.length <= 1`), message-list
+  (`ListView.builder`, auto-scroll-to-bottom on new message), "NutriBot is
+  thinking…" typing-bubble jab `isSending`, inline error-banner + Retry
+  jab `sendError`, input-bar (TextField + send-button, disabled while
+  sending).
+- **History view**: back-arrow → chat-view, `ChatProvider.history` list
+  (title + last-message-preview + relative-date "Today"/"Yesterday"/"Nd
+  ago"/`d/m`), tap → `openConversation(id)` phir wapas chat-view pe switch.
+  Loading/error/empty states.
+
+**`lib/providers/chat_provider.dart`** — naya `ChatProvider` (ChangeNotifier,
+`ChatService`/`TokenStorage` injectable, `InsightsProvider` jaisa hi pattern),
+`main.dart`'s `MultiProvider` mein registered:
+- `messages` (current conversation, seeded ek client-only greeting bubble se
+  — kabhi persist nahi hoti, sirf UI-affordance hai),
+  `conversationId`, `isSending`/`sendError`.
+- `history` (`List<ChatConversationSummary>`), `isLoadingHistory`/
+  `historyError`.
+- `overlayOpen` (bool) — task-spec ka "overlay-open/close-state" requirement,
+  `setOverlayOpen()` se manage hota hai.
+- `sendMessage(text)` — optimistic user-bubble turant append, phir
+  `ChatService.sendMessage()` (POST /api/chat), success par bot-reply append
+  + `conversationId` store + background `loadHistory(silent: true)` (naya
+  thread history-list mein turant reflect ho). Failure par `sendError` (user
+  ka message **retained** rehta hai, hataya nahi jata) — `retryLastMessage()`
+  usi trailing user-turn ko dobara bhejta hai.
+- `startNewChat()` — messages/conversationId/error reset, fresh greeting.
+- `loadHistory()` / `openConversation(id)` — `ChatService` se fetch.
+- `reset()` — sign-out/account-deletion ke liye (upar dekho).
+
+**`lib/services/chat_service.dart`** — `AuthService`/`MealService`/
+`InsightsService` jaisa hi established pattern (injectable `http.Client`,
+`AuthException`-with-`statusCode`, Bearer-token). Timeout **40s** (baaki
+services ke 15s se zyada — backend do Gemini-calls sequentially karta hai,
+zyada time lagta hai). `sendMessage()`/`listConversations()`/
+`getConversation()`.
+
+**`lib/models/chat.dart`** — `ChatRole` enum, `ChatMessageModel`,
+`ChatConversationSummary`, `ChatConversationDetail`, `ChatSendResult` —
+backend ke response-shapes ke exact mirrors.
+
+**Suggested prompts** — MealLog-based real-features highlight karte hain
+(task-spec ke mutabiq): "Aaj kaisa raha?", "Is hafte ka pattern dikhao",
+"Pichle hafte kitni baar biryani khaya?".
+
+### PART C — Gemini RAG Backend (Node)
+
+**`@google/genai`** npm-installed. `backend/.env`/`.env.example` mein naya
+`GEMINI_API_KEY=` placeholder (user khud daalegi — is session mein set
+nahi kiya gaya).
+
+**`backend/services/geminiClient.js`** (naya) — thin wrapper, `MODEL =
+'gemini-3.6-flash'` fixed constant (originally `gemini-2.5-flash`, corrected
+during live-verification — dekho neeche). `generateJson({system, prompt})`
+(`responseMimeType: 'application/json'`, ek retry agar model accidentally
+```json fence lapet de) aur `generateText({system, prompt})`. Client
+lazy-init hota hai (`GEMINI_API_KEY` missing hone par `err.code =
+'GEMINI_NOT_CONFIGURED'` throw karta hai, jab tak koi actual call na ho —
+module-load pe crash nahi karta). **Isolated module hai specifically taake
+tests `jest.mock('../services/geminiClient')` kar sakein** — koi test kabhi
+real Gemini API call nahi karta.
+
+**`backend/services/chatService.js`** (naya) — poora RAG pipeline:
+- **Intent taxonomy** (8): `lookup` / `progress-summary` /
+  `budget-suggestion` / `comparison` / `swap` / `pattern-insight` /
+  `history-query` / `general-chitchat` — task-spec ke exact list se.
+- **`classifyIntent(message, history)`** — Gemini call #1, JSON-mode.
+  **Kabhi throw nahi karta** — classify-failure `general-chitchat` fallback
+  pe girta hai (log-warn ke sath), taake ek transient Gemini blip poori
+  turn crash na kare.
+- **Retrieval functions** (sab `MealLog` se REAL data, ek dummy):
+  - `getMealLogSummary(userId, range)` — totals/macros/mealCount/
+    loggedDays/dailyAverageCalories for a date-range.
+  - `getMealLogPattern(userId, weeks=4)` — weekday-vs-weekend calorie
+    average + coarse trend (`rising`/`falling`/`steady`/`"not enough
+    data"` agar <4 logged days), PKT calendar-day bucketing (`pktDate.js`
+    reuse kiya, weekend = Saturday/Sunday in PKT).
+  - `queryMealHistory(userId, {dishNames, range})` — dynamic:
+    dish-name-substring filter (case-insensitive regex `$or`) + date-range
+    → count/totalCalories/highestCalorieMeal/capped-meal-list. "Kitni baar
+    X khaya", "sabse zyada calorie wali meal" jaisi queries isi se answer
+    hoti hain.
+  - **`searchFoodDatabase(query)` — ABHI DUMMY** (`backend/utils/
+    foodDatabase.js`, 20 hardcoded Pakistani/South-Asian dishes,
+    per-serving cal/macros). `// TODO: replace with real FoodDatabase
+    query when the nutrition dataset is integrated` comment file mein
+    explicitly hai. **Open Items mein bhi tracked** (neeche dekho).
+- **`gatherContext(userId, classification)`** — intent ke hisab se dispatch
+  karta hai retrieval-functions ko (lookup/comparison/swap → food-DB
+  lookup; progress-summary/budget-suggestion → mealLogSummary; pattern-
+  insight → mealLogPattern; history-query → queryMealHistory;
+  general-chitchat → koi retrieval nahi, sirf `needsMealData` flag ho to
+  halka today-summary).
+- **`generateReply({message, context, history})`** — Gemini call #2,
+  system-prompt exactly task-spec ke mutabiq: friendly Roman-Urdu/English-
+  mix, sirf retrieved-context se answer karo (numbers invent mat karo),
+  koi restrictive/extreme-diet-advice nahi, koi medical-diagnosis nahi,
+  disordered-eating-jaisi baat pe gently professional-help ki taraf
+  redirect (koi diet-advice nahi). **Throw karta hai** agar Gemini fail ho
+  (controller isay 502 mein convert karta hai) — reply-generation ka blip
+  silently-swallow nahi hota jaisa classify ka hota hai, kyunke bina reply
+  ke turn ka koi matlab nahi.
+- **`respondToMessage({userId, message, history})`** — poora orchestration:
+  classify → gather → generate → `{reply, classification, context}`.
+
+**`backend/models/ChatConversation.js`** (naya) — `{userId (indexed), title,
+messages: [{sender: enum[user,bot], text, timestamp}], timestamps}`. Compound
+index `(userId, updatedAt: -1)` (conversation-list query shape).
+
+**`backend/controllers/chatController.js`** + **`backend/routes/chatRoutes.js`**
+(naya, `app.js` mein `/api/chat` par mounted, sab `protect`-guarded):
+- **`POST /api/chat`** `{message, conversationId?}` → `{reply,
+  conversationId}`. `conversationId` na diya jaye to naya `ChatConversation`
+  banta hai (title = first-user-message truncated to 48 chars, "…" suffix
+  agar lamba ho). Ownership-check `findOwnedConversation` (meal/account-
+  deletion jaisa hi **404, not 403**, pattern — belongs-to-someone-else aur
+  doesn't-exist identical dikhte hain). **User message aur bot-reply dono
+  tabhi persist hote hain jab Gemini reply successfully generate ho jaye**
+  (agar Gemini fail ho, kuch bhi save nahi hota — conversation clean rehti
+  hai, user retry kar sakta hai). Errors: `GEMINI_NOT_CONFIGURED` → 503
+  ("NutriBot is not configured on the server yet"); koi aur Gemini-failure
+  → 502 (generic "couldn't respond" message, user-facing-safe).
+- **`GET /api/chat/conversations`** — list `{id, title, lastMessagePreview,
+  messageCount, updatedAt}`, newest-first, max 50.
+- **`GET /api/chat/conversations/:id`** — full `{id, title, messages: [...]}`
+  ownership-checked.
+
+### Tests
+
+**Backend** (`backend/tests/chatService.test.js` — 27 tests, `backend/tests/
+chat.routes.test.js` sameet): retrieval-functions real in-memory MongoDB se
+(getMealLogSummary/getMealLogPattern/queryMealHistory/searchFoodDatabase —
+sum/count/max/weekday-weekend-split/cross-user-isolation), `classifyIntent`
+normalize + fallback-on-failure (mocked `geminiClient`), `gatherContext`
+dispatch-per-intent, full `respondToMessage` pipeline. Route-tests
+(`jest.mock('../services/geminiClient')`, googleSignin.routes.test.js jaisa
+pattern): 401/400-validation, new-vs-continued conversation, ownership 404,
+**502 par kuch persist nahi hota** (explicitly tested), 503 not-configured,
+history-list newest-first + per-user-isolation, single-conversation fetch +
+404. **Backend suite: 143/143 pass** (116 purane + 27 naye).
+
+**Frontend**: `test/services/chat_service_test.dart` (10 — request-shape/
+parsing/error-mapping), `test/chat_provider_test.dart` (16 — send/append,
+missing-token error, backend-failure error, retry, new-chat reset, history-
+load, conversation-open/switch, overlay-toggle, full reset), `test/
+chat_sheet_test.dart` (11 — open shows greeting+prompts, scrim-tap-closes,
+X-closes, suggested-prompt send + typing-indicator, input-bar send, New Chat
+reset, History list + empty-state + back-arrow, conversation-switch loads
+messages, send-failure shows Retry), `test/floating_chat_bubble_test.dart`
+(4 — hidden-by-default, shows-on-`chatBubbleVisible`, hides-while-overlay-
+open, tap-opens-sheet), `test/exercise_screen_test.dart` (2). `test/
+support/fake_chat_service.dart` (naya test-double). `test/
+nutribot_screen_test.dart` **delete** (screen khud delete ho gayi).
+`bottom_nav_navigation_test.dart`/`home_screen_test.dart`/
+`profile_screen_test.dart` mein NutriBot→Exercise renames + `ChatProvider`
+wiring jahan zaroori tha (Profile ke Sign-Out/Delete-Account tests).
+`flutter analyze` clean; **full frontend suite 443 pass, 0 fail**.
+
+### Live verification (2026-09-11, user ne GEMINI_API_KEY add ki)
+
+**Model-name fix — `gemini-2.5-flash` ab available nahi hai.** Pehla real
+`POST /api/chat` call **502** deta tha — backend-log mein live Gemini-API ka
+apna 404 tha: `"This model models/gemini-2.5-flash is no longer available
+to new users. Please update your code to use models/gemini-3.6-flash..."`.
+`geminiClient.js`'s `MODEL` constant **`gemini-3.6-flash`** pe update kiya
+(same fast/cheap flash-tier, bas naam badla) — backend restart ke baad
+turant kaam kar gaya. **Note for future**: Google ke flash-tier model-names
+periodically rotate hote hain, agar dobara 404 mile to yehi ek jagah
+(`geminiClient.js`'s `MODEL`) update karni hai.
+
+**End-to-end real verified** (throwaway test-account, real MongoDB Atlas,
+real Gemini — koi mock nahi): signup → 2 meals log kiye (Chicken Biryani
+495kcal lunch, Gulab Jamun 100kcal snack) → `POST /api/chat {"message":
+"Aaj kaisa raha?"}` → **200**, genuine Gemini reply jo **exact-sahi real
+totals** quote karta hai (595 kcal, protein 28g/carbs 75g/fats 22g, dono
+dish-names + meal-types sahi) — matlab retrieval → context → Gemini-prompt
+chain sahi data pass kar rahi hai, hallucinate nahi kar rahi. `GET /api/chat/
+conversations` aur `GET /api/chat/conversations/:id` dono sahi data dete
+hain (title = first-message truncated, preview = last-message). Follow-up
+message **same conversationId** ke sath ("Kitni baar biryani khaya maine?")
+→ `history-query` intent sahi classify hua, `queryMealHistory()` se real
+"1 baar, 495 kcal, 11 September" answer aaya — **dynamic dish-filtered
+retrieval bhi live-confirmed**. Koi API-error, crash, ya malformed-response
+nahi mila poore flow mein.
+
+**Bug mila aur fix kiya isi verification ke dauran**: `DELETE /api/users/me`
+(`userController.js`'s `deleteMe`) `MealLog` to cascade-delete karta tha
+lekin **naya `ChatConversation` collection add karna bhool gaye the** — is
+session mein add kiya gaya (`ChatConversation.deleteMany({ userId })`, same
+pattern `MealLog` jaisa), warna deleted accounts ka chat-history orphaned
+reh jata database mein. Naya test `meals.routes.test.js`'s
+"account-deletion cascade regression" describe-block mein add hua
+(cross-user isolation bhi check karta hai). Live-verify bhi kiya (test-
+account delete → token turant 401 → backend suite **144/144 pass**, purana
+143 + yeh naya test).
+
+## Open Items (Update) — Chat Food-Database Bhi Dummy Hai
+
+**Add ho gaya (2026-09-11).** `backend/utils/foodDatabase.js`'s
+`searchFoodDatabase()` (NutriBot ke "lookup"/"comparison"/"swap" intents ke
+liye) **ek chhoti hardcoded 20-dish list hai**, `ml_service/config/
+reference_data.py` se **unrelated/unsynced** — same tarah ka gap jo
+`dummy_food_data.dart` (Manual Log) ka already tracked hai (dekho "Phase 5 —
+Real Food Database" Open Item upar). Jab real Food-Database backend/API
+bane (Phase 5), **teeno jagah** (`reference_data.py`, `dummy_food_data.dart`,
+`foodDatabase.js`) ko ek hi consistent source se point karna hoga — abhi
+teeno independent/hardcoded hain.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
@@ -2683,9 +2986,10 @@ se gone; non-food aur low-confidence dono ke liye. `flutter analyze` clean;
 - [x] Phase 2 — ML inference API (`POST /analyze` in ml_service/: EfficientNet-B0 classify -> UNet segment -> ellipse-fit plate detect -> portion lookup -> nutrition calc)
 - [x] Phase 3 — Frontend screens (Flutter): Splash, Onboarding, Signup/Login/Forgot-Password,
       User Setup, Home Dashboard, History, Camera capture (Log -> Analyzing -> Confirm & Log),
-      Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit), NutriBot
-      (UI shell only — hardcoded reply, koi backend/LLM nahi; nav-tab hai). Sab
-      Provider-backed dummy/static data pe bani thin, koi backend call nahi.
+      Profile & Settings (+ Reminders, Account & Security, Change Email, Stats Edit). Sab
+      Provider-backed dummy/static data pe bani thin, koi backend call nahi. (NutriBot us waqt
+      abhi ek UI-shell nav-tab thi — ab real Gemini-RAG chatbot + floating bubble hai, dekho
+      neeche wali bullet.)
 - [x] Backend setup — **DECISION**: Node backend ml_service ko internally
       call NAHI karta (purana plan tha, kabhi implement nahi hua) —
       Flutter app seedha ml_service ko `POST /analyze` call karta hai,
@@ -2711,8 +3015,19 @@ se gone; non-food aur low-confidence dono ke liye. `flutter analyze` clean;
 - [x] **Nutrition Insights feature (2026-09-08)** — rule-based suggestion cards.
       `GET /api/insights` (Node), `healthMetrics.js` + `insightRules.js` utils,
       `InsightsService`/`InsightsProvider`/`InsightsScreen`/`InsightCard` (Flutter).
-      No LLM. **Structure**: NutriBot bottom-nav tab RESTORED; Insights is a Home
-      Dashboard section (top-2 + "See all") that opens the full list as a
-      standalone route (Back-arrow → Home). Dekho "Insights: Home-Section +
-      Standalone Route (NutriBot Tab Restored)" section above.
+      No LLM. **Structure**: Insights is a Home Dashboard section (top-2 +
+      "See all") that opens the full list as a standalone route (Back-arrow
+      → Home) — no bottom-nav tab. Dekho "Insights: Home-Section + Standalone
+      Route" section above.
+- [x] **NutriBot → real Gemini-RAG chatbot + global floating chat bubble
+      (2026-09-11)**. Bottom-nav "NutriBot" tab **hata di gayi**, uski jagah
+      "Exercise" placeholder tab (future feature, UI-only). NutriBot ab
+      poori app mein ek persistent floating bubble se ek 80%-height overlay
+      kholti hai (`showModalBottomSheet`), `@google/genai` (`gemini-2.5-
+      flash`) se do-call RAG pipeline (classify-intent → retrieve-real-
+      MealLog-data → generate-reply), `POST /api/chat` +
+      `GET /api/chat/conversations[/:id]` (JWT-protected), conversation-
+      history MongoDB mein persist hoti hai. `searchFoodDatabase()` abhi
+      dummy hai (Phase 5 Open Item, dekho upar). Dekho "NutriBot Becomes a
+      Real Gemini-RAG Chatbot + Global Floating Chat Bubble" section above.
 - [ ] Testing

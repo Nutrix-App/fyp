@@ -21,7 +21,7 @@ import 'support/fake_user_service.dart';
 /// The bug this guards against: a screen's "Home" tab used `Navigator.pop()`
 /// instead of `popUntil((route) => route.isFirst)`, which only worked when
 /// that screen happened to be one push away from Home. Reached via a
-/// different tab (e.g. Home -> NutriBot -> History), "Home" would instead
+/// different tab (e.g. Home -> Exercise -> History), "Home" would instead
 /// pop back to whatever screen was actually underneath it.
 void main() {
   // HomeScreen fires its own GET /api/users/me on load — a fast, fake
@@ -75,7 +75,7 @@ void main() {
   // navigator actually landed (not just which route *should* be current).
   const homeMarker = 'Hi Scheeza!';
   const historyMarker = 'Weekly Progress';
-  const nutriBotMarker = 'Personal AI Dietitian • Online';
+  const exerciseMarker = 'Exercise feature coming soon';
   const profileMarker = 'Current Stats';
 
   group('direct tab navigation from Home', () {
@@ -85,10 +85,10 @@ void main() {
       expect(find.text(historyMarker), findsOneWidget);
     });
 
-    testWidgets('Home -> NutriBot', (tester) async {
+    testWidgets('Home -> Exercise', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
-      expect(find.text(nutriBotMarker), findsOneWidget);
+      await tapNav(tester, 'Exercise');
+      expect(find.text(exerciseMarker), findsOneWidget);
     });
 
     testWidgets('Home -> Profile', (tester) async {
@@ -98,12 +98,12 @@ void main() {
     });
   });
 
-  group('cross-tab navigation works directly between History/NutriBot/Profile', () {
-    testWidgets('History -> NutriBot', (tester) async {
+  group('cross-tab navigation works directly between History/Exercise/Profile', () {
+    testWidgets('History -> Exercise', (tester) async {
       await pumpTall(tester);
       await tapNav(tester, 'History');
-      await tapNav(tester, 'NutriBot');
-      expect(find.text(nutriBotMarker), findsOneWidget);
+      await tapNav(tester, 'Exercise');
+      expect(find.text(exerciseMarker), findsOneWidget);
     });
 
     testWidgets('History -> Profile', (tester) async {
@@ -113,16 +113,16 @@ void main() {
       expect(find.text(profileMarker), findsOneWidget);
     });
 
-    testWidgets('NutriBot -> History', (tester) async {
+    testWidgets('Exercise -> History', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Exercise');
       await tapNav(tester, 'History');
       expect(find.text(historyMarker), findsOneWidget);
     });
 
-    testWidgets('NutriBot -> Profile', (tester) async {
+    testWidgets('Exercise -> Profile', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Exercise');
       await tapNav(tester, 'Profile');
       expect(find.text(profileMarker), findsOneWidget);
     });
@@ -134,11 +134,11 @@ void main() {
       expect(find.text(historyMarker), findsOneWidget);
     });
 
-    testWidgets('Profile -> NutriBot', (tester) async {
+    testWidgets('Profile -> Exercise', (tester) async {
       await pumpTall(tester);
       await tapNav(tester, 'Profile');
-      await tapNav(tester, 'NutriBot');
-      expect(find.text(nutriBotMarker), findsOneWidget);
+      await tapNav(tester, 'Exercise');
+      expect(find.text(exerciseMarker), findsOneWidget);
     });
   });
 
@@ -150,9 +150,9 @@ void main() {
       expect(find.text(homeMarker), findsOneWidget);
     });
 
-    testWidgets('Home -> NutriBot -> Home', (tester) async {
+    testWidgets('Home -> Exercise -> Home', (tester) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Exercise');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
     });
@@ -164,42 +164,42 @@ void main() {
       expect(find.text(homeMarker), findsOneWidget);
     });
 
-    // The reported bug, reproduced exactly: History reached via NutriBot
+    // The reported bug, reproduced exactly: History reached via Exercise
     // (not directly from Home) used to have its "Home" tap pop() back to
-    // NutriBot instead of the real Home screen.
-    testWidgets('Home -> NutriBot -> History -> Home lands on Home, not NutriBot', (
+    // Exercise instead of the real Home screen.
+    testWidgets('Home -> Exercise -> History -> Home lands on Home, not Exercise', (
       tester,
     ) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Exercise');
       await tapNav(tester, 'History');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
-      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(exerciseMarker), findsNothing);
       expect(find.text(historyMarker), findsNothing);
     });
 
-    testWidgets('Home -> History -> NutriBot -> Home lands on Home, not History', (
+    testWidgets('Home -> History -> Exercise -> Home lands on Home, not History', (
       tester,
     ) async {
       await pumpTall(tester);
       await tapNav(tester, 'History');
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Exercise');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
       expect(find.text(historyMarker), findsNothing);
-      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(exerciseMarker), findsNothing);
     });
 
-    testWidgets('Home -> NutriBot -> Profile -> Home lands on Home, not NutriBot', (
+    testWidgets('Home -> Exercise -> Profile -> Home lands on Home, not Exercise', (
       tester,
     ) async {
       await pumpTall(tester);
-      await tapNav(tester, 'NutriBot');
+      await tapNav(tester, 'Exercise');
       await tapNav(tester, 'Profile');
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);
-      expect(find.text(nutriBotMarker), findsNothing);
+      expect(find.text(exerciseMarker), findsNothing);
       expect(find.text(profileMarker), findsNothing);
     });
 

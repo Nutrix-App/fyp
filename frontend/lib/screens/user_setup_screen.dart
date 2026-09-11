@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
@@ -431,6 +432,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       );
       context.read<DashboardProvider>().setCalorieGoal(calorieGoal.round());
 
+      // Home is about to become the navigator root — the floating NutriBot
+      // bubble is post-auth only.
+      chatBubbleVisible.value = true;
       Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 350),

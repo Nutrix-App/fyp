@@ -20,7 +20,7 @@ import '../widgets/initials_avatar.dart';
 import '../widgets/log_entry_card.dart';
 import '../widgets/weekly_progress_chart.dart';
 import '../widgets/log_choice_sheet.dart';
-import 'nutribot_screen.dart';
+import 'exercise_screen.dart';
 import 'profile_screen.dart';
 
 /// How many trailing days the Weekly Progress chart / Recent Logs cover.
@@ -188,8 +188,8 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
         current: AppTab.history,
         onHomeTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
         onHistoryTap: () {},
-        onNutriBotTap: () => _push(
-          NutriBotScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
+        onExerciseTap: () => _push(
+          ExerciseScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),
         ),
         onProfileTap: () => _push(
           ProfileScreen(mealService: widget.mealService, tokenStorage: widget.tokenStorage),

@@ -11,7 +11,7 @@ import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
-import 'nutribot_screen.dart';
+import 'exercise_screen.dart';
 
 // Meal-type -> icon, matching the dummy reminders' existing icon choices.
 const _mealTypeIcons = {
@@ -183,7 +183,7 @@ class RemindersScreen extends StatelessWidget {
           context,
           HistoryScreen(mealService: mealService, tokenStorage: tokenStorage),
         ),
-        onNutriBotTap: () => _push(context, const NutriBotScreen()),
+        onExerciseTap: () => _push(context, const ExerciseScreen()),
         onProfileTap: () => Navigator.of(context).pop(),
       ),
       body: SafeArea(

@@ -1,0 +1,172 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/chat.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/chat_service.dart';
+import '../services/token_storage.dart';
+
+const _greeting =
+    "Hi! Main NutriBot hoon. Aap mujhse apni logged meals ke baare mein "
+    "pooch sakte ho — jaise \"Aaj kaisa raha?\", \"Is hafte ka pattern "
+    "dikhao\", ya \"Pichle hafte kitni baar biryani khaya?\".";
+
+ChatMessageModel _greetingMessage() =>
+    const ChatMessageModel(role: ChatRole.bot, text: _greeting);
+
+/// Owns the NutriBot chat state: the current conversation's messages, the
+/// conversation-history list, and whether the floating chat overlay is
+/// open. Registered app-wide in main.dart's MultiProvider so the global
+/// floating bubble and the overlay sheet share one instance.
+///
+/// [ChatService]/[TokenStorage] are injectable for tests (same pattern as
+/// [InsightsProvider]).
+class ChatProvider extends ChangeNotifier {
+  ChatProvider({ChatService? service, TokenStorage? tokenStorage})
+    : _service = service ?? ChatService(),
+      _tokenStorage = tokenStorage ?? SecureTokenStorage();
+
+  final ChatService _service;
+  final TokenStorage _tokenStorage;
+
+  // --- current conversation ---
+  final List<ChatMessageModel> _messages = [_greetingMessage()];
+  String? _conversationId;
+  bool _isSending = false;
+  String? _sendError;
+
+  // --- history list ---
+  List<ChatConversationSummary> _history = const [];
+  bool _isLoadingHistory = false;
+  String? _historyError;
+  bool _isLoadingConversation = false;
+
+  // --- overlay ---
+  bool _overlayOpen = false;
+
+  List<ChatMessageModel> get messages => List.unmodifiable(_messages);
+  String? get conversationId => _conversationId;
+  bool get isSending => _isSending;
+  String? get sendError => _sendError;
+
+  List<ChatConversationSummary> get history => _history;
+  bool get isLoadingHistory => _isLoadingHistory;
+  String? get historyError => _historyError;
+  bool get isLoadingConversation => _isLoadingConversation;
+
+  bool get overlayOpen => _overlayOpen;
+
+  void setOverlayOpen(bool open) {
+    if (_overlayOpen == open) return;
+    _overlayOpen = open;
+    notifyListeners();
+  }
+
+  /// Reset to a fresh, unsaved conversation (the "New Chat" button).
+  void startNewChat() {
+    _messages
+      ..clear()
+      ..add(_greetingMessage());
+    _conversationId = null;
+    _sendError = null;
+    _isSending = false;
+    notifyListeners();
+  }
+
+  Future<void> sendMessage(String rawText) async {
+    final text = rawText.trim();
+    if (text.isEmpty || _isSending) return;
+
+    _messages.add(ChatMessageModel(role: ChatRole.user, text: text, timestamp: DateTime.now()));
+    _isSending = true;
+    _sendError = null;
+    notifyListeners();
+
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+
+      final result = await _service.sendMessage(
+        token: token,
+        message: text,
+        conversationId: _conversationId,
+      );
+      _conversationId = result.conversationId;
+      _messages.add(
+        ChatMessageModel(role: ChatRole.bot, text: result.reply, timestamp: DateTime.now()),
+      );
+      // Keep the history list fresh so a brand-new thread shows up there.
+      unawaited(loadHistory(silent: true));
+    } on AuthException catch (e) {
+      _sendError = e.message;
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
+  }
+
+  /// Retry the last user message after a failed send (drops the stale
+  /// error, re-sends the trailing user turn).
+  Future<void> retryLastMessage() async {
+    if (_isSending) return;
+    if (_messages.isEmpty || _messages.last.role != ChatRole.user) return;
+    final text = _messages.removeLast().text;
+    _sendError = null;
+    notifyListeners();
+    await sendMessage(text);
+  }
+
+  Future<void> loadHistory({bool silent = false}) async {
+    if (!silent) {
+      _isLoadingHistory = true;
+      _historyError = null;
+      notifyListeners();
+    }
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      _history = await _service.listConversations(token: token);
+    } on AuthException catch (e) {
+      if (!silent) _historyError = e.message;
+    } finally {
+      _isLoadingHistory = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openConversation(String id) async {
+    _isLoadingConversation = true;
+    _sendError = null;
+    notifyListeners();
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      final detail = await _service.getConversation(token: token, id: id);
+      _conversationId = detail.id;
+      _messages
+        ..clear()
+        ..addAll(detail.messages.isEmpty ? [_greetingMessage()] : detail.messages);
+    } on AuthException catch (e) {
+      _sendError = e.message;
+    } finally {
+      _isLoadingConversation = false;
+      notifyListeners();
+    }
+  }
+
+  /// Wipe on sign-out / account deletion so a previous user's chat can't
+  /// linger (same pattern as the other providers' reset()).
+  void reset() {
+    _messages
+      ..clear()
+      ..add(_greetingMessage());
+    _conversationId = null;
+    _history = const [];
+    _isSending = false;
+    _sendError = null;
+    _historyError = null;
+    _overlayOpen = false;
+    notifyListeners();
+  }
+}

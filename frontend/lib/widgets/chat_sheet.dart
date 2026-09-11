@@ -1,0 +1,491 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/chat.dart';
+import '../providers/chat_provider.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
+
+const _suggestedPrompts = [
+  'Aaj kaisa raha?',
+  'Is hafte ka pattern dikhao',
+  'Pichle hafte kitni baar biryani khaya?',
+];
+
+/// Slides the NutriBot chat up from the bottom, covering ~80% of the
+/// screen. The dim strip above it dismisses on tap (default modal barrier).
+/// The conversation-history list lives inside this same sheet (in-place
+/// swap), not a separate route.
+Future<void> showChatSheet(BuildContext context) async {
+  final chatProvider = context.read<ChatProvider>();
+  chatProvider.setOverlayOpen(true);
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.8,
+        child: ChangeNotifierProvider<ChatProvider>.value(
+          value: chatProvider,
+          child: const _ChatSheet(),
+        ),
+      ),
+    );
+  } finally {
+    chatProvider.setOverlayOpen(false);
+  }
+}
+
+enum _View { chat, history }
+
+class _ChatSheet extends StatefulWidget {
+  const _ChatSheet();
+
+  @override
+  State<_ChatSheet> createState() => _ChatSheetState();
+}
+
+class _ChatSheetState extends State<_ChatSheet> {
+  final _inputController = TextEditingController();
+  final _scrollController = ScrollController();
+  _View _view = _View.chat;
+  int _lastMessageCount = 0;
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  void _send(String text) {
+    if (text.trim().isEmpty) return;
+    context.read<ChatProvider>().sendMessage(text);
+    _inputController.clear();
+  }
+
+  Future<void> _openHistory() async {
+    setState(() => _view = _View.history);
+    await context.read<ChatProvider>().loadHistory();
+  }
+
+  Future<void> _openConversation(String id) async {
+    await context.read<ChatProvider>().openConversation(id);
+    if (mounted) setState(() => _view = _View.chat);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chat = context.watch<ChatProvider>();
+
+    if (chat.messages.length != _lastMessageCount) {
+      _lastMessageCount = chat.messages.length;
+      _scrollToBottom();
+    }
+
+    return Material(
+      color: AppColors.scaffoldBg(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          const SizedBox(height: 8),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.borderOf(context),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          _header(context, chat),
+          const Divider(height: 1),
+          Expanded(
+            child: _view == _View.history
+                ? _historyView(context, chat)
+                : _chatView(context, chat),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, ChatProvider chat) {
+    if (_view == _View.history) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => setState(() => _view = _View.chat),
+            ),
+            Text(
+              'Chat history',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: AppColors.accentOf(context), shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'NutriBot',
+            key: const Key('chatSheetTitle'),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'New chat',
+            icon: const Icon(Icons.add_comment_outlined),
+            onPressed: () {
+              context.read<ChatProvider>().startNewChat();
+              _inputController.clear();
+            },
+          ),
+          IconButton(
+            tooltip: 'Chat history',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: _openHistory,
+          ),
+          IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chatView(BuildContext context, ChatProvider chat) {
+    final showSuggestions = chat.messages.length <= 1 && !chat.isSending;
+
+    return Column(
+      children: [
+        if (chat.isLoadingConversation)
+          const LinearProgressIndicator(minHeight: 2),
+        if (showSuggestions)
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              itemCount: _suggestedPrompts.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) => InkWell(
+                onTap: () => _send(_suggestedPrompts[i]),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardOf(context),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.borderOf(context)),
+                  ),
+                  child: Text(
+                    _suggestedPrompts[i],
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            itemCount: chat.messages.length + (chat.isSending ? 1 : 0),
+            itemBuilder: (context, i) {
+              if (i == chat.messages.length) return const _TypingBubble();
+              return _Bubble(message: chat.messages[i]);
+            },
+          ),
+        ),
+        if (chat.sendError != null)
+          Container(
+            width: double.infinity,
+            color: AppColors.error.withValues(alpha: 0.1),
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    chat.sendError!,
+                    style: const TextStyle(color: AppColors.error, fontSize: 12.5),
+                  ),
+                ),
+                TextButton(
+                  onPressed: chat.isSending ? null : () => context.read<ChatProvider>().retryLastMessage(),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        _inputBar(context, chat),
+      ],
+    );
+  }
+
+  Widget _inputBar(BuildContext context, ChatProvider chat) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.cardOf(context),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: AppColors.borderOf(context)),
+                ),
+                child: TextField(
+                  controller: _inputController,
+                  enabled: !chat.isSending,
+                  onSubmitted: _send,
+                  textInputAction: TextInputAction.send,
+                  style: TextStyle(color: AppColors.textPrimaryOf(context)),
+                  decoration: InputDecoration(
+                    hintText: 'Ask about your meals…',
+                    hintStyle: TextStyle(color: AppColors.textMutedOf(context), fontSize: 14),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            InkWell(
+              onTap: chat.isSending ? null : () => _send(_inputController.text),
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: chat.isSending ? AppColors.textMutedOf(context) : AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: chat.isSending
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _historyView(BuildContext context, ChatProvider chat) {
+    if (chat.isLoadingHistory) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (chat.historyError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(chat.historyError!, textAlign: TextAlign.center, style: AppTextStyles.body),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: () => context.read<ChatProvider>().loadHistory(),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (chat.history.isEmpty) {
+      return const Center(child: Text('No past chats yet.', style: AppTextStyles.body));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: chat.history.length,
+      separatorBuilder: (_, __) => const Divider(height: 1),
+      itemBuilder: (context, i) {
+        final c = chat.history[i];
+        return ListTile(
+          title: Text(
+            c.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          subtitle: Text(
+            c.lastMessagePreview,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: AppColors.textSecondaryOf(context)),
+          ),
+          trailing: c.updatedAt == null
+              ? null
+              : Text(
+                  _shortDate(c.updatedAt!),
+                  style: TextStyle(fontSize: 11, color: AppColors.textMutedOf(context)),
+                ),
+          onTap: () => _openConversation(c.id),
+        );
+      },
+    );
+  }
+}
+
+String _shortDate(DateTime dt) {
+  final now = DateTime.now();
+  final d = DateTime(dt.year, dt.month, dt.day);
+  final today = DateTime(now.year, now.month, now.day);
+  final diff = today.difference(d).inDays;
+  if (diff == 0) return 'Today';
+  if (diff == 1) return 'Yesterday';
+  if (diff < 7) return '${diff}d ago';
+  return '${dt.day}/${dt.month}';
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.message});
+
+  final ChatMessageModel message;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBot = message.role == ChatRole.bot;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: isBot ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        children: [
+          if (isBot)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4, left: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.eco_rounded, size: 14, color: AppColors.accentOf(context)),
+                  const SizedBox(width: 4),
+                  Text(
+                    'NutriBot',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isBot ? AppColors.cardOf(context) : AppColors.primaryDark,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                message.text,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: isBot ? AppColors.textPrimaryOf(context) : Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TypingBubble extends StatelessWidget {
+  const _TypingBubble();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.cardOf(context),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accentOf(context)),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'NutriBot is thinking…',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
