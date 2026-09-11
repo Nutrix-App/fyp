@@ -15,6 +15,24 @@ const chatMessageSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// A profile-update NutriBot proposed but hasn't applied yet — set only
+// when the user's own last message (a "yes"/"no"/anything-else reply is
+// still pending) proposed a valid change. See services/chatService.js's
+// profile-update confirmation flow. `null` = no pending update on this
+// thread.
+const pendingConfirmationSchema = new mongoose.Schema(
+  {
+    field: {
+      type: String,
+      enum: ['weight', 'height', 'age', 'targetWeight', 'activityLevel', 'goal'],
+      required: true,
+    },
+    oldValue: { type: mongoose.Schema.Types.Mixed, default: null },
+    newValue: { type: mongoose.Schema.Types.Mixed, required: true },
+  },
+  { _id: false }
+);
+
 const chatConversationSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -23,6 +41,7 @@ const chatConversationSchema = new mongoose.Schema(
     // yet.
     title: { type: String, required: true, trim: true, default: 'New chat' },
     messages: { type: [chatMessageSchema], default: [] },
+    pendingConfirmation: { type: pendingConfirmationSchema, default: null },
   },
   { timestamps: true } // createdAt / updatedAt
 );

@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const MealLog = require('../models/MealLog');
 const ChatConversation = require('../models/ChatConversation');
+const { applyProfileFields } = require('../utils/applyProfileFields');
 
 const SALT_ROUNDS = 12;
 
@@ -39,27 +40,7 @@ const updateSetup = async (req, res) => {
     return res.status(404).json({ message: 'User not found' });
   }
 
-  if (gender !== undefined) user.gender = gender;
-  if (age !== undefined) user.age = age;
-  if (height !== undefined) user.height = height;
-  if (weight !== undefined) user.weight = weight;
-  if (activityLevel !== undefined) user.activityLevel = activityLevel;
-  if (goal !== undefined) user.goal = goal;
-  if (targetWeight !== undefined) user.targetWeight = targetWeight;
-
-  if (
-    user.gender &&
-    user.age &&
-    user.height &&
-    user.weight &&
-    user.activityLevel &&
-    user.goal &&
-    user.targetWeight
-  ) {
-    user.isSetupComplete = true;
-  }
-
-  await user.save();
+  await applyProfileFields(user, { gender, age, height, weight, activityLevel, goal, targetWeight });
 
   res.status(200).json({
     user: {

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const ChatConversation = require('../models/ChatConversation');
-const { respondToMessage } = require('../services/chatService');
+const User = require('../models/User');
+const { respondToMessage, handleConfirmationResponse } = require('../services/chatService');
 
 // First user message, condensed, as the thread title.
 const makeTitle = (message) => {
@@ -51,11 +52,34 @@ const postChat = async (req, res) => {
     });
   }
 
+  // Multi-turn: a pending profile_update confirmation on this thread means
+  // the NEXT message is interpreted ONLY as a yes/no response to it — never
+  // as a new, unrelated query. This intercepts before intent-classification
+  // even runs (no Gemini call at all for this turn), which is what actually
+  // guarantees "the next message can't be misread as something else".
+  if (convo.pendingConfirmation) {
+    // Re-fetch the full user doc (not req.user, which excludes `password`
+    // via projection) — the same "load fresh before saving" pattern
+    // changeEmail/changePassword use, so an applied update's .save() never
+    // trips required-field validation on an unselected path.
+    const fullUser = await User.findById(req.user._id);
+    const outcome = await handleConfirmationResponse({
+      user: fullUser,
+      pending: convo.pendingConfirmation,
+      message,
+    });
+    convo.messages.push({ sender: 'user', text: message });
+    convo.messages.push({ sender: 'bot', text: outcome.reply });
+    convo.pendingConfirmation = outcome.clearPending ? null : convo.pendingConfirmation;
+    await convo.save();
+    return res.status(200).json({ reply: outcome.reply, conversationId: convo._id });
+  }
+
   const history = convo.messages.map((m) => ({ sender: m.sender, text: m.text }));
 
   let result;
   try {
-    result = await respondToMessage({ userId: req.user._id, message, history });
+    result = await respondToMessage({ userId: req.user._id, user: req.user, message, history });
   } catch (err) {
     if (err.code === 'GEMINI_NOT_CONFIGURED') {
       return res.status(503).json({
@@ -70,6 +94,7 @@ const postChat = async (req, res) => {
 
   convo.messages.push({ sender: 'user', text: message });
   convo.messages.push({ sender: 'bot', text: result.reply });
+  convo.pendingConfirmation = result.pendingUpdate || null;
   await convo.save();
 
   res.status(200).json({ reply: result.reply, conversationId: convo._id });

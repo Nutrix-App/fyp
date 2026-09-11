@@ -25,6 +25,24 @@ const createUser = async (email = 'chat@nutrix.com') => {
   return { user, token: generateToken(user._id) };
 };
 
+const createUserWithStats = async (email = 'chat-stats@nutrix.com', extra = {}) => {
+  const user = await User.create({
+    name: 'Chat User',
+    email,
+    password: 'irrelevant',
+    weight: 68,
+    height: 170,
+    age: 25,
+    targetWeight: 65,
+    activityLevel: 'light',
+    goal: 'lose_weight',
+    ...extra,
+  });
+  return { user, token: generateToken(user._id) };
+};
+
+const mockClassify = (classification) => geminiClient.generateJson.mockResolvedValue(classification);
+
 const mockGeminiOk = (reply = 'Theek lag raha hai — protein thoda barha lo.') => {
   geminiClient.generateJson.mockResolvedValue({
     intent: 'general-chitchat',
@@ -219,5 +237,185 @@ describe('GET /api/chat/conversations/:id', () => {
       .get('/api/chat/conversations/64b7f9c2e1a2b3c4d5e6f7a8')
       .set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/chat — app_help intent', () => {
+  test('answers a "how does the app work" question with no meal-data retrieval', async () => {
+    const { token } = await createUser();
+    mockClassify({
+      intent: 'app_help',
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+    });
+    geminiClient.generateText.mockResolvedValue(
+      'Photo-scan EfficientNet se dish pehchanti hai, phir portion/calories nikalti hai.'
+    );
+
+    const res = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'Photo se food kaise scan hota hai?' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reply).toContain('EfficientNet');
+
+    // The feature-knowledge lives in the system prompt.
+    const systemArg = geminiClient.generateText.mock.calls[0][0].system;
+    expect(systemArg).toContain('Photo-based food logging');
+  });
+});
+
+describe('POST /api/chat — profile_update flow (multi-turn confirmation)', () => {
+  test('detect -> confirm-prompt -> user confirms -> backend actually updates', async () => {
+    const { user, token } = await createUserWithStats();
+    mockClassify({
+      intent: 'profile_update',
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+      updateField: 'weight',
+      updateValue: 70,
+    });
+
+    const first = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'mera weight 70kg kar do' });
+
+    expect(first.status).toBe(200);
+    expect(first.body.reply).toContain('Confirm');
+    expect(first.body.reply).toContain('70');
+    expect(geminiClient.generateText).not.toHaveBeenCalled(); // deterministic template, no 2nd Gemini call
+
+    let stored = await User.findById(user._id);
+    expect(stored.weight).toBe(68); // unchanged — still pending
+
+    let convo = await ChatConversation.findById(first.body.conversationId);
+    expect(convo.pendingConfirmation).toMatchObject({ field: 'weight', oldValue: 68, newValue: 70 });
+
+    // Confirm — the classifier must NOT be called again for this turn.
+    const classifyCallsBefore = geminiClient.generateJson.mock.calls.length;
+    const second = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'haan', conversationId: first.body.conversationId });
+
+    expect(second.status).toBe(200);
+    expect(second.body.reply).toContain('Done');
+    expect(geminiClient.generateJson.mock.calls.length).toBe(classifyCallsBefore); // no re-classification
+
+    stored = await User.findById(user._id);
+    expect(stored.weight).toBe(70); // genuinely applied
+
+    convo = await ChatConversation.findById(first.body.conversationId);
+    expect(convo.pendingConfirmation).toBeNull();
+    expect(convo.messages).toHaveLength(4);
+  });
+
+  test('user cancels ("nahi") — the update never happens', async () => {
+    const { user, token } = await createUserWithStats('cancel@nutrix.com');
+    mockClassify({
+      intent: 'profile_update',
+      updateField: 'weight',
+      updateValue: 80,
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+    });
+
+    const first = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'weight 80 kar do' });
+
+    const second = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'nahi', conversationId: first.body.conversationId });
+
+    expect(second.status).toBe(200);
+    expect(second.body.reply).toBe('Theek hai, update nahi kiya.');
+
+    const stored = await User.findById(user._id);
+    expect(stored.weight).toBe(68); // untouched
+
+    const convo = await ChatConversation.findById(first.body.conversationId);
+    expect(convo.pendingConfirmation).toBeNull();
+  });
+
+  test('an out-of-bounds value is rejected up front — no confirmation offered', async () => {
+    const { user, token } = await createUserWithStats('invalid@nutrix.com');
+    mockClassify({
+      intent: 'profile_update',
+      updateField: 'weight',
+      updateValue: 900,
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+    });
+
+    const res = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'weight 900kg kar do' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reply).toMatch(/nahi ho saka/);
+    expect(geminiClient.generateText).not.toHaveBeenCalled();
+
+    const stored = await User.findById(user._id);
+    expect(stored.weight).toBe(68);
+
+    const convo = await ChatConversation.findById(res.body.conversationId);
+    expect(convo.pendingConfirmation).toBeNull();
+  });
+
+  test('an ambiguous reply keeps the confirmation pending across turns (state tracking)', async () => {
+    const { user, token } = await createUserWithStats('multiturn@nutrix.com');
+    mockClassify({
+      intent: 'profile_update',
+      updateField: 'height',
+      updateValue: 175,
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+    });
+
+    const first = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'height 175 kar do' });
+
+    const classifyCallsAfterFirst = geminiClient.generateJson.mock.calls.length;
+
+    // An unrelated/ambiguous message while a confirmation is pending must
+    // NOT be treated as a new query — it should just re-ask.
+    const second = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'kal batana', conversationId: first.body.conversationId });
+
+    expect(second.status).toBe(200);
+    expect(second.body.reply).toContain('haan');
+    expect(geminiClient.generateJson.mock.calls.length).toBe(classifyCallsAfterFirst); // still no re-classification
+
+    let convo = await ChatConversation.findById(first.body.conversationId);
+    expect(convo.pendingConfirmation).toMatchObject({ field: 'height', newValue: 175 }); // still pending
+
+    // Now actually confirm it.
+    const third = await request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'haan confirm', conversationId: first.body.conversationId });
+
+    expect(third.body.reply).toContain('Done');
+    const stored = await User.findById(user._id);
+    expect(stored.height).toBe(175);
+
+    convo = await ChatConversation.findById(first.body.conversationId);
+    expect(convo.pendingConfirmation).toBeNull();
+    expect(convo.messages).toHaveLength(6); // 3 user + 3 bot turns
   });
 });

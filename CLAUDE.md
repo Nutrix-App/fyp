@@ -2831,9 +2831,12 @@ tests `jest.mock('../services/geminiClient')` kar sakein** — koi test kabhi
 real Gemini API call nahi karta.
 
 **`backend/services/chatService.js`** (naya) — poora RAG pipeline:
-- **Intent taxonomy** (8): `lookup` / `progress-summary` /
-  `budget-suggestion` / `comparison` / `swap` / `pattern-insight` /
-  `history-query` / `general-chitchat` — task-spec ke exact list se.
+- **Intent taxonomy** (8, task-spec ke exact list se): `lookup` /
+  `progress-summary` / `budget-suggestion` / `comparison` / `swap` /
+  `pattern-insight` / `history-query` / `general-chitchat`. **2026-09-11
+  ko 2 aur add hue** — `app_help` aur `profile_update` (10 total ab) —
+  dekho "NutriBot: App-Help Knowledge + Confirmed Profile-Update via Chat"
+  section neeche.
 - **`classifyIntent(message, history)`** — Gemini call #1, JSON-mode.
   **Kabhi throw nahi karta** — classify-failure `general-chitchat` fallback
   pe girta hai (log-warn ke sath), taake ek transient Gemini blip poori
@@ -2963,6 +2966,151 @@ reh jata database mein. Naya test `meals.routes.test.js`'s
 (cross-user isolation bhi check karta hai). Live-verify bhi kiya (test-
 account delete → token turant 401 → backend suite **144/144 pass**, purana
 143 + yeh naya test).
+
+## NutriBot: App-Help Knowledge + Confirmed Profile-Update via Chat
+
+**Add ho gaya (2026-09-11, same-day follow-up).** NutriBot mein 2 naye
+intents — `app_help` aur `profile_update` — poori tarah backend
+(`chatService.js`) mein, koi frontend-code-change nahi lagi (dekho neeche
+"Kyun koi frontend change nahi lagi").
+
+### 1. `app_help` — App-Features Ki Static Knowledge
+
+`REPLY_SYSTEM` (Gemini call #2 ka system-prompt) mein ab ek naya
+**`APP_FEATURES_KNOWLEDGE`** block permanently shamil hai — NutriX ke
+har major feature (photo-classification pipeline, Manual Log, Home
+Dashboard, History, Nutrition Insights, NutriBot khud, Exercise-placeholder,
+Profile) ka short summary, CLAUDE.md se hi derive kiya gaya. Jab classifier
+message ko `app_help` bolta hai (e.g. "photo se food kaise scan hota hai?",
+"Insights kya hain?"), `gatherContext()` **koi retrieval nahi karta**
+(`case 'app_help': break;` — context sirf `{intent: 'app_help'}` rehta
+hai) — reply poori tarah is static-knowledge-block se generate hoti hai,
+kabhi MealLog query nahi hoti is intent ke liye. Task-spec ke exact mutabiq:
+"koi database-retrieval nahi chahiye is case mein, sirf static-knowledge".
+
+**Maintenance note**: jab bhi koi user-facing feature meaningfully badle,
+`APP_FEATURES_KNOWLEDGE` ko bhi CLAUDE.md ke sath sync rakhna hai — warna
+NutriBot purani/galat feature-info dega.
+
+### 2. `profile_update` — Multi-Turn Confirmed Profile-Change
+
+**Design decision — yeh flow LLM-controlled NAHI hai end-to-end.** Gemini
+ka kaam sirf **detect + extract** karna hai (call #1: intent = `profile_update`,
+`updateField` + `updateValue` — already canonical-unit mein normalized,
+e.g. "1.75m" → height 175). **Jo bhi actually decide karta hai ke update
+ho ya na ho — bounds-validation, confirm/cancel state-machine, aur
+confirm/applied/cancelled messages ka exact wording — sab plain
+deterministic Node-code hai**, LLM se nahi. Isi wajah se "jab tak user
+explicitly confirm na kare koi update nahi hota" ek genuine guarantee hai,
+model ke "hopefully behave karega" pe depend nahi karta. (Yeh spec ke
+"MANDATORY confirmation-step" requirement ko satisfy karne ka most-robust
+tareeqa tha — deterministic templates kabhi mis-worded nahi ho sakte.)
+
+**Flow** (`backend/services/chatService.js` mein sab, `backend/controllers/
+chatController.js` orchestrate karta hai):
+
+1. User: "Mera weight 70kg kar do" → Gemini call #1 detect karta hai
+   `{intent: 'profile_update', updateField: 'weight', updateValue: 70}`.
+2. `validateProfileUpdate(field, value, user)` — same bounds jo Setup
+   screen enforce karta hai (dekho "Age/Height/Weight realistic bounds"
+   decision upar): **age 1-120, height min-50cm (no max), weight/
+   targetWeight 20-300kg**; `activityLevel`/`goal` apne enum-values
+   (`sedentary/light/moderate/active`, `lose_weight/maintain_weight/
+   gain_weight`) ke against check hote hain. Invalid ho to **turant reject**
+   — koi confirmation offer nahi hoti, koi `pendingConfirmation` set nahi
+   hota, reply clear reason deti hai (e.g. "weight must be 20-300"). Valid
+   ho to **`ChatConversation.pendingConfirmation`** (naya schema-field,
+   `{field, oldValue, newValue}`) is thread par set hota hai, aur bot ek
+   deterministic-template confirmation-question deti hai: *"Confirm karein:
+   **weight (kg)** ko **65** se **70** update karna chahte hain? ('haan'
+   ya 'nahi' bolein)"*. **Koi Gemini call #2 nahi lagti is turn ke liye**
+   (template already exact hai) — cheaper aur guaranteed-correct-wording
+   dono.
+3. **Agla message — pendingConfirmation exist karne par — intent-
+   classification ko poori tarah bypass karta hai.** `chatController.js`'s
+   `postChat()` sabse pehle check karta hai `convo.pendingConfirmation` —
+   agar set hai, seedha `handleConfirmationResponse()` chalta hai
+   (**koi Gemini call bilkul nahi**, na classify na generate) —
+   `classifyConfirmResponse(message)` (keyword-based, exact-word-match on
+   tokenized-text taake "normal" jaisa word galti se "no" match na kare)
+   `'yes'` / `'no'` / `'unclear'` return karta hai:
+   - **'yes'** → `applyProfileFields(user, {[field]: newValue})` (naya
+     `backend/utils/applyProfileFields.js` — **PUT /api/users/setup wale
+     `updateSetup` controller se shared helper hai**, literal HTTP self-call
+     nahi — same save-logic + `isSetupComplete` recompute dono jagah se
+     guaranteed-consistent) → user-doc genuinely update + save hota hai,
+     `pendingConfirmation = null`, reply: *"Done! weight (kg) ko 70 par
+     update kar diya hai."*
+   - **'no'** → koi update nahi, `pendingConfirmation = null`, reply:
+     *"Theek hai, update nahi kiya."*
+   - **'unclear'** (e.g. user ne kuch aur pooch liya beech mein) →
+     `pendingConfirmation` **wahi ka wahi rehta hai** (thread state
+     persist), bot dobara pooch leti hai — taake ek ambiguous/unrelated
+     message ko galti se naya-unrelated-query na samjha jaye (task-spec
+     ka explicit concern), aur na hi silently-cancel ho jaye.
+
+**`ChatConversation` model** mein naya `pendingConfirmation` sub-schema
+(`{field (enum), oldValue (Mixed), newValue (Mixed)}`, default `null`) —
+DB mein persist hota hai isliye multi-turn state conversationId ke through
+naturally survive karta hai, koi in-memory/session state nahi chahiye.
+
+**Kyun koi frontend change nahi lagi**: `ChatProvider.sendMessage()` already
+`conversationId` ko current-conversation ke liye consistently pass karta
+tha (pichle NutriBot task se) — yehi exact mechanism hai jo profile_update
+ke multi-turn confirmation ko kaam karne deta hai. Chat-UI generically
+jo bhi `reply` text aata hai wahi bubble mein render karti hai, isliye
+confirmation-question/applied/cancelled messages bina kisi UI-change ke
+sahi dikhti hain.
+
+### Tests
+
+`backend/tests/chatService.test.js` mein 3 naye describe-blocks (26 tests):
+`app_help` (no-retrieval + static-knowledge-in-system-prompt asserted),
+`validateProfileUpdate` (valid/rounds-age/out-of-bounds-har-field/no-upper-
+height-bound/enum-valid-case-insensitive/enum-invalid/non-numeric/
+unrecognized-field/null-field), `classifyConfirmResponse` (yes/no/unclear
+variants, **aur ek regression-guard test ke "normal" jaisa word "no"
+substring-match se galat-negative na bane**), `respondToMessage —
+profile_update` (valid → confirmation-prompt + pendingUpdate + koi
+`generateText` call nahi; invalid → rejection + koi pendingUpdate nahi),
+`handleConfirmationResponse` (yes → applies + persists + koi Gemini call
+nahi; no → cancels; unclear → pending rehta hai). `backend/tests/
+chat.routes.test.js` mein 2 naye describe-blocks (real HTTP + real DB +
+mocked-Gemini): `app_help` route-test, aur `profile_update` ka **poora
+multi-turn flow real endpoints se** — detect→confirm-prompt→user-confirms
+→DB-mein-genuinely-update (aur beech mein DB-check karke confirm kiya ke
+confirm se PEHLE update nahi hua tha), cancel-case (DB unchanged), invalid-
+value (turant reject, koi confirmation nahi), aur ek ambiguous-reply-
+multi-turn-state-tracking test (pending persist hota hai, classify dobara
+call nahi hoti, phir aakhir mein "haan confirm" se apply hota hai).
+**Backend suite: 187/187 pass** (144 purane + 43 naye).
+
+Frontend: koi naya test nahi lagi (koi frontend-code-change nahi thi) —
+`flutter analyze` clean, **443/443 pass** unchanged.
+
+### Live Verification (real Gemini, real MongoDB Atlas, no mocks)
+
+User ne khud `GEMINI_API_KEY` confirm ki thi, is task mein backend restart
+kar ke live-verify kiya (throwaway test-account, real setup-stats
+weight=65):
+- **(a) "App kaise kaam karti hai?"** → genuine Gemini reply, Photo Log +
+  Manual Log + Home Dashboard sahi tarah explain kiye (`APP_FEATURES_
+  KNOWLEDGE` se grounded, sahi).
+- **(b) "Mera weight 70kg kar do"** → *"Confirm karein: weight (kg) ko 65
+  se 70 update karna chahte hain?"* — is point pe `GET /api/users/me` se
+  verify kiya weight **abhi bhi 65 hai** (koi premature update nahi).
+- **(c) "haan"** → *"Done! weight (kg) ko 70 par update kar diya hai."* —
+  `GET /api/users/me` se dobara verify kiya, **weight genuinely 70 ho
+  chuka tha** (yehi endpoint Profile-screen bhi use karta hai, isliye
+  Profile mein bhi yehi dikhta — Chrome-GUI se literally click nahi kiya
+  ja saka is session mein, koi browser-automation-tool available nahi
+  tha, lekin backend-level yeh **exact wahi code-path hai** jo chat-bubble
+  se trigger hota).
+- Cancel-path bhi live-check kiya: "Mera height 300 cm kar do" →
+  confirm-prompt → **"nahi yaar"** → *"Theek hai, update nahi kiya."* →
+  `GET /api/users/me` se confirm kiya height **165 hi raha** (unchanged).
+- Test-account cleanup (`DELETE /api/users/me`) bhi kiya, server stop
+  kiya.
 
 ## Open Items (Update) — Chat Food-Database Bhi Dummy Hai
 

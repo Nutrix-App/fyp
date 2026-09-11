@@ -1,6 +1,7 @@
 const MealLog = require('../models/MealLog');
 const { searchFoodDatabase } = require('../utils/foodDatabase');
 const { pktDayRange, todayInPkt, pktDateStringFor, PKT_OFFSET_MS } = require('../utils/pktDate');
+const { applyProfileFields } = require('../utils/applyProfileFields');
 const geminiClient = require('./geminiClient');
 
 // ---------------------------------------------------------------------------
@@ -9,9 +10,15 @@ const geminiClient = require('./geminiClient');
 // Flow per user message (see CLAUDE.md "NutriBot — Gemini RAG Chat"):
 //   1. classifyIntent()  -> Gemini call #1 (JSON): intent + entities
 //   2. gatherContext()   -> REAL retrieval from the user's MealLog (+ a
-//                           dummy food-DB lookup)
+//                           dummy food-DB lookup), or nothing for
+//                           app_help/profile_update
 //   3. generateReply()   -> Gemini call #2 (text): friendly answer grounded
-//                           in the retrieved context
+//                           in the retrieved context. Skipped for
+//                           profile_update, which uses deterministic
+//                           templates instead (see "Profile-update
+//                           confirmation flow" below) — correctness there
+//                           matters more than phrasing, and a template
+//                           can't be mis-worded by the model.
 // ---------------------------------------------------------------------------
 
 const INTENTS = [
@@ -22,6 +29,8 @@ const INTENTS = [
   'swap', // "healthier alternative to X"
   'pattern-insight', // "how do weekends compare", trends
   'history-query', // "how many times did I eat X", "highest calorie meal"
+  'app_help', // "how does photo scanning work", "what is Insights"
+  'profile_update', // "change my weight to 70kg"
   'general-chitchat', // greetings, thanks, off-topic
 ];
 
@@ -209,8 +218,161 @@ const queryMealHistory = async (userId, { dishNames = [], range } = {}) => {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---------------------------------------------------------------------------
+// Profile-update confirmation flow (multi-turn).
+//
+// This is deliberately NOT LLM-controlled end-to-end: Gemini's job is only
+// to DETECT the intent and EXTRACT {field, value} (call #1). Everything
+// that decides whether the user's profile actually changes — bounds
+// validation, the confirm/cancel state machine, and the exact wording of
+// the confirm/applied/cancelled messages — is plain deterministic code.
+// That's what makes "no update happens until the user explicitly confirms"
+// an actual guarantee rather than something hoping the model behaves.
+// ---------------------------------------------------------------------------
+
+// Same bounds as the Setup / Profile -> Edit Stats screens (see CLAUDE.md's
+// "Age/Height/Weight realistic bounds" decision) — no upper bound on
+// height, since an arbitrary max was judged wrong there too.
+const PROFILE_FIELD_BOUNDS = {
+  age: { min: 1, max: 120, integer: true, label: 'age' },
+  height: { min: 50, max: null, integer: false, label: 'height (cm)' },
+  weight: { min: 20, max: 300, integer: false, label: 'weight (kg)' },
+  targetWeight: { min: 20, max: 300, integer: false, label: 'target weight (kg)' },
+};
+
+const PROFILE_FIELD_ENUMS = {
+  activityLevel: {
+    values: ['sedentary', 'light', 'moderate', 'active'],
+    label: 'activity level',
+  },
+  goal: {
+    values: ['lose_weight', 'maintain_weight', 'gain_weight'],
+    label: 'goal',
+  },
+};
+
+const profileFieldLabel = (field) =>
+  PROFILE_FIELD_BOUNDS[field]?.label || PROFILE_FIELD_ENUMS[field]?.label || field;
+
+const formatProfileValue = (field, value) => {
+  if (value === null || value === undefined) return 'not set';
+  if (field === 'goal' || field === 'activityLevel') return String(value).replace(/_/g, ' ');
+  return String(value);
+};
+
+/// Validates a proposed profile_update against the same bounds the Setup
+/// screen enforces. Returns `{valid: true, field, oldValue, newValue}` or
+/// `{valid: false, field, oldValue, attemptedValue, reason}` — never
+/// throws (an unrecognized field is just an invalid result, not an error).
+const validateProfileUpdate = (field, rawValue, user) => {
+  const oldValue = field ? (user[field] ?? null) : null;
+
+  if (!field || !UPDATABLE_FIELDS.includes(field)) {
+    return { valid: false, field, oldValue: null, attemptedValue: rawValue, reason: "field wasn't recognized" };
+  }
+
+  const enumSpec = PROFILE_FIELD_ENUMS[field];
+  if (enumSpec) {
+    const normalized = typeof rawValue === 'string' ? rawValue.trim().toLowerCase() : rawValue;
+    if (!enumSpec.values.includes(normalized)) {
+      return {
+        valid: false,
+        field,
+        oldValue,
+        attemptedValue: rawValue,
+        reason: `must be one of: ${enumSpec.values.join(', ')}`,
+      };
+    }
+    return { valid: true, field, oldValue, newValue: normalized };
+  }
+
+  const bounds = PROFILE_FIELD_BOUNDS[field];
+  const num = Number(rawValue);
+  if (rawValue === null || rawValue === undefined || !Number.isFinite(num)) {
+    return { valid: false, field, oldValue, attemptedValue: rawValue, reason: 'must be a number' };
+  }
+  if (num < bounds.min || (bounds.max !== null && num > bounds.max)) {
+    const range = bounds.max !== null ? `${bounds.min}-${bounds.max}` : `at least ${bounds.min}`;
+    return {
+      valid: false,
+      field,
+      oldValue,
+      attemptedValue: rawValue,
+      reason: `must be ${range}`,
+    };
+  }
+
+  return { valid: true, field, oldValue, newValue: bounds.integer ? Math.round(num) : num };
+};
+
+const confirmationPromptMessage = (v) =>
+  `Confirm karein: **${profileFieldLabel(v.field)}** ko **${formatProfileValue(v.field, v.oldValue)}** se ` +
+  `**${formatProfileValue(v.field, v.newValue)}** update karna chahte hain? ("haan" ya "nahi" bolein)`;
+
+const rejectionMessage = (v) =>
+  `Yeh update nahi ho saka — ${profileFieldLabel(v.field)} ${v.reason}. Ek valid value ke sath dobara try karein.`;
+
+const appliedMessage = (pending) =>
+  `Done! **${profileFieldLabel(pending.field)}** ko **${formatProfileValue(pending.field, pending.newValue)}** ` +
+  `par update kar diya hai.`;
+
+const cancelledMessage = () => 'Theek hai, update nahi kiya.';
+
+const unclearConfirmationMessage = (pending) =>
+  `Samajh nahi aaya — kya aap **${profileFieldLabel(pending.field)}** ko ` +
+  `**${formatProfileValue(pending.field, pending.newValue)}** par update karna chahte hain? "haan" ya "nahi" mein jawab dein.`;
+
+// Word/phrase lists kept short and unambiguous on purpose — a deterministic
+// keyword match is what lets this be tested exactly, and is what "the next
+// message is interpreted ONLY as a confirm-response" actually relies on.
+const AFFIRMATIVE_WORDS = ['haan', 'han', 'ha', 'yes', 'yep', 'yeah', 'confirm', 'ok', 'okay', 'sure', 'done'];
+const AFFIRMATIVE_PHRASES = [' theek hai ', ' sahi hai ', ' kar do ', ' bilkul '];
+const NEGATIVE_WORDS = ['nahi', 'nahin', 'no', 'nope', 'cancel', 'dont'];
+const NEGATIVE_PHRASES = [' mat karo ', ' rehne do ', ' do not '];
+
+/// Classifies a reply to a pending confirmation as 'yes' / 'no' / 'unclear'.
+/// Deliberately NOT a Gemini call — see the section comment above.
+const classifyConfirmResponse = (message) => {
+  const tokens = String(message || '').toLowerCase().match(/[a-z]+/g) || [];
+  if (!tokens.length) return 'unclear';
+  const tokenSet = new Set(tokens);
+  const joined = ` ${tokens.join(' ')} `;
+
+  const isNegative =
+    NEGATIVE_WORDS.some((w) => tokenSet.has(w)) || NEGATIVE_PHRASES.some((p) => joined.includes(p));
+  if (isNegative) return 'no';
+
+  const isAffirmative =
+    AFFIRMATIVE_WORDS.some((w) => tokenSet.has(w)) || AFFIRMATIVE_PHRASES.some((p) => joined.includes(p));
+  if (isAffirmative) return 'yes';
+
+  return 'unclear';
+};
+
+/// Handles the turn AFTER a profile_update confirmation prompt — called by
+/// chatController instead of the normal classify/gather/generate pipeline
+/// whenever the conversation has a `pendingConfirmation`. Never calls
+/// Gemini (see section comment).
+const handleConfirmationResponse = async ({ user, pending, message }) => {
+  const decision = classifyConfirmResponse(message);
+
+  if (decision === 'yes') {
+    await applyProfileFields(user, { [pending.field]: pending.newValue });
+    return { reply: appliedMessage(pending), clearPending: true };
+  }
+  if (decision === 'no') {
+    return { reply: cancelledMessage(), clearPending: true };
+  }
+  return { reply: unclearConfirmationMessage(pending), clearPending: false };
+};
+
+// ---------------------------------------------------------------------------
 // Gemini calls
 // ---------------------------------------------------------------------------
+
+// Fields NutriBot is allowed to change via the profile_update flow — same
+// set the User Setup / Profile -> Edit Stats screens collect. Gender is
+// deliberately excluded (task-spec's field list doesn't include it).
+const UPDATABLE_FIELDS = ['weight', 'height', 'age', 'targetWeight', 'activityLevel', 'goal'];
 
 const CLASSIFIER_SYSTEM = `You classify messages for NutriX, a Pakistani-food nutrition tracking app.
 Return ONLY JSON, no prose, matching:
@@ -219,21 +381,41 @@ Return ONLY JSON, no prose, matching:
   "dishNames": string[]  // dish/food names mentioned, [] if none
   "dateRange": one of ["today","yesterday","week","month","all",null],
   "needsMealData": boolean  // true if answering needs the user's own logged meals
+  "updateField": one of ${JSON.stringify(UPDATABLE_FIELDS)} or null  // only for profile_update
+  "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
-Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion".`;
+Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, manual logging, Insights, History, plate-size detection, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70).`;
+
+// Static NutriX feature-knowledge for the "app_help" intent — summarized
+// from CLAUDE.md so NutriBot can answer "how does the app work" questions
+// without any database lookup. Keep this in sync with CLAUDE.md when a
+// user-facing feature meaningfully changes.
+const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use this ONLY when the user is asking how NutriX itself works; ignore it otherwise):
+- Photo-based food logging: user photographs a plate (Log -> Analyzing -> Confirm & Log). Pipeline: EfficientNet-B0 classifies the dish (11 classes: 10 supported Pakistani dishes + an "other" catch-all for unsupported food), a UNet model segments the food area from the plate, plate-detection (ellipse-fit) finds the plate so the food-to-plate area ratio is more accurate, then that ratio maps to a small/medium/large portion and a researched calories/macros table gives the final estimate. If confidence is low or the dish is unsupported, the user is guided to log it manually instead of getting a wrong result.
+- Manual Log: browse/search a food list, pick a dish, choose a Small/Medium/Large portion (or type exact grams), see live calories/macros, and log it — for when a photo isn't practical or the dish isn't recognized.
+- Home Dashboard: today's calories vs goal (a ring + remaining/over indicator), carbs/protein/fats progress bars, per-meal-type cards (Breakfast/Lunch/Dinner/Snack), a Weekly Consistency strip (7-day heat-map of how many days were within the calorie goal + a day streak), and a preview of Nutrition Insights.
+- History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
+- Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
+- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", compare dishes, explain app features, and (with the user's explicit confirmation) update their profile stats.
+- Exercise tab: a placeholder for a future activity/workout-tracking feature — not built yet.
+- Profile: personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override), theme, reminders, account settings.`;
 
 const REPLY_SYSTEM = `Tum NutriX ka nutrition-assistant ho — naam "NutriBot". User ka real data (jo unhone app mein log kiya hai) neeche context mein diya gaya hai.
 - Friendly, concise reply do — Roman-Urdu / English mix, casual tone.
 - Sirf diye gaye context aur general nutrition knowledge use karo. Agar context mein data nahi hai (ya user ne kuch track nahi kiya), saaf bata do — numbers invent mat karo.
 - Kabhi restrictive ya extreme-diet advice mat do. Kabhi medical diagnosis mat karo.
 - Agar message mein disordered-eating (starving, purging, obsessive calorie-cutting, self-harm) jaisi baat lage: gently, bina judgment ke, kisi qualified professional (doctor/registered dietitian) se baat karne ka mashwara do — koi diet ya calorie advice mat do.
-- Response chhota rakho (2-5 sentences), zaroorat ho to ek short bullet list.`;
+- Response chhota rakho (2-5 sentences), zaroorat ho to ek short bullet list.
+
+${APP_FEATURES_KNOWLEDGE}`;
 
 const FALLBACK_CLASSIFICATION = {
   intent: 'general-chitchat',
   dishNames: [],
   dateRange: null,
   needsMealData: false,
+  updateField: null,
+  updateValue: null,
 };
 
 /// Gemini call #1. Never throws — a classifier blip falls back to
@@ -257,6 +439,8 @@ const classifyIntent = async (message, history = []) => {
         ? parsed.dateRange
         : null,
       needsMealData: Boolean(parsed.needsMealData),
+      updateField: UPDATABLE_FIELDS.includes(parsed.updateField) ? parsed.updateField : null,
+      updateValue: parsed.updateValue === undefined ? null : parsed.updateValue,
     };
   } catch (err) {
     console.warn('[chatService] intent classification failed, using fallback:', err.message);
@@ -296,6 +480,10 @@ const gatherContext = async (userId, classification) => {
       context.historyQuery = await queryMealHistory(userId, { dishNames, range });
       break;
     }
+    case 'app_help':
+      // No retrieval at all — app_help answers from APP_FEATURES_KNOWLEDGE
+      // (baked into REPLY_SYSTEM), never from the user's own data.
+      break;
     case 'general-chitchat':
     default:
       // No retrieval — but if the classifier still flagged meal data, give
@@ -327,16 +515,36 @@ NutriBot:`;
 };
 
 /// Full pipeline for one user message. [history] is the prior messages in
-/// the conversation ({ sender, text }[]).
-const respondToMessage = async ({ userId, message, history = [] }) => {
+/// the conversation ({ sender, text }[]). [user] is the authenticated
+/// user's Mongoose doc — only read here (for profile_update's current-value
+/// lookup + bounds validation), never written; [pendingUpdate] in the
+/// result is what chatController should store as the conversation's new
+/// `pendingConfirmation` (null unless this turn proposed a valid update).
+const respondToMessage = async ({ userId, user, message, history = [] }) => {
   const classification = await classifyIntent(message, history);
+
+  if (classification.intent === 'profile_update') {
+    const validation = validateProfileUpdate(classification.updateField, classification.updateValue, user);
+    const context = { intent: 'profile_update', profileUpdate: validation };
+    if (!validation.valid) {
+      return { reply: rejectionMessage(validation), classification, context, pendingUpdate: null };
+    }
+    return {
+      reply: confirmationPromptMessage(validation),
+      classification,
+      context,
+      pendingUpdate: { field: validation.field, oldValue: validation.oldValue, newValue: validation.newValue },
+    };
+  }
+
   const context = await gatherContext(userId, classification);
   const reply = await generateReply({ message, context, history });
-  return { reply, classification, context };
+  return { reply, classification, context, pendingUpdate: null };
 };
 
 module.exports = {
   INTENTS,
+  UPDATABLE_FIELDS,
   resolveRange,
   getMealLogSummary,
   getMealLogPattern,
@@ -346,4 +554,7 @@ module.exports = {
   gatherContext,
   generateReply,
   respondToMessage,
+  validateProfileUpdate,
+  classifyConfirmResponse,
+  handleConfirmationResponse,
 };
