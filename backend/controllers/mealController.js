@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const MealLog = require('../models/MealLog');
 const { todayInPkt, pktDayRange, pktLastNDaysRange } = require('../utils/pktDate');
+const { forwardToMlService } = require('../services/mlServiceClient');
 
 // Explicit field list (same pattern as userController.js's getMe/
 // updateSetup) — `id` not `_id`, no `__v`, no internal fields.
@@ -166,4 +167,39 @@ const updateMeal = async (req, res) => {
   res.status(200).json({ meal: toResponse(meal) });
 };
 
-module.exports = { logMeal, getMeals, getMealsHistory, deleteMeal, updateMeal };
+// @route POST /api/meals/analyze   multipart/form-data, field "photo"
+// Node-proxied path to ml_service's real POST /analyze — added so a JWT
+// auth check + rate-limit (see routes/mealRoutes.js) can sit in front of
+// it, since ml_service itself has no auth of its own. This does NOT
+// replace the app's existing direct Flutter -> ml_service call (see
+// CLAUDE.md's "Camera/Log Flow -> ml_service Connect" section) — both
+// paths exist; which one the app actually uses is a Flutter-side choice.
+// ml_service's response (success or its own HTTPException error shape)
+// is forwarded to the client exactly as received — no transformation,
+// and ml_service's own inference/classification/nutrition logic is
+// untouched by this proxy.
+const analyzePhoto = async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ message: 'photo is required' });
+  }
+
+  let result;
+  try {
+    result = await forwardToMlService({
+      buffer: req.file.buffer,
+      mimetype: req.file.mimetype,
+      filename: req.file.originalname,
+    });
+  } catch (err) {
+    if (err.code === 'ML_SERVICE_UNAVAILABLE') {
+      return res.status(503).json({
+        message: 'Could not reach the analysis service. Please try again in a moment.',
+      });
+    }
+    throw err;
+  }
+
+  res.status(result.status).json(result.body);
+};
+
+module.exports = { logMeal, getMeals, getMealsHistory, deleteMeal, updateMeal, analyzePhoto };

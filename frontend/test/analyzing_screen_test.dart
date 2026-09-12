@@ -6,10 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nutrix/screens/analyzing_screen.dart';
 import 'package:nutrix/screens/log_screen.dart';
-import 'package:nutrix/services/analyze_service.dart';
+import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
 
-import 'support/fake_analyze_service.dart';
+import 'support/fake_meal_service.dart';
+import 'support/fake_token_storage.dart';
 
 // Minimal valid 1x1 PNG so Image.memory can actually decode it in tests.
 final Uint8List _fakeImageBytes = base64Decode(
@@ -17,7 +18,9 @@ final Uint8List _fakeImageBytes = base64Decode(
 );
 
 void main() {
-  Future<void> pumpAndOpen(WidgetTester tester, {AnalyzeService? analyzeService}) async {
+  FakeTokenStorage tokenStorage() => FakeTokenStorage()..savedToken = 'fake-token';
+
+  Future<void> pumpAndOpen(WidgetTester tester, {MealService? mealService}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -28,7 +31,8 @@ void main() {
                   MaterialPageRoute(
                     builder: (_) => AnalyzingScreen(
                       imageBytes: _fakeImageBytes,
-                      analyzeService: analyzeService ?? fakeAnalyzeService(),
+                      mealService: mealService ?? analyzeMealService(),
+                      tokenStorage: tokenStorage(),
                     ),
                   ),
                 ),
@@ -46,7 +50,7 @@ void main() {
   testWidgets('shows the AI ANALYZING badge while the request is in flight', (tester) async {
     await pumpAndOpen(
       tester,
-      analyzeService: fakeAnalyzeService(delay: const Duration(milliseconds: 500)),
+      mealService: analyzeMealService(delay: const Duration(milliseconds: 500)),
     );
     await tester.pump(const Duration(milliseconds: 350)); // let the push transition settle
 
@@ -59,7 +63,7 @@ void main() {
   testWidgets('a high-confidence result navigates to Confirm & Log with the real data', (
     tester,
   ) async {
-    await pumpAndOpen(tester); // default fakeAnalyzeService: aloo_mutter, 92.4%
+    await pumpAndOpen(tester); // default analyzeMealService: aloo_mutter, 92.4%
     await tester.pumpAndSettle();
 
     expect(find.textContaining('AI ANALYZING'), findsNothing);
@@ -87,7 +91,8 @@ void main() {
                   MaterialPageRoute(
                     builder: (_) => AnalyzingScreen(
                       imageBytes: _fakeImageBytes,
-                      analyzeService: fakeAnalyzeService(),
+                      mealService: analyzeMealService(),
+                      tokenStorage: tokenStorage(),
                       mealType: 'breakfast',
                     ),
                   ),
@@ -114,11 +119,41 @@ void main() {
     expect(chipColor('Dinner'), AppColors.surface); // not the old default
   });
 
+  testWidgets('no token in storage shows a clear error, not a crash', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AnalyzingScreen(
+                      imageBytes: _fakeImageBytes,
+                      mealService: analyzeMealService(),
+                      tokenStorage: FakeTokenStorage(), // no saved token
+                    ),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('logged in'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('out-of-scope ("other") -> its own card (distinct from non-food)', () {
     testWidgets('shows the out-of-scope message and exactly Log Manually + Cancel', (
       tester,
     ) async {
-      await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
+      await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
       await tester.pumpAndSettle();
 
       expect(find.text('Yeh khana humari supported dishes mein se nahi hai.'), findsOneWidget);
@@ -135,7 +170,7 @@ void main() {
     });
 
     testWidgets('"Log Manually" opens the manual-log screen', (tester) async {
-      await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
+      await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Log Manually'));
@@ -145,7 +180,7 @@ void main() {
     });
 
     testWidgets('"Cancel" pops the whole capture flow back to the launcher', (tester) async {
-      await pumpAndOpen(tester, analyzeService: unrecognizedAnalyzeService());
+      await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Cancel'));
@@ -160,7 +195,7 @@ void main() {
     ) async {
       await pumpAndOpen(
         tester,
-        analyzeService: failingAnalyzeService(
+        mealService: failingAnalyzeMealService(
           statusCode: 422,
           detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
         ),
@@ -179,7 +214,7 @@ void main() {
     testWidgets('a backend low_confidence flag stops on the uncertain card, not Confirm & Log', (
       tester,
     ) async {
-      await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService()); // gulab_jamun @ 44%
+      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService()); // gulab_jamun @ 44%
       await tester.pumpAndSettle();
 
       // The model's guess + its confidence, spelled out.
@@ -200,7 +235,7 @@ void main() {
     ) async {
       await pumpAndOpen(
         tester,
-        analyzeService: fakeAnalyzeService(
+        mealService: analyzeMealService(
           response: {
             'dish': 'bhindi',
             'is_recognized': true,
@@ -228,7 +263,7 @@ void main() {
     });
 
     testWidgets('"Log Manually" from the uncertain card opens the manual-log screen', (tester) async {
-      await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService());
+      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Log Manually'));
@@ -238,7 +273,7 @@ void main() {
     });
 
     testWidgets('the top-right X leaves the whole capture flow', (tester) async {
-      await pumpAndOpen(tester, analyzeService: lowConfidenceAnalyzeService());
+      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.close_rounded));
@@ -251,7 +286,7 @@ void main() {
   testWidgets('the analysis server being down shows a clear error, not a crash', (tester) async {
     await pumpAndOpen(
       tester,
-      analyzeService: failingAnalyzeService(statusCode: 500, detail: 'Internal Server Error'),
+      mealService: failingAnalyzeMealService(statusCode: 500, detail: 'Internal Server Error'),
     );
     await tester.pumpAndSettle();
 
@@ -267,7 +302,7 @@ void main() {
     (tester) async {
       await pumpAndOpen(
         tester,
-        analyzeService: failingAnalyzeService(
+        mealService: failingAnalyzeMealService(
           statusCode: 422,
           detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
         ),
@@ -291,7 +326,7 @@ void main() {
   ) async {
     await pumpAndOpen(
       tester,
-      analyzeService: failingAnalyzeService(
+      mealService: failingAnalyzeMealService(
         statusCode: 422,
         detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
       ),
@@ -308,7 +343,7 @@ void main() {
   ) async {
     await pumpAndOpen(
       tester,
-      analyzeService: failingAnalyzeService(statusCode: 400, detail: 'Could not read image file'),
+      mealService: failingAnalyzeMealService(statusCode: 400, detail: 'Could not read image file'),
     );
     await tester.pumpAndSettle();
 
@@ -319,14 +354,15 @@ void main() {
     // Stack it the way production does: LogScreen (camera) -> AnalyzingScreen.
     final navKey = GlobalKey<NavigatorState>();
 
-    Future<void> pumpFromCamera(WidgetTester tester, AnalyzeService analyzeService) async {
+    Future<void> pumpFromCamera(WidgetTester tester, MealService mealService) async {
       await tester.pumpWidget(MaterialApp(navigatorKey: navKey, home: const LogScreen()));
       await tester.pumpAndSettle();
       navKey.currentState!.push(
         MaterialPageRoute(
           builder: (_) => AnalyzingScreen(
             imageBytes: _fakeImageBytes,
-            analyzeService: analyzeService,
+            mealService: mealService,
+            tokenStorage: tokenStorage(),
           ),
         ),
       );
@@ -336,7 +372,7 @@ void main() {
     testWidgets('non-food error: "Retry" reveals the scan-frame camera screen', (tester) async {
       await pumpFromCamera(
         tester,
-        failingAnalyzeService(
+        failingAnalyzeMealService(
           statusCode: 422,
           detail: 'No food detected in this photo. Please take a clear photo of a plate of food.',
         ),
@@ -355,7 +391,7 @@ void main() {
     });
 
     testWidgets('low-confidence: "Retry" also goes back to the camera screen', (tester) async {
-      await pumpFromCamera(tester, lowConfidenceAnalyzeService());
+      await pumpFromCamera(tester, lowConfidenceAnalyzeMealService());
       expect(find.textContaining('confident nahi'), findsOneWidget);
 
       await tester.tap(find.text('Retry'));
@@ -369,7 +405,7 @@ void main() {
   testWidgets('the top-right X on an error screen leaves the whole capture flow', (tester) async {
     await pumpAndOpen(
       tester,
-      analyzeService: failingAnalyzeService(statusCode: 500, detail: 'Internal Server Error'),
+      mealService: failingAnalyzeMealService(statusCode: 500, detail: 'Internal Server Error'),
     );
     await tester.pumpAndSettle();
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -276,6 +277,125 @@ void main() {
       expect(
         () => serviceWith(client).updateMeal(token: 'jwt-token', id: 'not-mine', calories: 999),
         throwsA(isA<AuthException>().having((e) => e.message, 'message', 'Meal not found')),
+      );
+    });
+  });
+
+  group('analyzePhoto', () {
+    final fakeImageBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
+
+    test('POSTs a multipart request to /api/meals/analyze and parses the full response', () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.toString(), 'http://localhost:5000/api/meals/analyze');
+        expect(request.headers['Authorization'], 'Bearer jwt-token');
+        expect(request.headers['content-type'], contains('multipart/form-data'));
+        expect(request.bodyBytes, isNotEmpty);
+        expect(utf8.decode(request.bodyBytes), contains('name="photo"'));
+
+        return http.Response(
+          jsonEncode({
+            'dish': 'aloo_mutter',
+            'is_recognized': true,
+            'weight_grams': 250,
+            'calories': 275.0,
+            'carbs': 32.5,
+            'protein': 10.0,
+            'fats': 12.5,
+            'method_used': 'plate_calibrated',
+            'source': 'secondary_estimate',
+            'confidence': 99.6,
+            'portion_size': 'large',
+            'food_ratio': 0.3424,
+            'plate_detected': true,
+          }),
+          200,
+        );
+      });
+
+      final result = await serviceWith(
+        client,
+      ).analyzePhoto(token: 'jwt-token', imageBytes: fakeImageBytes);
+
+      expect(result.dish, 'aloo_mutter');
+      expect(result.weightGrams, 250);
+      expect(result.calories, 275.0);
+      expect(result.confidence, 99.6);
+      expect(result.portionSize, 'large');
+      expect(result.plateDetected, isTrue);
+    });
+
+    test('throws the ml_service "detail" message on a pass-through 422 (no food)', () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'detail': 'No food detected in this photo. Please take a clear photo of a plate of food.',
+          }),
+          422,
+        );
+      });
+
+      expect(
+        () => serviceWith(client).analyzePhoto(token: 'jwt-token', imageBytes: fakeImageBytes),
+        throwsA(
+          isA<AuthException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'No food detected in this photo. Please take a clear photo of a plate of food.',
+              )
+              .having((e) => e.statusCode, 'statusCode', 422),
+        ),
+      );
+    });
+
+    test('throws Node\'s own "message" on a 503 (ml_service unreachable)', () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'message': 'Could not reach the analysis service. Please try again in a moment.'}),
+          503,
+        );
+      });
+
+      expect(
+        () => serviceWith(client).analyzePhoto(token: 'jwt-token', imageBytes: fakeImageBytes),
+        throwsA(
+          isA<AuthException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Could not reach the analysis service. Please try again in a moment.',
+              )
+              .having((e) => e.statusCode, 'statusCode', 503),
+        ),
+      );
+    });
+
+    test('throws "Unauthorized" on a 401 (no/expired token)', () async {
+      final client = MockClient((request) async {
+        return http.Response(jsonEncode({'message': 'Unauthorized'}), 401);
+      });
+
+      expect(
+        () => serviceWith(client).analyzePhoto(token: 'bad-token', imageBytes: fakeImageBytes),
+        throwsA(isA<AuthException>().having((e) => e.statusCode, 'statusCode', 401)),
+      );
+    });
+
+    test('throws a connection-error message on a network failure (backend down)', () async {
+      final client = MockClient((request) async {
+        throw http.ClientException('Connection refused');
+      });
+
+      expect(
+        () => serviceWith(client).analyzePhoto(token: 'jwt-token', imageBytes: fakeImageBytes),
+        throwsA(
+          isA<AuthException>().having(
+            (e) => e.message,
+            'message',
+            contains('Could not reach the server'),
+          ),
+        ),
       );
     });
   });

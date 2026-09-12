@@ -18,4 +18,15 @@ const forgotPasswordLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { loginLimiter, forgotPasswordLimiter };
+// 20 requests per 15 minutes per IP — POST /api/meals/analyze proxies to
+// ml_service (a real ML-inference call, CPU/GPU-bound), worth throttling
+// more tightly than ordinary CRUD endpoints.
+const analyzeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { message: 'Too many analyze requests. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { loginLimiter, forgotPasswordLimiter, analyzeLimiter };

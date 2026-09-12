@@ -46,7 +46,7 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
 | Frontend | Flutter |
 | State Management | **Provider** |
 | Backend (main API) | **Node.js / Express** — auth, MongoDB, business logic, routing |
-| ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **CORRECTION (2026-08-20)**: yeh line pehle kehti thi "Node backend isay internally call karta hai" — woh kabhi implement nahi hua tha (dead `ML_SERVICE_URL` config tha, Node se koi call nahi thi). Ab **Flutter app seedha ml_service ko call karta hai** `POST /analyze` ke liye (Node bypass), dekho "Camera/Log Flow → ml_service Connect" section neeche. |
+| ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **UPDATE (2026-09-12)**: Flutter app ab **Node-proxied** `POST /api/meals/analyze` call karta hai (JWT auth + rate-limit ke peeche, kyunke ml_service ka apna auth nahi hai), jo internally ml_service ke real `POST /analyze` ko forward karta hai — dekho "Node → ml_service Proxy" section neeche. (Purana direct Flutter→ml_service path, `AnalyzeService`, ab dormant hai — file abhi bhi maujood hai lekin koi screen isay call nahi karti.) |
 | Database | MongoDB Atlas |
 | NutriBot chat (RAG) | **Google Gemini** (`@google/genai` SDK, **`gemini-3.6-flash`** — `gemini-2.5-flash` retired mid-session, dekho live-verification note below) — called server-side from `backend/services/geminiClient.js`, two calls per message (intent-classify + reply-generate). `GEMINI_API_KEY` in `backend/.env`. Dekho "NutriBot Becomes a Real Gemini-RAG Chatbot + Global Floating Chat Bubble" section. |
 | Classification Model | EfficientNet-B0 (timm), **11 classes** (10 dishes + `other` catch-all), **90.12% test accuracy** — RETRAINED (2026-09-03, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section). Purana 10-class model (94.86%) replace ho chuka. Accuracy thodi kam hai kyunke `other` class add hone se task harder hai — expected trade-off. |
@@ -3343,6 +3343,90 @@ in exact widget-trees/interactions ko directly exercise karte hain.
 `flutter analyze` clean; **full frontend suite 462 pass, 0 fail** (backend
 untouched — is task mein koi backend-change nahi lagi).
 
+## Node → ml_service Proxy (`POST /api/meals/analyze`) — Auth + Rate-Limit In Front of ml_service
+
+**Add ho gaya (2026-09-12).** Task-brief ka CURRENT STATE claim ("AnalyzingScreen
+mein dummyAnalysisResult hardcoded hai, real API call nahi ho rahi") **factually
+galat nikla** — `analyzing_screen.dart` pehle se hi real `AnalyzeService.
+analyzeImage()` (direct Flutter → ml_service) call kar raha tha, koi dummy/delay
+nahi tha (dekho "Camera/Log Flow → ml_service Connect" section, live-verified
+2026-08-20). Yeh discrepancy user ko surface ki gayi (`AskUserQuestion` se) —
+user ka jawab: **"Rate-limiting/auth ml_service call pe lagani hai"** — matlab
+asal wajah yeh thi ke `ml_service`'s `/analyze` ka apna koi auth/rate-limit nahi
+hai, aur woh JWT ke peeche laana chahte thay. Isi confirmation ke baad kaam
+proceed hua.
+
+**Architecture — ab DO paths exist, dono jaan-boojh kar:**
+1. **Direct** (purana, `AnalyzeService` → ml_service seedha) — ab **dormant**,
+   koi screen isay call nahi karti, lekin file delete nahi ki gayi (dormant
+   rakha, jaisa `dummy_food_data.dart` jaisi files bhi purani rakhi jaati hain).
+2. **Node-proxied** (naya, is task ka asal kaam) — `AnalyzingScreen` ab isi ko
+   use karta hai. `POST /api/meals/analyze` (`backend/routes/mealRoutes.js`) →
+   `protect` (JWT) → `analyzeLimiter` (20 req/15min, naya
+   `backend/middleware/rateLimiter.js` entry) → `uploadSinglePhoto('photo')`
+   (naya `backend/middleware/upload.js`, multer memory-storage, 10MB limit,
+   image-mimetype-only `fileFilter`) → `mealController.js`'s naya
+   `analyzePhoto` controller → naya `backend/services/mlServiceClient.js`'s
+   `forwardToMlService()` (Node's native `fetch`/`FormData`/`Blob` — Node
+   25.9.0 ships these via undici, koi axios/node-fetch/form-data package
+   add nahi ki) forwards the file to ml_service's real `/analyze` (field
+   renamed `photo` → `file`, jo ml_service expect karta hai) aur ml_service ka
+   response (status + body) **verbatim** client ko return karta hai — koi
+   transformation nahi, chahe success ho ya ml_service ka apna
+   `HTTPException`-shaped error (400/422). ml_service unreachable/misconfigured
+   hone par hi Node apna khud ka `503 {message: "..."}` deta hai — yeh ek
+   alag failure-class hai jo ml_service kabhi khud nahi deta.
+
+**Flutter side**: `MealService` mein naya `analyzePhoto({token, imageBytes})`
+method — `AnalyzeService.analyzeImage()` ka multipart-shape mirror, bas
+`Authorization: Bearer <token>` header ke sath aur `/api/meals/analyze`
+(Node base URL) ko target karta hai. `AnalyzingScreen` ab `MealService`/
+`TokenStorage` optional constructor params leta hai (`ConfirmLogScreen` jaisa
+established DI pattern) — `_runAnalysis()` pehle `TokenStorage.readToken()`
+karta hai (missing token → clean "You need to be logged in..." error-card,
+crash nahi), phir `MealService.analyzePhoto()` call karta hai.
+Error-parsing dual-shape-aware hai (`_analyzeErrorMessage()`) — Node ke apne
+errors `{message}` shape mein aate hain (401/400-missing-file/503), ml_service
+ke pass-through errors `{detail}` shape mein (400-bad-image/422-no-food) —
+dono cover hote hain.
+
+**Backend tests** (`backend/tests/mealAnalyze.routes.test.js`, naya, 8 tests,
+`jest.mock('../services/mlServiceClient')` — koi real network call kabhi
+nahi): 401 no-token, 400 no-file, 400 non-image file, 200 success verbatim
+pass-through (aur forwarded buffer/mimetype/filename assert), 422 pass-through
+unchanged, 400 pass-through unchanged, 503 on `ML_SERVICE_UNAVAILABLE`, aur
+ek genuinely-unexpected error 500 hi surface karta hai (503 mein silently
+swallow nahi hota). **Backend suite: 195/195 pass** (187 purane + 8 naye).
+
+**Frontend tests**: `test/services/meal_service_test.dart`'s naya
+`analyzePhoto` group (5 tests) — multipart-shape + full-response parsing,
+ml_service `detail`-shape 422, Node `message`-shape 503, 401, network-failure.
+`test/analyzing_screen_test.dart` — saare existing fakes (`fakeAnalyzeService`
+waghera) `MealService`-backed naye fakes se replace hue
+(`test/support/fake_meal_service.dart`'s naye `analyzeMealService()`/
+`unrecognizedAnalyzeMealService()`/`lowConfidenceAnalyzeMealService()`/
+`failingAnalyzeMealService()`), har test ab `tokenStorage: FakeTokenStorage()
+..savedToken = 'fake-token'` inject karta hai, aur ek naya "no token in
+storage" test add hua. `test/support/fake_analyze_service.dart` (purana,
+`AnalyzeService`-based) ab dormant hai — koi test isay import nahi karta,
+lekin delete nahi kiya (`AnalyzeService` khud dormant hai, uske apne
+`test/services/analyze_service_test.dart` unit-tests abhi bhi pass hote hain).
+
+`flutter analyze` clean; **full frontend suite 468 pass, 0 fail**.
+
+**Step 3 verify kiya (ConfirmLogScreen)**: `dummyAnalysisResult` ab bhi
+`_ConfirmLogScreenState.initState()` mein ek fallback hai (`widget.
+initialResult ?? dummyAnalysisResult`) — lekin yeh **sirf tab** use hota hai
+jab screen `initialResult` diye bina direct/preview-mode mein khuli ho.
+`AnalyzingScreen` hamesha real `AnalysisResult` (Node-proxy se) pass karta hai
+— real flow mein koi dummy value kabhi nahi feed hoti dish/weight/calories/
+macros mein.
+
+**Correction on the task's premise**: task ne kaha tha "dummyAnalysisResult
+removed — document karo" — yeh galat premise thi, kabhi hataya nahi gaya
+kyunke woh kabhi real-flow mein tha hi nahi (upar dekho). Is task ne sirf
+naya Node-proxy path add kiya aur `AnalyzingScreen` ko us par switch kiya.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
@@ -3357,10 +3441,11 @@ untouched — is task mein koi backend-change nahi lagi).
       Provider-backed dummy/static data pe bani thin, koi backend call nahi. (NutriBot us waqt
       abhi ek UI-shell nav-tab thi — ab real Gemini-RAG chatbot + floating bubble hai, dekho
       neeche wali bullet.)
-- [x] Backend setup — **DECISION**: Node backend ml_service ko internally
-      call NAHI karta (purana plan tha, kabhi implement nahi hua) —
-      Flutter app seedha ml_service ko `POST /analyze` call karta hai,
-      dekho "Camera/Log Flow → ml_service Connect" section above.
+- [x] Backend setup — **UPDATE (2026-09-12)**: Node backend ab ml_service ko
+      internally call karta hai (`POST /api/meals/analyze` proxy, JWT auth +
+      rate-limit ke liye) — Flutter isi Node-proxied path se photo bhejta
+      hai ab, dekho "Node → ml_service Proxy" section above. Purana direct
+      Flutter→ml_service path (`AnalyzeService`) dormant hai.
 - [~] Frontend-backend integration — Signup/Login/Google-Sign-In/Forgot-
       Password/Reset-Password/User-Setup/Home-Dashboard-load/Session-
       Persistence(Splash-routing)/Sign-Out/Account-Deletion/Meal-Logging
@@ -3375,10 +3460,12 @@ untouched — is task mein koi backend-change nahi lagi).
       Email/Password Backend, History Per-Day Status Fix" sections
       above). **Update (2026-08-22)**: Change Email/Change Password ab
       real backend se connect hain (`PUT /api/users/email` /
-      `PUT /api/users/password`, naye endpoints). Baaki abhi dummy hain:
-      2FA/biometrics/reminders (backend mein exist hi nahi karte abhi),
-      profile-photo upload (local-state only, no Cloudinary/backend
-      storage — see below).
+      `PUT /api/users/password`, naye endpoints). **Update (2026-09-12)**:
+      Camera-Log-Flow ab Node-proxied hai (`POST /api/meals/analyze`, JWT +
+      rate-limit) — dekho "Node → ml_service Proxy" section above. Baaki
+      abhi dummy hain: 2FA/biometrics/reminders (backend mein exist hi nahi
+      karte abhi), profile-photo upload (local-state only, no Cloudinary/
+      backend storage — see below).
 - [x] **Nutrition Insights feature (2026-09-08)** — rule-based suggestion cards.
       `GET /api/insights` (Node), `healthMetrics.js` + `insightRules.js` utils,
       `InsightsService`/`InsightsProvider`/`InsightsScreen`/`InsightCard` (Flutter).

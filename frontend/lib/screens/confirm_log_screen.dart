@@ -336,7 +336,11 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
           ),
           Expanded(
             child: Transform.translate(
-              offset: const Offset(0, -20),
+              // Less upward overlap than before (was -20) — the card now
+              // starts a little lower, giving the page a bit more
+              // breathing room right under the photo instead of crowding
+              // straight into it.
+              offset: const Offset(0, -8),
               child: Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
@@ -344,7 +348,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

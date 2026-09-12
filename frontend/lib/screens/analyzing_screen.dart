@@ -3,15 +3,20 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../models/analysis_result.dart';
-import '../services/analyze_service.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/meal_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import 'confirm_log_screen.dart';
 import 'manual_log_screen.dart';
 
-/// Analyzing/loading step between Capture and Result — calls ml_service's
-/// real `POST /analyze` while showing this UI (see CLAUDE.md's "Camera/Log
-/// Flow -> ml_service Connect" section).
+/// Analyzing/loading step between Capture and Result — calls the
+/// Node-proxied `POST /api/meals/analyze` (JWT-protected + rate-limited)
+/// while showing this UI, which forwards to ml_service's real
+/// `POST /analyze` (see CLAUDE.md's "Camera/Log Flow -> ml_service
+/// Connect" and "Node -> ml_service Proxy" sections). [AnalyzeService]
+/// (the earlier direct-to-ml_service call) still exists but is no longer
+/// used by this screen — kept dormant per that section's decision.
 ///
 /// Four end states, all handled on this screen (no navigation away except
 /// on a usable result):
@@ -33,14 +38,18 @@ class AnalyzingScreen extends StatefulWidget {
   const AnalyzingScreen({
     super.key,
     required this.imageBytes,
-    this.analyzeService,
+    this.mealService,
+    this.tokenStorage,
     this.mealType,
   });
 
   final Uint8List imageBytes;
 
-  /// Injectable for tests — defaults to a real [AnalyzeService] in production.
-  final AnalyzeService? analyzeService;
+  /// Injectable for tests — default to real [MealService]/
+  /// [SecureTokenStorage] in production (same pattern as
+  /// [ConfirmLogScreen]).
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
 
   /// Meal-type key carried from the Home card that started this flow (null
   /// for the generic camera FAB) — forwarded to [ConfirmLogScreen].
@@ -51,7 +60,8 @@ class AnalyzingScreen extends StatefulWidget {
 }
 
 class _AnalyzingScreenState extends State<AnalyzingScreen> {
-  late final AnalyzeService _analyzeService = widget.analyzeService ?? AnalyzeService();
+  late final MealService _mealService = widget.mealService ?? MealService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
 
   String? _errorMessage;
   AnalysisResult? _uncertainResult;
@@ -71,7 +81,11 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     });
 
     try {
-      final result = await _analyzeService.analyzeImage(widget.imageBytes);
+      final token = await _tokenStorage.readToken();
+      if (token == null) {
+        throw const AuthException('You need to be logged in to analyze a photo.');
+      }
+      final result = await _mealService.analyzePhoto(token: token, imageBytes: widget.imageBytes);
       if (!mounted) return;
 
       // "other" (is_recognized: false): the model says this isn't one of

@@ -6,11 +6,18 @@ const {
   getMealsHistory,
   deleteMeal,
   updateMeal,
+  analyzePhoto,
 } = require('../controllers/mealController');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
+const { uploadSinglePhoto } = require('../middleware/upload');
+const { analyzeLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
+
+// Registered before '/' — a distinct static path, but kept alongside
+// '/history' at the top for the same "specific route first" clarity.
+router.post('/analyze', protect, analyzeLimiter, uploadSinglePhoto('photo'), analyzePhoto);
 
 router.post(
   '/',

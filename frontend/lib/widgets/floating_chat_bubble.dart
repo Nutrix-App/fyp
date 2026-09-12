@@ -39,16 +39,15 @@ class _FloatingChatBubble extends StatelessWidget {
         if (!visible || overlayOpen) return const SizedBox.shrink();
 
         final mediaQuery = MediaQuery.of(context);
-        // Lower third of the screen, on the right edge — floored well
-        // above AppBottomNav's own rendered height (~76, same clearance
-        // chat_sheet.dart's overlay reserves) plus a visible gap, so the
-        // bubble never looks like it's overlapping the nav bar, and lifted
-        // further on devices with a bottom safe-area inset (gesture nav /
-        // notch).
+        // Right above the bottom-nav bar — a small fixed gap above
+        // AppBottomNav's own rendered height (~76, same clearance
+        // chat_sheet.dart's overlay reserves), not scaled with screen
+        // height, so it always sits just above the bar rather than
+        // floating up into the middle of the screen. Lifted further on
+        // devices with a bottom safe-area inset (gesture nav / notch).
         const navClearance = 76.0;
-        const gap = 28.0;
-        final bottom = (mediaQuery.size.height * 0.2).clamp(navClearance + gap, 240.0) +
-            mediaQuery.padding.bottom;
+        const gap = 12.0;
+        final bottom = navClearance + gap + mediaQuery.padding.bottom;
 
         return Positioned(
           right: 16,

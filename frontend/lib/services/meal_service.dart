@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
+import '../models/analysis_result.dart';
 import 'auth_service.dart' show AuthException;
 
 /// Mirrors the `meal` object `backend/controllers/mealController.js`
@@ -211,6 +214,65 @@ class MealService {
       },
     );
     return MealLogEntry.fromJson(json['meal'] as Map<String, dynamic>);
+  }
+
+  /// Sends a captured photo to the Node-proxied `POST /api/meals/analyze`
+  /// (multipart/form-data, field "photo") — behind JWT auth + rate-limiting,
+  /// unlike [AnalyzeService]'s direct-to-ml_service call (see CLAUDE.md's
+  /// "Camera/Log Flow -> ml_service Connect" section for why both paths
+  /// exist). ml_service's response is forwarded verbatim by the backend, so
+  /// this parses the exact same JSON shape [AnalysisResult.fromJson] does.
+  Future<AnalysisResult> analyzePhoto({
+    required String token,
+    required Uint8List imageBytes,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/api/meals/analyze');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'photo',
+          imageBytes,
+          filename: 'photo.jpg',
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
+
+    http.Response response;
+    try {
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 25));
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw const AuthException('The analysis is taking too long. Please try again.');
+    } on http.ClientException {
+      throw const AuthException(
+        'Could not reach the server. Check your connection and try again.',
+      );
+    }
+
+    Map<String, dynamic> json;
+    try {
+      json = response.body.isEmpty ? const {} : jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw const AuthException('Unexpected server response. Please try again.');
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return AnalysisResult.fromJson(json);
+    }
+
+    throw AuthException(_analyzeErrorMessage(json), statusCode: response.statusCode);
+  }
+
+  /// This endpoint can fail two different ways: Node's own errors use
+  /// `{message: "..."}` (401 no-token, 400 missing-file, 503 ml_service
+  /// unreachable), while ml_service's pass-through errors use FastAPI's
+  /// `{detail: "..."}` shape (400 bad image, 422 no food detected) — see
+  /// backend/services/mlServiceClient.js. Check both.
+  String _analyzeErrorMessage(Map<String, dynamic> json) {
+    final detail = json['detail'];
+    if (detail is String) return detail;
+    return _errorMessage(json);
   }
 
   Future<Map<String, dynamic>> _send(
