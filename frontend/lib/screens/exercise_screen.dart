@@ -91,7 +91,10 @@ class ExerciseScreen extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Exercise', style: AppTextStyles.logo),
+                const Flexible(
+                  child: Text('Exercise', style: AppTextStyles.logo, overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
                 InkWell(
                   onTap: () => _push(
                     context,
