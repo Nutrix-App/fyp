@@ -3124,6 +3124,225 @@ bane (Phase 5), **teeno jagah** (`reference_data.py`, `dummy_food_data.dart`,
 `foodDatabase.js`) ko ek hi consistent source se point karna hoga — abhi
 teeno independent/hardcoded hain.
 
+## Confirm & Log — Smart-Editable "Estimated Weight" (Plate-Size + Grams, Manual-Log-Pattern Reuse)
+
+**Add ho gaya (2026-09-11).** Confirm & Log screen ka "Estimated Weight" row
+pehle sirf static text tha (`'${weightGrams}g'`) — ab Manual Log jaisa hi
+smart-editable hai: Small/Medium/Large chips + editable-grams field + +/-
+stepper, sab kuch us dish ke **real Swedish-Food-Agency tiers** se, dummy
+Manual-Log-scheme se nahi.
+
+- **Backend ka `portion_size` auto-pre-select hota hai** — koi naya code
+  nahi laga, `PlateSizeEditor`'s `selectedSize: _result.portionSize` seedha
+  `AnalysisResult.fromJson()`'s `portion_size` field se aata hai (ml_service
+  jo bhi guess kare, wahi chip automatically selected dikhti hai).
+- Naya **`lib/utils/plate_size.dart`** — Manual Log ke `portionFitForGrams()`
+  ka **algorithm-level analogue** (midpoint-boundary classification), lekin
+  `DummyFood`'s 0.6x/1.6x/2.2x scheme se **generalize** kiya gaya, kisi bhi
+  teen tier-grams (small/medium/large) ke against kaam karta hai —
+  `PlateFit` enum, `plateFitForGrams()`, `gramsForPlateSize()`. **Koi naya
+  hardcoded-range nahi** — "exceeds Large" ki boundary bhi purely arithmetic
+  se derive hoti hai: chunke Swedish tiers evenly-spaced hain (small→medium
+  aur medium→large dono 0.5x medium ka gap), ek "extrapolated next tier"
+  (`large + (large - medium)`) nikal kar uska Large-ke-sath midpoint le liya
+  — yehi task-spec ka "range = [previous-tier-boundary, next-tier-boundary]"
+  hai, literally implement kiya.
+- `models/analysis_result.dart`'s `DishNutritionPer100g` mein ab
+  `smallPortionG`/`largePortionG` bhi hain (pehle sirf `mediumPortionG`) —
+  saare 10 dishes ke liye **`reference_data.py`'s `_tiers()` output ke exact
+  values** (biryani 150/300/450, aloo_gobi/aloo_mutter 88/175/262, bhindi/
+  bhutta/mutton_chops 75/150/225, gulab_jamun 32/65/98, gajar_ka_halwa
+  50/100/150, chicken_wings 90/180/270, chicken_roast 100/200/300 — CLAUDE.md
+  ke "Weight/Calorie Estimation" section se already-documented values, sirf
+  Dart-side mirror mein add kiye). Naya `recalculateForWeight()` — same
+  per_100g × weight/100 math jo `recalculateForDish()`/`calculate_nutrition()`
+  already karte hain, bas dish-identity constant rakhta hai, sirf weight
+  badalta hai.
+- Naya **`lib/widgets/plate_size_editor.dart`** (`PlateSizeEditor`) —
+  Manual Log ke `AddedItemCard` jaisa hi interaction-pattern (`MealTypeChip`
+  size-chips + debounced numeric `TextField`), lekin `CartLine`/`DummyFood`
+  se independent — generic/reusable widget, future mein Manual Log khud bhi
+  isay adopt kar sakta hai Phase-5-unification ke baad. **+/- stepper bhi
+  naya hai** (10g per tap) — Manual Log mein nahi tha, is task ki apni
+  requirement thi.
+- `_ConfirmLogScreenState`'s `_onPlateSizeSelected()`/`_onGramsEdited()` —
+  Manual Log ke `_selectSize()`/`_editGrams()` ka exact structural mirror:
+  chip-tap → us tier ke grams pe snap + recalculate; grams-edit →
+  `plateFitForGrams()` se re-classify → doosri tier ke range mein ho to
+  selector **auto-switch** + floating SnackBar hint ("This looks like a
+  Large portion"); Large-ceiling se bhi zyada ho to selector **Large pe
+  clamp** (grams honour hoti hain, change nahi hoti) + "This exceeds our
+  Large portion size" hint. Har edit `_manualCalories` override clear karta
+  hai (stale na rahe) aur naya `_isWeightManuallyAdjusted` flag set karta
+  hai — "Confirm & Log" ka `isManuallyAdjusted` payload ab isay bhi include
+  karta hai (pehle sirf dish-correction/calorie-edit count hote thay).
+  Dish manually badalne par (`_pickDish`) yeh flag reset ho jata hai (naya
+  dish apna fresh AI-determined weight leke aata hai).
+
+**Tests**: naya `test/plate_size_test.dart` (8 — tier-boundary
+classification, exceeds-Large derivation, ek unevenly-spaced-tiers
+defensive-case). `test/confirm_log_screen_test.dart` mein naya group (11
+tests) — backend `portion_size` se auto-select (small/medium/large teeno),
+chip-tap se snap+recalculate, manual grams-edit se recalculate, +/-
+stepper, doosri-tier mein auto-switch + hint (Large aur Small dono
+directions), exceeds-Large case, in-range-edit mein koi hint nahi,
+aur `isManuallyAdjusted` payload check. Purane weight-display assertions
+(`'300g'` jaisi) ko `'300'` (grams-field ke andar) + chip-selection checks
+se update kiya (`analyzing_screen_test.dart` mein bhi ek jagah), aur dish-
+picker-search test ko `.last` TextField-finder chahiye hua (ab base-screen
+pe permanently ek grams-TextField maujood rehta hai, jo pehle nahi tha).
+`flutter analyze` clean, **full frontend suite 462 pass, 0 fail** (backend
+untouched, is task mein koi backend-change nahi lagi).
+
+**Live-verified**: real `POST /analyze` (ml_service, `Gulab_Jamun_2.jpg`) →
+`{"portion_size":"large","weight_grams":98,...}` — exactly `dishReferenceData
+['gulab_jamun'].largePortionG` (98) se match karta hai, confirm karta hai
+ke ml_service aur Dart-side tiers genuinely consistent hain. Poora Chrome-
+click-through is session mein possible nahi tha (koi browser-automation
+tool available nahi), lekin widget-tests `ConfirmLogScreen` ko real-shaped
+`AnalysisResult` ke sath directly exercise karte hain — same code-path jo
+real `/analyze` response se chalta.
+
+## NutriBot — Humanized + Language-Mirroring Replies, English Greeting
+
+**Add ho gaya (2026-09-11, same-day follow-up).** User-feedback: "NutriBot
+ka response bohot robotic hai", "jis language mein poochun usi mein jawab
+aana chahiye", "starting message English mein ho".
+
+- `backend/services/chatService.js`'s **`REPLY_SYSTEM`** (Gemini call #2 ka
+  system-prompt) mein 2 naye guidance-points add hue:
+  - **Language mirroring**: user jis language/script mein likhe (English,
+    Roman-Urdu, Urdu script, waghera), NutriBot usi mein reply de — pehle
+    hardcoded "Roman-Urdu/English mix" instruction tha, ab dynamic hai.
+  - **Sound human, not robotic**: warm/casual tone, stiff-corporate-
+    templated phrasing avoid, reply-opening mein natural variation (har
+    baar same pattern se shuru na ho), halka casual filler allowed
+    (overdo nahi).
+- `frontend/lib/providers/chat_provider.dart`'s client-only greeting-bubble
+  (`_greeting`) Roman-Urdu se **English** mein badal diya ("Hi! I'm
+  NutriBot. Ask me anything about your logged meals...") — yeh message
+  kabhi Gemini se round-trip nahi hoti (pure client-side seed), isliye
+  is decision se independent hai ke conversation aage kis language mein
+  chalti hai.
+- **Deliberately UNCHANGED**: `profile_update` confirmation-flow ke
+  deterministic-template messages (`Confirm karein...`/`Done!...`/`Theek
+  hai, update nahi kiya.`) — woh jaan-boojh kar Gemini-generated nahi hain
+  (correctness-guarantee ke liye, dekho "NutriBot: App-Help Knowledge +
+  Confirmed Profile-Update via Chat" section), isliye language-mirroring
+  unpe apply nahi hoti abhi — future polish ke liye flagged, is task ka
+  scope nahi tha.
+
+**Tests**: koi naya assertion `REPLY_SYSTEM`'s exact wording pe depend nahi
+karta tha, isliye backend suite unaffected (**187/187 pass**). Frontend:
+`test/chat_sheet_test.dart` ke 2 greeting-text assertions Roman-Urdu se
+English pe update kiye. `flutter analyze` clean, **462/462 pass**.
+
+**Live-verified real Gemini se** (throwaway test-account): English message
+("Hey, how are you doing today?") → poori tarah English, warm/conversational
+reply ("Hey! I'm doing great, thanks for asking...", follow-up question
+ke sath — robotic nahi lagta). Roman-Urdu message ("yar aaj mera din kesa
+raha nutrition k lehaz se?") → poori tarah Roman-Urdu reply, sahi tarah
+bataya ke aaj koi meal log nahi hui (real data-check, invent nahi kiya).
+Test-account cleanup kiya.
+
+## Confirm & Log: Calories Read-Only + NutriBot Bubble/Overlay UI Fixes
+
+**Add ho gaya (2026-09-12).** User ne live-testing mein 3 gaps flag kiye
+pichle "Confirm & Log Smart-Editable Weight" aur "NutriBot Floating Bubble"
+kaam ke baad:
+
+### 1. Confirm & Log — Calories/Macros Ab Fully Read-Only
+
+"Total Nutrients Estimated" card ke "kcal" ke paas jo pencil/edit-icon tha
+(`_editCalories()` dialog kholta tha, manual override deta tha) **poori
+tarah hata diya gaya**. Ab calories **hamesha** `_result.calories` se seedha
+render hoti hain — grams (Estimated Weight editor se) badalne par
+`recalculateForWeight()` khud calories/protein/carbs/fats sab recompute kar
+deta hai, koi alag manual-calorie-override path nahi bacha. Protein/Carbs/
+Fats ka pehle bhi koi edit-icon nahi tha (`_MacroLabel` sirf display),
+isliye sirf calories-icon hi remove karna tha.
+
+`_manualCalories` field + `_editCalories()` method + unka `AlertDialog`
+poori tarah delete — `isManuallyAdjusted` payload ab sirf
+`_isManuallyCorrected || _isWeightManuallyAdjusted` (dish-correction ya
+weight-edit) check karta hai, calorie-override wala OR-branch gaya.
+
+**Test**: purana "editing calories via the pencil icon overrides the
+total" test hataya (feature khud gone), naya "calories/macros are
+read-only — no edit icon on the nutrients card" test — confirm karta hai
+sirf EK `edit_rounded` icon bacha hai (dish-pencil), `'Edit calories'`
+dialog kabhi nahi khulta.
+
+### 2. Floating Chat-Bubble — Bottom-Nav Se Upar, Proper Spacing
+
+`floating_chat_bubble.dart`'s bottom-offset formula update hui — floor
+`96.0` se **`104.0`** (nav-clearance `76` + naya `gap` `28`) ho gaya, aur
+device ka apna bottom-safe-area-inset (`MediaQuery.padding.bottom`) bhi
+additively include hua (gesture-nav/notch phones ke liye). Isse bubble
+consistently bottom-nav-bar se ek visible gap ke sath float karta hai,
+overlap-jaisa nahi lagta.
+
+### 3. Chat-Overlay — Bottom-Sheet Se Bilkul Naya "True-Centered-Modal" Design
+
+**Pehle**: `showModalBottomSheet(FractionallySizedBox(heightFactor: 0.8))`
+— poori-width, sirf top-corners rounded, bottom-nav-bar tak cover kar
+deta tha (default modal-barrier full-screen hota hai).
+
+**Ab** (`chat_sheet.dart` poora rewrite): `showChatSheet()` ab koi
+Navigator-route (`showDialog`/`showModalBottomSheet`) use nahi karta —
+apna khud ka **`OverlayEntry`** manage karta hai, direct `Overlay.insert()`
+se. Isi wajah se:
+- **Equal margin har-side** — ek `Padding(all: 24)` seedha card ko wrap
+  karta hai, koi `Center`+`ConstrainedBox` nahi (jo asymmetric gaps de
+  sakta tha) — card jitni jagah bachti hai wahi fill karta hai, isliye
+  4-taraf margin literally exact-equal hai by construction.
+- **Bottom-nav hamesha visible + tappable** — overlay ka `Positioned.fill`
+  ek `bottom: _bottomNavClearance + safeAreaBottom` (76 + safe-area) reserve
+  karta hai jahan **kuch bhi paint nahi hota** (na dim-barrier, na card) —
+  is strip mein koi widget hi nahi hai is overlay ki taraf se, isliye
+  hit-testing seedha neeche wale asal bottom-nav tak fall-through hoti hai,
+  woh genuinely dabaya ja sakta hai. Yeh ek routed-dialog (`showDialog`
+  waghera) se possible nahi tha — uska barrier hamesha ek single full-
+  screen widget hota hai, usme se ek specific-rectangle "carve out" karke
+  neeche transparent-aur-interactive chhodna structurally mushkil hai.
+- **Rounded corners sab-taraf se** — `Material(borderRadius:
+  BorderRadius.circular(24))` (pehle sirf `vertical(top:...)` tha, drag-
+  handle bhi hata diya — woh bottom-sheet ka affordance tha, centered-
+  dialog ke liye irrelevant).
+
+**Bug mila aur fix kiya isi rework ke dauran**: pehla draft ek top-level
+`OverlayEntry? _activeChatOverlay` static-variable se "already open" guard
+karta tha — **widget-tests mein yeh state test-runs ke beech leak ho raha
+tha** (pehla test kabhi sheet close nahi karta, isliye static non-null reh
+jata, aur HAR baad wala test `showChatSheet()` ko no-op treat karta —
+resulting mein sirf pehla test pass hota, baaki 10 fail). Fix: guard ab
+`ChatProvider.overlayOpen` (per-provider-instance state, jo har test mein
+naturally fresh hota hai) se hota hai, koi bare top-level static nahi.
+Isi tarah ek doosra bug bhi mila: production call-site
+(`floating_chat_bubble.dart`) `appNavigatorKey.currentContext` (Navigator
+ka apna element — uske Overlay ka ANCESTOR hai, descendant nahi) se
+`Overlay.of(context)` call kar raha tha, jo "No Overlay widget found"
+crash deta — fix: `NavigatorState.overlay` getter directly use kiya
+(`appNavigatorKey.currentState.overlay`), koi ancestor-search nahi chahiye.
+`showChatSheet()` ab optional `overlay` param leta hai isi ke liye —
+test-harness (jiska context genuinely Overlay ke descendant mein hota
+hai) omit kar sakta hai, production call-site explicitly pass karta hai.
+
+**Tests**: `chat_sheet_test.dart` (11 tests, sab pehle se the) — koi naya
+test nahi laga, sirf underlying bugs fix hone se sab pass hone lage.
+`floating_chat_bubble_test.dart` ka "tapping the bubble opens the chat
+sheet" test bhi ab pass hota hai (pehle Overlay-crash se fail tha).
+
+**Chrome click-through is session mein bhi possible nahi hua** (koi
+browser-automation tool available nahi, jaisa pichle "Confirm & Log
+Smart-Editable Weight" section mein bhi flag kiya gaya tha) — `flutter run
+-d chrome` background mein relaunch kiya taake user khud interactively
+test kar sake, lekin verification widget-tests (upar) se hi hui hai, jo
+in exact widget-trees/interactions ko directly exercise karte hain.
+
+`flutter analyze` clean; **full frontend suite 462 pass, 0 fail** (backend
+untouched — is task mein koi backend-change nahi lagi).
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

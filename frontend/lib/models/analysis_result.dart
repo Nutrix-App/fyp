@@ -142,7 +142,9 @@ class DishNutritionPer100g {
     required this.protein,
     required this.fats,
     required this.source,
+    required this.smallPortionG,
     required this.mediumPortionG,
+    required this.largePortionG,
   });
 
   final double calories;
@@ -151,17 +153,25 @@ class DishNutritionPer100g {
   final double fats;
   final String source; // 'USDA_FoodData_Central' | 'secondary_estimate'
 
-  /// reference_data.py's `portions_g["medium"]` for this dish. Used only
-  /// when the user manually picks a dish for an *unrecognized* ("other")
-  /// photo — there's no weight estimate at all in that case, so we fall
-  /// back to the dish's typical medium serving.
+  /// reference_data.py's `portions_g` for this dish — small/medium/large,
+  /// the Swedish Food Agency 50%/100%/150% tiers (`medium` is the
+  /// authoritative standard serving, `small`/`large` are `round(medium *
+  /// 0.5)`/`round(medium * 1.5)`; see reference_data.py's `_tiers()`).
+  /// `mediumPortionG` doubles as the fallback weight when the user
+  /// manually picks a dish for an *unrecognized* ("other") photo — there's
+  /// no weight estimate at all in that case.
+  final double smallPortionG;
   final double mediumPortionG;
+  final double largePortionG;
 }
 
 /// Mirrors ml_service/config/reference_data.py's REFERENCE_DATA per_100g +
-/// source + medium-portion values exactly. Used to locally recalculate
-/// calories/macros when the user manually corrects the predicted dish on
-/// Confirm & Log — there's no backend call for this yet.
+/// source + small/medium/large portion values exactly (same Swedish Food
+/// Agency tiers, same numbers — see CLAUDE.md's "Weight/Calorie
+/// Estimation" section for the derivation). Used to locally recalculate
+/// calories/macros when the user manually corrects the predicted dish, or
+/// edits the estimated weight / plate size, on Confirm & Log — there's no
+/// backend call for either yet.
 const Map<String, DishNutritionPer100g> dishReferenceData = {
   'biryani': DishNutritionPer100g(
     calories: 165,
@@ -169,7 +179,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 9,
     fats: 6,
     source: 'secondary_estimate',
+    smallPortionG: 150,
     mediumPortionG: 300,
+    largePortionG: 450,
   ),
   'aloo_gobi': DishNutritionPer100g(
     calories: 125,
@@ -177,7 +189,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 3,
     fats: 6,
     source: 'secondary_estimate',
+    smallPortionG: 88,
     mediumPortionG: 175,
+    largePortionG: 262,
   ),
   'aloo_mutter': DishNutritionPer100g(
     calories: 110,
@@ -185,7 +199,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 4,
     fats: 5,
     source: 'secondary_estimate',
+    smallPortionG: 88,
     mediumPortionG: 175,
+    largePortionG: 262,
   ),
   'bhindi': DishNutritionPer100g(
     calories: 130,
@@ -193,7 +209,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 3,
     fats: 8,
     source: 'secondary_estimate',
+    smallPortionG: 75,
     mediumPortionG: 150,
+    largePortionG: 225,
   ),
   'gulab_jamun': DishNutritionPer100g(
     calories: 320,
@@ -201,7 +219,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 4,
     fats: 14,
     source: 'secondary_estimate',
+    smallPortionG: 32,
     mediumPortionG: 65,
+    largePortionG: 98,
   ),
   'gajar_ka_halwa': DishNutritionPer100g(
     calories: 270,
@@ -209,7 +229,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 4,
     fats: 16,
     source: 'secondary_estimate',
+    smallPortionG: 50,
     mediumPortionG: 100,
+    largePortionG: 150,
   ),
   'bhutta': DishNutritionPer100g(
     calories: 100,
@@ -217,7 +239,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 3,
     fats: 1,
     source: 'secondary_estimate',
+    smallPortionG: 75,
     mediumPortionG: 150,
+    largePortionG: 225,
   ),
   'mutton_chops': DishNutritionPer100g(
     calories: 280,
@@ -225,7 +249,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 25,
     fats: 19,
     source: 'secondary_estimate',
+    smallPortionG: 75,
     mediumPortionG: 150,
+    largePortionG: 225,
   ),
   'chicken_wings': DishNutritionPer100g(
     calories: 290,
@@ -233,7 +259,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 26.86,
     fats: 19.46,
     source: 'USDA_FoodData_Central',
+    smallPortionG: 90,
     mediumPortionG: 180,
+    largePortionG: 270,
   ),
   'chicken_roast': DishNutritionPer100g(
     calories: 237,
@@ -241,7 +269,9 @@ const Map<String, DishNutritionPer100g> dishReferenceData = {
     protein: 27.07,
     fats: 13.49,
     source: 'USDA_FoodData_Central',
+    smallPortionG: 100,
     mediumPortionG: 200,
+    largePortionG: 300,
   ),
 };
 
@@ -281,5 +311,41 @@ AnalysisResult recalculateForDish({required AnalysisResult current, required Str
     // A manual pick always yields a usable, recognized result.
     isRecognized: true,
     lowConfidence: false,
+  );
+}
+
+/// Recalculates calories/macros for [current]'s dish at a new
+/// [newWeightGrams] (paired with [newPortionSize]) — same per_100g x
+/// weight/100 math as reference_data.py's `calculate_nutrition()`. Used
+/// when the user edits the Estimated Weight / Plate Size on Confirm & Log
+/// — the dish identity, confidence, methodUsed, and foodRatio are all
+/// properties of the original photo/prediction and don't change just
+/// because the portion was corrected; only weight-derived numbers do.
+AnalysisResult recalculateForWeight({
+  required AnalysisResult current,
+  required double newWeightGrams,
+  required String newPortionSize,
+}) {
+  final per100g = dishReferenceData[current.dish];
+  if (per100g == null) return current;
+
+  final factor = newWeightGrams / 100.0;
+  double round1(double value) => (value * 10).round() / 10;
+
+  return AnalysisResult(
+    dish: current.dish,
+    weightGrams: newWeightGrams,
+    calories: round1(per100g.calories * factor),
+    carbs: round1(per100g.carbs * factor),
+    protein: round1(per100g.protein * factor),
+    fats: round1(per100g.fats * factor),
+    methodUsed: current.methodUsed,
+    source: per100g.source,
+    confidence: current.confidence,
+    portionSize: newPortionSize,
+    foodRatio: current.foodRatio,
+    isRecognized: current.isRecognized,
+    lowConfidence: current.lowConfidence,
+    message: current.message,
   );
 }

@@ -12,37 +12,109 @@ const _suggestedPrompts = [
   'Pichle hafte kitni baar biryani khaya?',
 ];
 
-/// Slides the NutriBot chat up from the bottom, covering ~80% of the
-/// screen. The dim strip above it dismisses on tap (default modal barrier).
-/// The conversation-history list lives inside this same sheet (in-place
+/// Approx. rendered height of `AppBottomNav` (icon + label nav items) plus
+/// a safety margin — the overlay's dim area and card both stop here, so
+/// the real bottom-nav bar underneath (where the current screen has one)
+/// is left completely uncovered: no barrier, no card, so hit-testing falls
+/// straight through to it and it stays visible + tappable.
+const _bottomNavClearance = 76.0;
+
+/// Shows NutriBot as a true centered modal — equal margin on every side,
+/// rounded corners all around — instead of a full-height bottom sheet.
+/// Deliberately NOT a Navigator route (no `showDialog`/`showModalBottomSheet`):
+/// a routed dialog's barrier is a single full-screen widget, so there's no
+/// way to carve the bottom-nav strip out of it and leave that strip
+/// genuinely interactive. This manages its own [OverlayEntry] instead, so
+/// the reserved bottom strip can have literally nothing painted there.
+/// The conversation-history list lives inside the same card (in-place
 /// swap), not a separate route.
-Future<void> showChatSheet(BuildContext context) async {
+///
+/// "Already open" is guarded via [ChatProvider.overlayOpen] rather than a
+/// bare top-level static — the provider instance is what actually owns
+/// this state (fresh per app session / per test), so it can't leak stale
+/// "still open" state the way a file-level variable would across
+/// independent widget-tree lifetimes.
+///
+/// [overlay] lets a caller pass a pre-resolved [OverlayState] instead of
+/// deriving one from [context] via `Overlay.of` — needed by the global
+/// floating bubble, whose only reachable context is the Navigator's own
+/// element (`appNavigatorKey.currentContext`), which sits *above* that
+/// Navigator's Overlay in the tree, not below it, so `Overlay.of` can't
+/// find it from there. `NavigatorState.overlay` gets it directly, no
+/// ancestor search needed. Test/widget call-sites that already have a
+/// context genuinely inside the tree (below some Overlay) can omit it.
+void showChatSheet(BuildContext context, {OverlayState? overlay}) {
   final chatProvider = context.read<ChatProvider>();
+  if (chatProvider.overlayOpen) return; // already open
+
+  final overlayState = overlay ?? Overlay.of(context, rootOverlay: true);
   chatProvider.setOverlayOpen(true);
-  try {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => FractionallySizedBox(
-        heightFactor: 0.8,
-        child: ChangeNotifierProvider<ChatProvider>.value(
-          value: chatProvider,
-          child: const _ChatSheet(),
-        ),
+
+  late OverlayEntry entry;
+  var closed = false;
+  void close() {
+    if (closed) return; // guards a double-fire (e.g. scrim + X in one frame)
+    closed = true;
+    entry.remove();
+    chatProvider.setOverlayOpen(false);
+  }
+
+  entry = OverlayEntry(
+    builder: (_) => ChangeNotifierProvider<ChatProvider>.value(
+      value: chatProvider,
+      child: _ChatOverlay(onClose: close),
+    ),
+  );
+  overlayState.insert(entry);
+}
+
+/// The overlay chrome: a scoped dim barrier + the centered card, both
+/// confined to the area above [_bottomNavClearance] (+ the device's own
+/// bottom safe-area inset, for gesture-nav/notched devices).
+class _ChatOverlay extends StatelessWidget {
+  const _ChatOverlay({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomReserved = _bottomNavClearance + MediaQuery.of(context).padding.bottom;
+
+    return Positioned.fill(
+      bottom: bottomReserved,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onClose,
+              child: Container(color: Colors.black.withValues(alpha: 0.45)),
+            ),
+          ),
+          // Equal margin on every side — this Padding IS the margin, the
+          // card fills whatever's left, so all four sides match exactly.
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Material(
+              color: AppColors.scaffoldBg(context),
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              elevation: 16,
+              child: _ChatSheet(onClose: onClose),
+            ),
+          ),
+        ],
       ),
     );
-  } finally {
-    chatProvider.setOverlayOpen(false);
   }
 }
 
 enum _View { chat, history }
 
 class _ChatSheet extends StatefulWidget {
-  const _ChatSheet();
+  const _ChatSheet({required this.onClose});
+
+  final VoidCallback onClose;
 
   @override
   State<_ChatSheet> createState() => _ChatSheetState();
@@ -97,32 +169,21 @@ class _ChatSheetState extends State<_ChatSheet> {
       _scrollToBottom();
     }
 
-    return Material(
-      color: AppColors.scaffoldBg(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.borderOf(context),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          _header(context, chat),
-          const Divider(height: 1),
-          Expanded(
-            child: _view == _View.history
-                ? _historyView(context, chat)
-                : _chatView(context, chat),
-          ),
-        ],
-      ),
+    // The card's chrome (background/shape/elevation) is drawn by the
+    // Material in _ChatOverlay — this is just the content column. The
+    // Padding(all: 24) around that Material gives it (and this Column)
+    // tight constraints, so Expanded below works the same as it would in
+    // any other fixed-height container.
+    return Column(
+      children: [
+        _header(context, chat),
+        const Divider(height: 1),
+        Expanded(
+          child: _view == _View.history
+              ? _historyView(context, chat)
+              : _chatView(context, chat),
+        ),
+      ],
     );
   }
 
@@ -147,7 +208,7 @@ class _ChatSheetState extends State<_ChatSheet> {
             const Spacer(),
             IconButton(
               icon: const Icon(Icons.close_rounded),
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: widget.onClose,
             ),
           ],
         ),
@@ -190,7 +251,7 @@ class _ChatSheetState extends State<_ChatSheet> {
           IconButton(
             tooltip: 'Close',
             icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.of(context).maybePop(),
+            onPressed: widget.onClose,
           ),
         ],
       ),

@@ -38,18 +38,32 @@ class _FloatingChatBubble extends StatelessWidget {
         final overlayOpen = context.select<ChatProvider, bool>((p) => p.overlayOpen);
         if (!visible || overlayOpen) return const SizedBox.shrink();
 
-        final height = MediaQuery.of(context).size.height;
-        // Lower third of the screen, on the right edge, clear of the
-        // bottom nav bar + centre FAB.
-        final bottom = (height * 0.22).clamp(96.0, 260.0);
+        final mediaQuery = MediaQuery.of(context);
+        // Lower third of the screen, on the right edge — floored well
+        // above AppBottomNav's own rendered height (~76, same clearance
+        // chat_sheet.dart's overlay reserves) plus a visible gap, so the
+        // bubble never looks like it's overlapping the nav bar, and lifted
+        // further on devices with a bottom safe-area inset (gesture nav /
+        // notch).
+        const navClearance = 76.0;
+        const gap = 28.0;
+        final bottom = (mediaQuery.size.height * 0.2).clamp(navClearance + gap, 240.0) +
+            mediaQuery.padding.bottom;
 
         return Positioned(
           right: 16,
           bottom: bottom,
           child: _BubbleButton(
             onTap: () {
-              final navContext = appNavigatorKey.currentContext;
-              if (navContext != null) showChatSheet(navContext);
+              // appNavigatorKey.currentContext is the Navigator's own
+              // element — above its Overlay in the tree, not below — so
+              // `Overlay.of` can't be resolved from it. NavigatorState.overlay
+              // gets the OverlayState directly instead (see showChatSheet's
+              // `overlay` param doc).
+              final navState = appNavigatorKey.currentState;
+              if (navState != null) {
+                showChatSheet(navState.context, overlay: navState.overlay);
+              }
             },
           ),
         );

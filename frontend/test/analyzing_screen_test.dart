@@ -65,7 +65,7 @@ void main() {
     expect(find.textContaining('AI ANALYZING'), findsNothing);
     expect(find.text('Aloo Mutter'), findsOneWidget);
     expect(find.text('92% Match'), findsOneWidget); // 92.4 rounds to 92
-    expect(find.text('250g'), findsOneWidget);
+    expect(find.text('250'), findsOneWidget); // grams field
     expect(find.text('275 kcal'), findsOneWidget);
   });
 

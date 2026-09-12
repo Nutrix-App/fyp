@@ -7,10 +7,14 @@ import '../services/auth_service.dart' show AuthException;
 import '../services/chat_service.dart';
 import '../services/token_storage.dart';
 
+// This greeting is a client-only, unsent bubble (never round-trips through
+// Gemini) — always in English per user preference, regardless of the
+// language the conversation goes on to use once they start replying (the
+// backend mirrors whatever language the user writes in from then on).
 const _greeting =
-    "Hi! Main NutriBot hoon. Aap mujhse apni logged meals ke baare mein "
-    "pooch sakte ho — jaise \"Aaj kaisa raha?\", \"Is hafte ka pattern "
-    "dikhao\", ya \"Pichle hafte kitni baar biryani khaya?\".";
+    "Hi! I'm NutriBot. Ask me anything about your logged meals — like "
+    '"How did today go?", "Show me this week\'s pattern", or "How many '
+    'times did I eat biryani last week?".';
 
 ChatMessageModel _greetingMessage() =>
     const ChatMessageModel(role: ChatRole.bot, text: _greeting);

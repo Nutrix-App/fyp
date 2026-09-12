@@ -8,9 +8,11 @@ import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/plate_size.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/meal_type_chip.dart';
+import '../widgets/plate_size_editor.dart';
 
 /// Post-analysis confirm/edit screen — design/confirm and log.png.
 /// Loaded with a dummy AnalysisResult shaped exactly like ml_service's
@@ -60,8 +62,8 @@ const _defaultMealType = 'dinner';
 class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   late AnalysisResult _result;
   late String _mealType;
-  double? _manualCalories;
   bool _isManuallyCorrected = false;
+  bool _isWeightManuallyAdjusted = false;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -168,40 +170,77 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       setState(() {
         _result = recalculateForDish(current: _result, newDish: selected);
         _isManuallyCorrected = true;
-        _manualCalories = null;
+        // The new dish comes with its own AI-determined weight (or the
+        // medium-serving fallback for an unrecognized-photo pick) — any
+        // earlier weight edit no longer applies.
+        _isWeightManuallyAdjusted = false;
       });
     }
   }
 
-  Future<void> _editCalories() async {
-    final controller = TextEditingController(
-      text: (_manualCalories ?? _result.calories).round().toString(),
+  /// A Small/Medium/Large chip was tapped — snap the weight to that tier's
+  /// grams for the current dish. Mirrors Manual Log's `_selectSize()`.
+  void _onPlateSizeSelected(String size) {
+    final tiers = dishReferenceData[_result.dish];
+    if (tiers == null) return;
+    final grams = gramsForPlateSize(
+      size: size,
+      smallG: tiers.smallPortionG.round(),
+      mediumG: tiers.mediumPortionG.round(),
+      largeG: tiers.largePortionG.round(),
     );
-    final newValue = await showDialog<double>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit calories'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          decoration: const InputDecoration(suffixText: 'kcal'),
+    setState(() {
+      _result = recalculateForWeight(
+        current: _result,
+        newWeightGrams: grams.toDouble(),
+        newPortionSize: size,
+      );
+      _isWeightManuallyAdjusted = true;
+    });
+  }
+
+  /// The grams field (or a +/- stepper tap) produced a new value. Keeps the
+  /// number, but re-classifies the plate size against this dish's real
+  /// small/medium/large tiers — auto-switching the selector and flashing a
+  /// hint when the typed weight matches a different size (or blows past
+  /// Large). Mirrors Manual Log's `_editGrams()`.
+  void _onGramsEdited(int grams) {
+    final tiers = dishReferenceData[_result.dish];
+    if (tiers == null) return;
+    final fit = plateFitForGrams(
+      smallG: tiers.smallPortionG.round(),
+      mediumG: tiers.mediumPortionG.round(),
+      largeG: tiers.largePortionG.round(),
+      grams: grams,
+    );
+    setState(() {
+      var newSize = _result.portionSize;
+      if (fit == PlateFit.exceedsLarge) {
+        newSize = 'large'; // clamp the selector, but honour the grams
+        _showPortionHint('This exceeds our Large portion size');
+      } else if (fit.name != _result.portionSize) {
+        newSize = fit.name;
+        _showPortionHint('This looks like a ${plateSizeLabels[fit.name]} portion');
+      }
+      _result = recalculateForWeight(
+        current: _result,
+        newWeightGrams: grams.toDouble(),
+        newPortionSize: newSize,
+      );
+      _isWeightManuallyAdjusted = true;
+    });
+  }
+
+  void _showPortionHint(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(double.tryParse(controller.text)),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (newValue != null && newValue > 0) {
-      setState(() => _manualCalories = newValue);
-    }
+      );
   }
 
   Future<void> _confirmAndLog() async {
@@ -216,14 +255,13 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       }
 
       final displayName = dishDisplayNames[_result.dish] ?? _result.dish;
-      final displayCalories = _manualCalories ?? _result.calories;
 
       await _mealService.logMeal(
         token: token,
         dishName: displayName,
         portionSize: _result.portionSize,
         estimatedGrams: _result.weightGrams,
-        calories: displayCalories,
+        calories: _result.calories,
         protein: _result.protein,
         carbs: _result.carbs,
         fats: _result.fats,
@@ -231,7 +269,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
         foodRatio: _result.foodRatio,
         plateDetected: _result.plateDetected,
         mealType: _mealType,
-        isManuallyAdjusted: _isManuallyCorrected || _manualCalories != null,
+        isManuallyAdjusted: _isManuallyCorrected || _isWeightManuallyAdjusted,
       );
       if (!mounted) return;
 
@@ -254,7 +292,6 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     final displayName = recognized
         ? (dishDisplayNames[_result.dish] ?? _result.dish)
         : 'Yeh khana pehchana nahi ja saka';
-    final displayCalories = _manualCalories ?? _result.calories;
     final showLowConfidenceWarning =
         recognized &&
         !_isManuallyCorrected &&
@@ -445,27 +482,31 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Estimated Weight',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimaryOf(context),
-                            ),
-                          ),
-                          Text(
-                            '${_result.weightGrams.round()}g',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'Estimated Weight',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
                       ),
+                      const SizedBox(height: 10),
+                      if (dishReferenceData[_result.dish] != null)
+                        PlateSizeEditor(
+                          grams: _result.weightGrams.round(),
+                          selectedSize: _result.portionSize,
+                          onSizeSelected: _onPlateSizeSelected,
+                          onGramsEdited: _onGramsEdited,
+                        )
+                      else
+                        Text(
+                          '${_result.weightGrams.round()}g',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
                       const SizedBox(height: 24),
                       Container(
                         width: double.infinity,
@@ -481,24 +522,17 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                             ),
                             const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '${displayCalories.round()} kcal',
-                                  style: const TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                _RoundIconButton(
-                                  icon: Icons.edit_rounded,
-                                  small: true,
-                                  onTap: _editCalories,
-                                ),
-                              ],
+                            // Read-only — calories are always derived from
+                            // grams (Estimated Weight above), never
+                            // directly editable, so this number can never
+                            // drift out of sync with the weight/macros.
+                            Text(
+                              '${_result.calories.round()} kcal',
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             Row(

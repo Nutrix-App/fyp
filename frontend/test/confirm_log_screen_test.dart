@@ -49,7 +49,8 @@ void main() {
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('Snack'), findsOneWidget);
     expect(find.text('Estimated Weight'), findsOneWidget);
-    expect(find.text('300g'), findsOneWidget);
+    expect(find.text('300'), findsOneWidget); // grams field
+    expect(find.text('Medium'), findsOneWidget); // plate-size chip pre-selected
     expect(find.text('495 kcal'), findsOneWidget);
     expect(find.text('27g'), findsOneWidget); // protein
     expect(find.text('60g'), findsOneWidget); // carbs
@@ -225,7 +226,7 @@ void main() {
     // aloo_gobi: medium portion 175g, per_100g 125 cal -> 218.75 -> 219.
     expect(find.text('Aloo Gobi'), findsOneWidget);
     expect(find.text('Manually selected'), findsOneWidget);
-    expect(find.text('175g'), findsOneWidget);
+    expect(find.text('175'), findsOneWidget); // grams field
     expect(find.text('219 kcal'), findsOneWidget);
     expect(find.text('Confirm & Log'), findsOneWidget);
     expect(find.text('Yeh khana pehchana nahi ja saka'), findsNothing);
@@ -367,19 +368,15 @@ void main() {
     });
   });
 
-  testWidgets('editing calories via the pencil icon overrides the total', (tester) async {
+  testWidgets('calories/macros are read-only — no edit icon on the nutrients card', (
+    tester,
+  ) async {
     await pumpTall(tester);
 
-    final pencilIcons = find.byIcon(Icons.edit_rounded);
-    await tester.tap(pencilIcons.last); // the one inside the nutrients card
-    await tester.pumpAndSettle();
-
-    expect(find.text('Edit calories'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, '600');
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-
-    expect(find.text('600 kcal'), findsOneWidget);
+    // Only the dish-name pencil remains; the old calories pencil is gone.
+    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+    expect(find.text('Edit calories'), findsNothing);
+    expect(find.text('495 kcal'), findsOneWidget); // unchanged, derived from grams
   });
 
   testWidgets('changing the dish via the pencil icon recalculates weight-consistent macros', (
@@ -401,7 +398,7 @@ void main() {
     expect(find.text('Chicken Wings'), findsOneWidget);
     expect(find.text('Manually selected'), findsOneWidget);
     expect(find.text('92% Match'), findsNothing);
-    expect(find.text('300g'), findsOneWidget); // weight unchanged
+    expect(find.text('300'), findsOneWidget); // grams field, weight unchanged
     expect(find.text('870 kcal'), findsOneWidget);
     expect(find.text('81g'), findsOneWidget); // protein, 80.6 rounds to 81
     expect(find.text('0g'), findsOneWidget); // carbs
@@ -417,7 +414,7 @@ void main() {
     expect(find.text('Aloo Gobi'), findsOneWidget);
     expect(find.text('Gulab Jamun'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'gulab');
+    await tester.enterText(find.byType(TextField).last, 'gulab'); // the sheet's search field, not the grams field
     await tester.pump();
 
     expect(find.text('Gulab Jamun'), findsOneWidget);
@@ -577,5 +574,235 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Open'), findsOneWidget);
+  });
+
+  group('Estimated Weight — smart-editable plate size (biryani: small 150 / medium 300 / large 450)', () {
+    Color chipColor(WidgetTester tester, String label) {
+      final container = tester.widget<Container>(
+        find.ancestor(of: find.text(label), matching: find.byType(Container)).first,
+      );
+      return (container.decoration as BoxDecoration).color!;
+    }
+
+    AnalysisResult biryaniAt({required double weightGrams, required String portionSize}) =>
+        AnalysisResult(
+          dish: 'biryani',
+          weightGrams: weightGrams,
+          calories: (165 * weightGrams / 100 * 10).round() / 10,
+          carbs: (20 * weightGrams / 100 * 10).round() / 10,
+          protein: (9 * weightGrams / 100 * 10).round() / 10,
+          fats: (6 * weightGrams / 100 * 10).round() / 10,
+          methodUsed: 'plate_calibrated',
+          source: 'secondary_estimate',
+          confidence: 92.4,
+          portionSize: portionSize,
+          foodRatio: 0.22,
+        );
+
+    Future<void> pumpWithResult(WidgetTester tester, AnalysisResult result) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfirmLogScreen(
+            initialResult: result,
+            mealService: fakeMealService(),
+            tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    group('the backend\'s portion_size auto-selects the matching chip', () {
+      const cases = {'small': 150.0, 'medium': 300.0, 'large': 450.0};
+
+      for (final entry in cases.entries) {
+        testWidgets('portion_size "${entry.key}" -> "${entry.key[0].toUpperCase()}${entry.key.substring(1)}" chip selected', (
+          tester,
+        ) async {
+          await pumpWithResult(
+            tester,
+            biryaniAt(weightGrams: entry.value, portionSize: entry.key),
+          );
+
+          final label = '${entry.key[0].toUpperCase()}${entry.key.substring(1)}';
+          expect(chipColor(tester, label), AppColors.primary);
+          for (final other in ['Small', 'Medium', 'Large'].where((l) => l != label)) {
+            expect(chipColor(tester, other), AppColors.surface);
+          }
+        });
+      }
+    });
+
+    testWidgets('tapping a plate-size chip snaps grams to that tier and recalculates', (
+      tester,
+    ) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+
+      await tester.tap(find.text('Large'));
+      await tester.pump();
+
+      expect(chipColor(tester, 'Large'), AppColors.primary);
+      expect(find.text('450'), findsOneWidget); // grams field snapped to Large's 450g
+      expect(find.text('743 kcal'), findsOneWidget); // 165 * 450 / 100 = 742.5 -> 743
+    });
+
+    testWidgets('manually editing the grams field recalculates calories/macros', (tester) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+
+      await tester.enterText(find.byType(TextField), '320');
+      await tester.pump();
+
+      expect(find.text('528 kcal'), findsOneWidget); // 165 * 320 / 100 = 528
+      expect(find.text('64g'), findsOneWidget); // carbs: 20 * 3.2 = 64
+      expect(find.text('29g'), findsOneWidget); // protein: 9 * 3.2 = 28.8 -> 29
+      expect(find.text('19g'), findsOneWidget); // fats: 6 * 3.2 = 19.2 -> 19
+    });
+
+    testWidgets('the +/- stepper buttons adjust grams by 10g and recalculate', (tester) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+
+      await tester.tap(find.byTooltip('Increase'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Increase'));
+      await tester.pump();
+
+      expect(find.text('320'), findsOneWidget); // 300 + 10 + 10
+      expect(find.text('528 kcal'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Decrease'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Decrease'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Decrease'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Decrease'));
+      await tester.pump();
+
+      expect(find.text('280'), findsOneWidget); // 320 - 40
+      expect(find.text('462 kcal'), findsOneWidget); // 165 * 2.8 = 462
+    });
+
+    testWidgets('editing grams into a different tier\'s range auto-switches the chip + shows a hint', (
+      tester,
+    ) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+      expect(chipColor(tester, 'Medium'), AppColors.primary);
+
+      // medium/large midpoint is (300+450)/2 = 375 — 400 lands in the Large band.
+      await tester.enterText(find.byType(TextField), '400');
+      await tester.pump();
+
+      expect(chipColor(tester, 'Large'), AppColors.primary);
+      expect(chipColor(tester, 'Medium'), AppColors.surface);
+      expect(find.text('This looks like a Large portion'), findsOneWidget);
+      expect(find.text('400'), findsOneWidget); // grams honoured
+      expect(find.text('660 kcal'), findsOneWidget); // 165 * 4 = 660
+    });
+
+    testWidgets('editing grams into the Small range auto-switches to Small', (tester) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+
+      // small/medium midpoint is (150+300)/2 = 225 — 200 lands in the Small band.
+      await tester.enterText(find.byType(TextField), '200');
+      await tester.pump();
+
+      expect(chipColor(tester, 'Small'), AppColors.primary);
+      expect(find.text('This looks like a Small portion'), findsOneWidget);
+    });
+
+    testWidgets('grams past the Large ceiling shows "exceeds" and clamps the chip but keeps the grams', (
+      tester,
+    ) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+
+      // exceeds-boundary = large + (large - medium)/2 midpoint-extrapolated = (450 + 600) / 2 = 525.
+      await tester.enterText(find.byType(TextField), '600');
+      await tester.pump();
+
+      expect(find.text('This exceeds our Large portion size'), findsOneWidget);
+      expect(chipColor(tester, 'Large'), AppColors.primary); // clamped to Large
+      expect(find.text('600'), findsOneWidget); // grams NOT clamped — honoured as typed
+      expect(find.text('990 kcal'), findsOneWidget); // 165 * 6 = 990
+    });
+
+    testWidgets('a value that still fits the current tier does not switch or hint', (tester) async {
+      await pumpWithResult(tester, biryaniAt(weightGrams: 300, portionSize: 'medium'));
+
+      await tester.enterText(find.byType(TextField), '310'); // still within [225, 375)
+      await tester.pump();
+
+      expect(chipColor(tester, 'Medium'), AppColors.primary);
+      expect(find.textContaining('This looks like'), findsNothing);
+      expect(find.textContaining('This exceeds'), findsNothing);
+    });
+
+    testWidgets('editing grams marks the meal as manually adjusted when logged', (tester) async {
+      http.Request? captured;
+      final mealService = MealService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode({
+              'meal': {
+                'id': '1',
+                'dishName': 'Chicken Biryani',
+                'portionSize': 'large',
+                'estimatedGrams': 400,
+                'calories': 660,
+                'mealType': 'dinner',
+                'isManuallyAdjusted': true,
+                'loggedAt': '2026-08-20T12:00:00.000Z',
+              },
+            }),
+            201,
+          );
+        }),
+      );
+
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ConfirmLogScreen(
+                        initialResult: biryaniAt(weightGrams: 300, portionSize: 'medium'),
+                        mealService: mealService,
+                        tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '400');
+      await tester.pump();
+
+      await tester.tap(find.text('Confirm & Log'));
+      await tester.pumpAndSettle();
+
+      final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+      expect(body['estimatedGrams'], 400);
+      expect(body['portionSize'], 'large');
+      expect(body['isManuallyAdjusted'], isTrue);
+    });
   });
 }

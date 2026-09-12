@@ -51,7 +51,7 @@ void main() {
     final provider = await openSheet(tester);
 
     expect(find.byKey(const Key('chatSheetTitle')), findsOneWidget);
-    expect(find.textContaining("Hi! Main NutriBot hoon"), findsOneWidget);
+    expect(find.textContaining("Hi! I'm NutriBot"), findsOneWidget);
     expect(find.text('Aaj kaisa raha?'), findsOneWidget);
     expect(find.text('Is hafte ka pattern dikhao'), findsOneWidget);
     expect(provider.overlayOpen, isTrue); // set while the sheet is showing
@@ -118,7 +118,7 @@ void main() {
 
     expect(find.text('reply one'), findsNothing);
     expect(find.text('first message'), findsNothing);
-    expect(find.textContaining("Hi! Main NutriBot hoon"), findsOneWidget);
+    expect(find.textContaining("Hi! I'm NutriBot"), findsOneWidget);
   });
 
   testWidgets('the History button loads and shows past conversations', (tester) async {
