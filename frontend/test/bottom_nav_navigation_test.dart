@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
@@ -32,6 +33,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => ExerciseProvider()),
       // Home eager-loads insights for its dashboard section — keep it
       // empty so that section stays hidden and doesn't affect nav asserts.
       ChangeNotifierProvider(
@@ -75,7 +77,7 @@ void main() {
   // navigator actually landed (not just which route *should* be current).
   const homeMarker = 'Hi Scheeza!';
   const historyMarker = 'Weekly Progress';
-  const exerciseMarker = 'Exercise feature coming soon';
+  const exerciseMarker = 'Challenge Packages';
   const profileMarker = 'Current Stats';
 
   group('direct tab navigation from Home', () {

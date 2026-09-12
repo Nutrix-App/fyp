@@ -1,0 +1,98 @@
+import 'package:flutter/foundation.dart';
+
+import '../data/exercise_data.dart';
+
+/// Progress within a single 30-day [ChallengePackage] — local/in-memory
+/// only (no backend), same pattern as every other Provider's dummy/local
+/// state in this app (Reminders, Insights history, etc.).
+class ChallengeProgress {
+  const ChallengeProgress({required this.startedAt, this.completedDays = const {}});
+
+  final DateTime startedAt;
+  final Set<int> completedDays; // 1-based day numbers marked complete
+
+  /// The next day the user should do — one past the highest completed day,
+  /// clamped to the challenge's day range.
+  int currentDay(int totalDays) {
+    if (completedDays.isEmpty) return 1;
+    final next = completedDays.reduce((a, b) => a > b ? a : b) + 1;
+    return next > totalDays ? totalDays : next;
+  }
+
+  ChallengeProgress copyWith({Set<int>? completedDays}) =>
+      ChallengeProgress(startedAt: startedAt, completedDays: completedDays ?? this.completedDays);
+}
+
+/// A user-built plan from the "Build Your Own Plan" custom-plan builder.
+class CustomPlan {
+  CustomPlan({
+    required this.id,
+    required this.title,
+    required this.bodyParts,
+    required this.level,
+    required this.durationMinutes,
+    required this.exercises,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String title;
+  final List<String> bodyParts;
+  final String level;
+  final int durationMinutes;
+  final List<Exercise> exercises;
+  final DateTime createdAt;
+}
+
+/// Holds Exercise-tab state that needs to survive navigating away and back:
+/// active challenge progress and saved custom plans. In-memory only (no
+/// exercise data comes from a backend, per task spec) — [reset] is called
+/// on sign-out/account-deletion so it can't leak into a different signed-in
+/// session on the same app instance, same as [ChatProvider].
+class ExerciseProvider extends ChangeNotifier {
+  final Map<String, ChallengeProgress> _challengeProgress = {};
+  Map<String, ChallengeProgress> get challengeProgress => Map.unmodifiable(_challengeProgress);
+
+  final List<CustomPlan> _customPlans = [];
+  List<CustomPlan> get customPlans => List.unmodifiable(_customPlans);
+
+  bool isStarted(String challengeId) => _challengeProgress.containsKey(challengeId);
+
+  int currentDayFor(String challengeId, int totalDays) =>
+      _challengeProgress[challengeId]?.currentDay(totalDays) ?? 1;
+
+  bool isDayCompleted(String challengeId, int day) =>
+      _challengeProgress[challengeId]?.completedDays.contains(day) ?? false;
+
+  void startChallenge(String challengeId) {
+    _challengeProgress.putIfAbsent(
+      challengeId,
+      () => ChallengeProgress(startedAt: DateTime.now()),
+    );
+    notifyListeners();
+  }
+
+  void completeDay(String challengeId, int day) {
+    final existing = _challengeProgress[challengeId] ?? ChallengeProgress(startedAt: DateTime.now());
+    _challengeProgress[challengeId] = existing.copyWith(
+      completedDays: {...existing.completedDays, day},
+    );
+    notifyListeners();
+  }
+
+  void saveCustomPlan(CustomPlan plan) {
+    _customPlans.add(plan);
+    notifyListeners();
+  }
+
+  void deleteCustomPlan(String id) {
+    _customPlans.removeWhere((p) => p.id == id);
+    notifyListeners();
+  }
+
+  void reset() {
+    _challengeProgress.clear();
+    _customPlans.clear();
+    notifyListeners();
+  }
+}

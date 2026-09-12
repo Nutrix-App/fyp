@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../navigation/route_names.dart';
 import '../providers/chat_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/exercise_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
@@ -135,6 +136,7 @@ class ProfileScreen extends StatelessWidget {
       context.read<DashboardProvider>().reset();
       context.read<HistoryProvider>().reset();
       context.read<ChatProvider>().reset();
+      context.read<ExerciseProvider>().reset();
       chatBubbleVisible.value = false;
 
       Navigator.of(context).pushAndRemoveUntil(
@@ -167,6 +169,7 @@ class ProfileScreen extends StatelessWidget {
     if (!context.mounted) return;
 
     context.read<ChatProvider>().reset();
+    context.read<ExerciseProvider>().reset();
     chatBubbleVisible.value = false;
 
     Navigator.of(context).pushAndRemoveUntil(

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/navigation/route_names.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
@@ -124,6 +125,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => ExerciseProvider()),
       ChangeNotifierProvider(
         create: (_) => InsightsProvider(
           service: fakeInsightsService(insights: insights),
@@ -324,7 +326,7 @@ void main() {
 
     await tester.tap(find.text('Exercise'));
     await tester.pumpAndSettle();
-    expect(find.text('Exercise feature coming soon'), findsOneWidget);
+    expect(find.text('Challenge Packages'), findsOneWidget);
   });
 
   group('Home "Insights" section (not a nav tab — a Home section + standalone route)', () {

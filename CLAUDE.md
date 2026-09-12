@@ -55,6 +55,7 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
 | Auth | JWT + bcrypt |
 | Image hosting | Cloudinary (TBD — confirm in Phase 1) |
 | Camera/Image Capture | `image_picker` package — single-shot capture/gallery-pick, cross-platform incl. web. NOT the `camera` package (no live preview needed, see rejected-approaches note) |
+| Exercise-timer voice cues | `flutter_tts` package — injectable `TtsService` interface (real impl + a test fake), dekho "Exercise Tab — Full Home-Workout Feature (No Equipment)" section |
 
 ## Explicitly REJECTED Approaches (Don't Suggest These Again)
 
@@ -127,7 +128,9 @@ User Setup (Identity → Stats → Goal) → Home Dashboard → [Bottom nav: Hom
 Sab screens (Flutter) ban chuki hain aur ab zyadatar real backend se connected hain (dekho
 Status Tracker). Central **"+"** FAB ek choice-sheet deta hai — "Scan Food (Photo)" (camera
 flow) ya "Log Manually" (`manual_log_screen.dart`, dummy). **Exercise** bottom-nav tab hai
-(placeholder, "coming soon" — future feature). **NutriBot** ab tab nahi hai — ek global
+— ab ek poora "Home Workout, No Equipment"-style feature (challenge packages,
+personalized daily plan, body-part/goal browsing, guided timer, custom-plan
+builder — dekho "Exercise Tab — Full Home-Workout Feature" section). **NutriBot** ab tab nahi hai — ek global
 **floating chat-bubble** hai (real Gemini-RAG chatbot, poori app mein accessible). **Nutrition
 Insights** bhi tab nahi — Home Dashboard pe ek section hai (top-2 cards + "See all" → poori
 list standalone route ki tarah, Back-arrow se seedha Home). Dekho "Bottom-Nav "+" Choice Menu
@@ -3427,6 +3430,189 @@ removed — document karo" — yeh galat premise thi, kabhi hataya nahi gaya
 kyunke woh kabhi real-flow mein tha hi nahi (upar dekho). Is task ne sirf
 naya Node-proxy path add kiya aur `AnalyzingScreen` ko us par switch kiya.
 
+## Exercise Tab — Full Home-Workout Feature (No Equipment)
+
+**Add ho gaya (2026-09-12).** Bottom-nav "Exercise" tab pehle sirf ek
+"coming soon" placeholder thi (dekho "NutriBot Becomes a Real Gemini-RAG
+Chatbot..." section — us waqt yeh explicitly future-feature flag hui thi).
+Ab ek poora, "Home Workout — No Equipment"-style full-featured workout
+experience hai, user ke apne profile data (gender/age/goal — `ProfileProvider`
+se, jo backend `User.js`/HealthMetrics se aata hai) se personalized. **Koi
+backend/API involved nahi** — sab exercise data local/hardcoded hai, task-spec
+ke explicit requirement ke mutabiq.
+
+### Data layer — `lib/data/exercise_data.dart`
+
+**64 exercises**, 8 body parts × 8 har ek (Abs & Core, Arms, Chest, Back,
+Legs & Glutes, Shoulders, Full Body, Cardio), beginner/intermediate/advanced
+mein mixed. Har `Exercise` mein `name`/`bodyPart`/`level`/`duration`/`rest`/
+`instructions`/`commonMistakes`/`musclesWorked`/`goal`/`suitableGender`/
+`minAge`/`maxAge`/`lowImpact` hain — `id` ek getter hai (`name` se derive
+hota hai), taake har jagah manually id-tracking na karni pade.
+
+**Evidence base (ACSM-grounded, code-comments mein documented)**:
+- Compound, multi-joint bodyweight moves (push-ups/squats/lunges/dips) ko
+  `build_muscle` goal ke liye prioritize kiya — ACSM resistance-training
+  guidance compound lifts ko hypertrophy/strength ke liye favor karti hai.
+- `burn_fat`-tagged exercises higher-rep/shorter-rest, cardio-dominant hain
+  (jumping jacks, burpees, mountain climbers, high knees) — HIIT work:rest
+  ratios se consistent.
+- `Exercise.lowImpact` flag — koi jumping/plyometric loading nahi. Har
+  jump-based move ka same body-part list mein ek low-impact alternative
+  hai (Jumping Jacks -> Marching in Place, High Knees -> Standing Toe Taps,
+  Butt Kicks -> Step Touch, Jump/Squat variants -> unke non-jump base
+  version) — ACSM 40+/joint-sensitive users ke liye reduced-impact options
+  recommend karta hai.
+- **Koi exercise gender-restricted nahi** (bodyweight training ACSM ke
+  mutabiq gender-specific nahi hoti) — gender sirf personalization mein
+  *emphasis* badalta hai (neeche dekho), individual exercises available
+  rehte hain sabke liye.
+
+**6 Challenge Packages** (`ChallengePackage` class, `challengePackages`
+list) — Full Body Blast, Core Crusher, Upper Body Power, Fat Burner HIIT,
+Flexibility & Stretch, Beginner Kickstart. Har package apna `pool`
+(relevant body-parts/goal se filtered `allExercises`) rakhta hai, aur
+`_generatePlan()` **30-day day-by-day plan** generate karta hai — 4
+exercises/day, cycling through the pool, **har 7th din rest day** (ACSM:
+programmed recovery 30-day continuous program mein adaptation support
+karta hai, overtraining-risk kam karta hai). "Flexibility & Stretch" ka
+pool `full_body`-tagged low-impact stretch/mobility exercises se aata hai
+(Cat-Cow, Child's Pose, Hip Flexor Stretch, waghera — inhi exercises se
+`full_body` body-part bhi apna 8-exercise quota poora karta hai).
+
+### Personalization — `lib/utils/exercise_personalization.dart`
+
+- **`intensityLevelForAge(age)`** — age < 25 -> `advanced` (higher intensity
+  allowed), 25-40 -> `intermediate` (moderate), age > 40 -> `beginner`
+  (joint-friendly/low-impact) — task-spec ke exact age-bands.
+- **`workoutTimingForLevel(level)`** — beginner 25s work/30s rest (task-spec
+  ke "20-30 sec" range ka midpoint), intermediate 40s/20s, advanced 60s/15s.
+- **`personalizedPlanToday()`** — "Your Plan Today" card ke liye: goal se
+  body-part emphasis (`gain_weight` -> chest/back/legs/arms/shoulders
+  compound work; `lose_weight` -> cardio/full_body/abs; maintain ->
+  balanced mix), gender se emphasis widen (female -> `legs` add — glute/core
+  emphasis; male -> `chest` add — upper-body/compound emphasis — **exclusion
+  nahi, sirf weighting**, koi exercise kisi gender ke liye hide nahi hoti),
+  age se level-filter + (`age > 40` par) low-impact-only preference jab
+  kaafi options available hon. Pure/deterministic function — HealthMetrics/
+  `ProfileProvider` se `gender`/`age`/`goal` read karke caller pass karta
+  hai, kabhi hardcode nahi.
+
+### Providers (task-spec ke explicit requirement ke mutabiq)
+
+- **`ExerciseProvider`** (`lib/providers/exercise_provider.dart`) — active
+  challenge progress (`ChallengeProgress` per challenge-id: `startedAt` +
+  `completedDays` set, `currentDay()` next-incomplete-day compute karta
+  hai) aur saved custom plans (`CustomPlan` list, "Build Your Own Plan" se).
+  In-memory only (baaki providers jaisa hi pattern, koi backend abhi nahi)
+  — `reset()` `main.dart`'s app-wide `MultiProvider` mein registered hai,
+  aur `profile_screen.dart`'s Sign-Out **aur** Delete-Account dono flows
+  mein call hota hai (`ChatProvider.reset()` jaisa hi treatment — is data
+  ka koi backend-refetch nahi hota jo stale state ko naturally overwrite
+  kar de, isliye dono jagah explicit reset zaroori tha).
+- **`WorkoutSessionProvider`** (`lib/providers/workout_session_provider.dart`)
+  — active-timer state machine: `WorkoutPhase` enum (`idle/ready/working/
+  resting/complete`), current exercise/set index, remaining seconds,
+  paused-flag. **Pure/testable design**: `tick()` method har second UI se
+  call hota hai (`Timer.periodic` se) — `tick()` khud real-time pe depend
+  nahi karta, isliye tests real timers ke bina direct `tick()` calls se
+  poori state-machine verify kar sakte hain (dekho neeche Tests section).
+  Voice cues (`TtsService.speak()`) state-machine ke andar hi sahi moment
+  pe fire hote hain — "Get ready!" (start), "Go!" (ready->working), halfway
+  cue, last-5-seconds countdown ("5"/"4"/.../"1"), "Great job! Rest now."
+  (work->rest), "Next up: [name]" (rest -> next exercise), "Great job!
+  Workout complete." (session end). **Screen-scoped, not app-wide** —
+  `WorkoutTimerScreen` apna khud ka instance banata hai (`sessionProvider`
+  injectable param tests ke liye) taake har naya workout clean state se
+  shuru ho, stale cross-session state na ho.
+
+### TTS — `flutter_tts` (task-spec ka option, `text_to_speech` se zyada
+maintained/stable nikla)
+
+`pubspec.yaml` mein `flutter_tts: ^4.2.0` add hui. `lib/services/
+tts_service.dart`'s `TtsService` abstract interface + `RealTtsService`
+(real `FlutterTts` wrapper) — established injectable-service pattern
+(`TokenStorage`/`AuthService` jaisa) taake `WorkoutSessionProvider` ke
+unit-tests real platform-channel TTS ko kabhi na chuein (`FakeTtsService`
+tests mein spoken-phrases record karta hai).
+
+### Screens
+
+- **`exercise_screen.dart`** (poori tarah rewrite) — hub, 6 sections ek
+  hi scrollable page mein: Challenge Packages (horizontal scroll cards,
+  har ek apna color/icon/tagline/duration ya `Day N/30` agar started),
+  Your Plan Today (personalized card + Start button), Train by Body Part
+  (2-column grid, 8 cards), Train by Goal (horizontal 3 cards, 🔥/💪/🏃
+  emoji task-spec ke exact mutabiq), "Build Your Own Plan" button.
+  Bottom-nav/FAB scaffolding (mealService/tokenStorage DI-forwarding)
+  unchanged rehta hai.
+- **`challenge_detail_screen.dart`** — 30-day day-by-day list (rest-days
+  marked), "Start Challenge" button, per-day "Go"/"Redo" (unlocked jab
+  tak `day <= currentDay`), day-complete hone par `ExerciseProvider.
+  completeDay()`.
+- **`body_part_workouts_screen.dart`** — `DefaultTabController` + `TabBar`
+  ([Beginner] [Intermediate] [Advanced]), har tab us body-part/level ki
+  exercise-list.
+- **`goal_workouts_screen.dart`** — curated 5-6 exercise list for a goal.
+- **`exercise_detail_screen.dart`** — "How to do it": numbered
+  instructions, common-mistakes (✕ bullets), muscles-worked chips, "Start
+  Exercise" button -> `WorkoutTimerScreen`. `queue` param poori session
+  (single exercise, challenge-day, ya custom/personalized plan) carry
+  karta hai — dikhne wali instructions sirf `exercise` (usually
+  `queue.first`) ki hoti hain.
+- **`workout_timer_screen.dart`** — circular countdown (`CircularProgressIndicator`
+  ke upar overlaid remaining-seconds text), current set/exercise, rotating
+  motivational text (`motivationalMessages`, pure `elapsed ~/ 4` index se
+  computed — koi extra state nahi), Pause/Resume + (resting hote hue)
+  Skip Rest buttons, workout-complete end-screen.
+- **`custom_plan_builder_screen.dart`** — body-part `FilterChip` multi-select,
+  difficulty/duration `ChoiceChip`s, gender/age read-only fields (Profile
+  se), "Generate Plan" (duration-se-exercise-count heuristic:
+  work+rest×3-sets se per-exercise seconds nikaal kar total-duration ko
+  divide karta hai, 3-12 clamp), generated list (Save/Start), aur "Your
+  Saved Plans" (`ExerciseProvider.customPlans`, tap se start/re-access —
+  task-spec ka "dobara access ho" requirement).
+
+### Tests
+
+`test/exercise_data_test.dart` (13) — 60+ exercises, har body-part/level
+covered, har body-part mein 8+ exercises + mixed levels, non-empty
+instructions/mistakes/muscles, valid bodyPart/level/goal values, unique
+ids, high-impact-has-low-impact-alternative check, `exercisesForGoal`,
+ChallengePackage pool/30-day-plan/rest-day generation. `test/
+exercise_personalization_test.dart` (16) — age-band mapping, per-level
+timing, goal-body-part mapping, full `personalizedPlanToday()` scenarios
+(young-male-losing-weight, 45-year-old-low-impact-only, female-legs-emphasis,
+age-range-respected, deterministic, never-empty). `test/
+exercise_provider_test.dart` (12) — challenge start/complete/current-day/
+isolation/notify, custom-plan save/delete, `reset()`. `test/
+workout_session_provider_test.dart` (14) — ready->working->resting->next-
+set->next-exercise->complete full state-machine walk (hand-computed tick
+counts, all passed first try), halfway/countdown/next-exercise TTS cues,
+pause/resume, skipRest, reset — sab `tick()` ko directly call karte hain
+(no real `Timer`, isliye fast+deterministic). `test/exercise_screen_test.dart`
+(rewrite, 7) — sections render, saare 6 challenge-packages horizontal-scroll
+se milte hain (`dragUntilVisible`, tall-viewport pattern
+`home_screen_test.dart` jaisa), 8 body-part cards, challenge-tap/body-part-tap/
+custom-plan-builder-tap navigation, avatar->Profile.
+`bottom_nav_navigation_test.dart`/`home_screen_test.dart` ka purana
+`exerciseMarker`/assertion ("Exercise feature coming soon") naye hub ke
+"Challenge Packages" heading se replace hua. `profile_screen_test.dart` mein
+`ExerciseProvider` MultiProvider mein add hui (Sign-Out/Delete-Account ab
+isay `context.read` karte hain).
+
+**Backend** — `backend/services/chatService.js`'s `APP_FEATURES_KNOWLEDGE`
+(NutriBot ke `app_help` intent ke liye static knowledge, dekho "NutriBot:
+App-Help Knowledge..." section) update hui — Exercise tab ki purani "not
+built yet" line ab poore feature ka accurate summary hai, taake NutriBot
+users ko is baare mein sahi jawab de (us section ke apne "Maintenance
+note" ke mutabiq: jab feature meaningfully badle, isay CLAUDE.md ke sath
+sync rakhna hai). Backend suite unaffected (195/195 pass — koi logic-change
+nahi, sirf ek prompt-string).
+
+`flutter analyze` clean; **full frontend suite 528 pass, 0 fail** (468
+purane + 60 naye). Backend **195/195 pass**.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
@@ -3484,4 +3670,14 @@ naya Node-proxy path add kiya aur `AnalyzingScreen` ko us par switch kiya.
       history MongoDB mein persist hoti hai. `searchFoodDatabase()` abhi
       dummy hai (Phase 5 Open Item, dekho upar). Dekho "NutriBot Becomes a
       Real Gemini-RAG Chatbot + Global Floating Chat Bubble" section above.
+- [x] **Exercise tab — full home-workout feature (2026-09-12)**. Bottom-nav
+      "Exercise" placeholder replaced with a complete "Home Workout, No
+      Equipment"-style feature: 6 challenge packages (30-day plans),
+      profile-personalized daily plan (gender/age/goal-driven), 8 body-part
+      workout lists (3 difficulty tabs each), goal-based curated workouts,
+      a guided exercise timer (circular countdown + `flutter_tts` voice
+      cues), and a custom-plan builder. 64 ACSM-grounded exercises, all
+      local/hardcoded (no backend). `ExerciseProvider` +
+      `WorkoutSessionProvider`. Dekho "Exercise Tab — Full Home-Workout
+      Feature (No Equipment)" section above.
 - [ ] Testing

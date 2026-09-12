@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/chat_provider.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
+import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/profile_screen.dart';
@@ -19,6 +20,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => ChatProvider()),
+      ChangeNotifierProvider(create: (_) => ExerciseProvider()),
     ],
     child: MaterialApp(
       home: ProfileScreen(userService: userService, tokenStorage: tokenStorage),
