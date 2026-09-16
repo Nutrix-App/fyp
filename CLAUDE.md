@@ -3613,6 +3613,69 @@ nahi, sirf ek prompt-string).
 `flutter analyze` clean; **full frontend suite 528 pass, 0 fail** (468
 purane + 60 naye). Backend **195/195 pass**.
 
+## Confirm & Log — "+ Add More Food" (Multi-Item Meal, Scan or Manual)
+
+**Add ho gaya (2026-09-16).** User ne bola: jab koi photo se ek dish log kar
+raha ho, usay usi meal mein **aur khana add** karne ka bhi option milna
+chahiye — camera se scan kar ke bhi, aur manually bhi.
+
+`confirm_log_screen.dart` ab primary (photo-analyzed) dish ke sath-sath ek
+**"+ Add More Food"** button rakhta hai — tap karne par ek choice-sheet
+khulti hai (`log_choice_sheet.dart`'s "Scan Food (Photo)" / "Log Manually"
+options ka hi visual pattern, apna separate private copy — is sheet ke
+options/copy thoda alag hain isliye share nahi kiya):
+
+- **"Scan Food (Photo)"** — `AnalyzingScreen`/`LogScreen` ki poori
+  navigation/state-machine ko reuse **nahi** kiya (unki 60+ tests
+  ko touch kiye bina, aur unka "X"/"Cancel" jaisa exit-flow logic
+  `popUntil(isFirst)` is add-more context mein galat hota — poori stack
+  clear kar deta, jabke yahan sirf ConfirmLogScreen pe wapis aana hai).
+  Iski jagah seedha `image_picker` se photo liya jata hai, aur wahi
+  `MealService.analyzePhoto()` (Node-proxied, dekho "Node → ml_service
+  Proxy" section) directly call hota hai — chhota inline loading-spinner
+  button pe, koi separate screen navigate nahi hoti. Result recognized ho
+  to `_extraItems` list mein add ho jata hai; unrecognized ("other") ho to
+  SnackBar se bataya jata hai "Log Manually" try karne ko (add nahi hota).
+- **"Log Manually"** — Manual Log ke `dummy_food_data.dart` (`dummyFoods`,
+  24 dishes) se hi ek searchable bottom-sheet — `confirm_log_screen.dart`'s
+  apne existing `_pickDish()` dish-picker jaisa hi UI pattern (search field +
+  filtered `ListView`), lekin source `dishReferenceData` (10 supported
+  dishes) ki jagah `dummyFoods` (24 dishes) hai. Pick karte hi Medium
+  portion pe seedha add ho jata hai (`CartLine(food)` se) — resize-editing
+  scope mein nahi rakhi (time-budget), sirf remove (✕) kiya ja sakta hai.
+
+**Data model**: naya local `_ExtraFoodItem` (dono sources — scanned
+`AnalysisResult` aur manual `CartLine` — se ek uniform shape mein convert
+hota hai, taake "Additional Items" list aur log-loop ko source-branching na
+karni pade). "ADDITIONAL ITEMS" section extra items ki list dikhata hai
+(naam + grams + kcal + ✕ remove), aur jab bhi extras hon ek "Logging N
+items · X kcal total" summary line "+ Add More Food" ke neeche dikhti hai.
+
+**Backend — koi schema-change nahi.** `MealLog` single-dish-per-document
+hai (koi "meal with multiple dishes" concept exist nahi karta) — isliye
+"Confirm & Log" ab primary dish ke liye ek `POST /api/meals` ke baad,
+**har extra item ke liye bhi apna alag `POST /api/meals`** call karta hai
+(sab same `mealType`, sequential awaits). Yeh ek deliberate modeling
+choice hai (backend badalne ki zaroorat nahi thi) — Home/History dono
+already per-meal-type multiple entries ko sahi se aggregate karte hain,
+isliye ek "meal" jo 3 alag dishes se bana ho woh 3 separate `MealLog`
+documents ke tor par dikhta/count hota hai (per-item breakdown hi milta
+hai, ek-combined-total-row nahi — accepted trade-off).
+
+**Tests**: `test/confirm_log_screen_test.dart` mein naya "+ Add More Food"
+group (6 tests) — choice-sheet options dikhna, "Log Manually" se item add
+hona (naam/grams/kcal + "Logging 2 items" summary), search filter karna,
+remove se list/summary clear hona, multiple items ek-ek kar ke add hona,
+aur "Confirm & Log" par primary + saare extra items ke liye alag-alag
+`POST /api/meals` calls verify hona (dish-names + grams + `isManuallyAdjusted:
+true` extras ke liye). "Scan Food (Photo)" ka real-camera path tests mein
+exercise nahi hua — `image_picker`'s platform-channel `flutter test` mein
+available nahi hai, `log_screen_test.dart` bhi isi wajah se apne capture-
+button ko tap nahi karta — established pattern hai, is task ne bhi wahi
+follow kiya. `flutter analyze` clean; **full frontend suite 534 pass, 0
+fail** (528 purane + 6 naye). Backend untouched (195/195 pass, is task
+mein koi backend-change nahi lagi).
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

@@ -805,4 +805,157 @@ void main() {
       expect(body['isManuallyAdjusted'], isTrue);
     });
   });
+
+  group('"+ Add More Food" — additional items logged alongside the primary dish', () {
+    Future<void> tapAddMoreFood(WidgetTester tester) async {
+      await tester.tap(find.text('+ Add More Food'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('opens a choice sheet with Scan Food (Photo) and Log Manually', (tester) async {
+      await pumpTall(tester);
+      await tester.pump();
+
+      await tapAddMoreFood(tester);
+
+      expect(find.text('Add more food'), findsOneWidget);
+      expect(find.text('Scan Food (Photo)'), findsOneWidget);
+      expect(find.text('Log Manually'), findsOneWidget);
+    });
+
+    testWidgets('"Log Manually" adds a searched dish as an additional item', (tester) async {
+      await pumpTall(tester);
+      await tester.pump();
+
+      await tapAddMoreFood(tester);
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add Food Manually'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Samosa');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Samosa'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ADDITIONAL ITEMS'), findsOneWidget);
+      expect(find.text('Samosa'), findsOneWidget);
+      expect(find.text('50g · 145 kcal'), findsOneWidget); // Samosa medium: 50g @ 290/100g
+      expect(find.textContaining('Logging 2 items'), findsOneWidget);
+    });
+
+    testWidgets('the search filters the manual-add list', (tester) async {
+      await pumpTall(tester);
+      await tester.pump();
+
+      await tapAddMoreFood(tester);
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+
+      // "Chicken Karahi" is first in the (unfiltered) list — near the top,
+      // so it's actually rendered without needing to scroll the sheet.
+      expect(find.text('Chicken Karahi'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'Samosa');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chicken Karahi'), findsNothing);
+      expect(find.widgetWithText(ListTile, 'Samosa'), findsOneWidget);
+    });
+
+    testWidgets('removing an additional item clears it from the list and total', (tester) async {
+      await pumpTall(tester);
+      await tester.pump();
+
+      await tapAddMoreFood(tester);
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Samosa');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Samosa'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ADDITIONAL ITEMS'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pump();
+
+      expect(find.text('ADDITIONAL ITEMS'), findsNothing);
+      expect(find.textContaining('Logging'), findsNothing);
+    });
+
+    testWidgets('multiple additional items can be added and each shows its own row', (tester) async {
+      await pumpTall(tester);
+      await tester.pump();
+
+      for (final name in ['Samosa', 'Chai']) {
+        await tapAddMoreFood(tester);
+        await tester.tap(find.text('Log Manually'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, name);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, name));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Samosa'), findsOneWidget);
+      expect(find.text('Chai'), findsOneWidget);
+      expect(find.textContaining('Logging 3 items'), findsOneWidget);
+    });
+
+    testWidgets('Confirm & Log persists the primary dish and every additional item', (
+      tester,
+    ) async {
+      final postedBodies = <Map<String, dynamic>>[];
+      final mealService = MealService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          postedBodies.add(body);
+          return http.Response(
+            jsonEncode({
+              'meal': {
+                'id': '${postedBodies.length}',
+                'dishName': body['dishName'],
+                'confidence': body['confidence'],
+                'portionSize': body['portionSize'],
+                'foodRatio': body['foodRatio'],
+                'plateDetected': body['plateDetected'],
+                'estimatedGrams': body['estimatedGrams'],
+                'calories': body['calories'],
+                'protein': body['protein'],
+                'carbs': body['carbs'],
+                'fats': body['fats'],
+                'mealType': body['mealType'],
+                'imageUrl': null,
+                'isManuallyAdjusted': body['isManuallyAdjusted'] ?? false,
+                'loggedAt': '2026-08-20T12:00:00.000Z',
+              },
+            }),
+            201,
+          );
+        }),
+      );
+
+      await pumpPushed(tester, mealService: mealService);
+      await tester.pump();
+
+      await tapAddMoreFood(tester);
+      await tester.tap(find.text('Log Manually'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Samosa');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Samosa'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Confirm & Log'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget); // popped all the way back to root
+      expect(postedBodies, hasLength(2));
+      expect(postedBodies[0]['dishName'], 'Chicken Biryani');
+      expect(postedBodies[1]['dishName'], 'Samosa');
+      expect(postedBodies[1]['estimatedGrams'], 50);
+      expect(postedBodies[1]['isManuallyAdjusted'], isTrue);
+    });
+  });
 }
