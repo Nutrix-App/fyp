@@ -252,6 +252,7 @@ void main() {
 
     expect(find.text('Scan Food (Photo)'), findsOneWidget);
     expect(find.text('Log Manually'), findsOneWidget);
+    expect(find.text('Barcode Scan'), findsOneWidget);
   });
 
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {

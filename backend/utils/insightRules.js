@@ -20,6 +20,11 @@ const MIN_TREND_DAYS = 3;
 // "Under-eating" cards only make sense late in the day.
 const EVENING_HOUR_PKT = 20;
 const LOW_DAY_RATIO = 0.6;
+// Skipping a main meal is only worth flagging once its usual window has
+// clearly passed — otherwise "no breakfast yet" would fire at 7am.
+const MISSED_BREAKFAST_HOUR_PKT = 11;
+const MISSED_LUNCH_HOUR_PKT = 16;
+const MISSED_DINNER_HOUR_PKT = 21;
 // Keep the panel skimmable.
 const MAX_CARDS = 5;
 
@@ -28,6 +33,13 @@ const TYPE_RANK = { warning: 0, suggestion: 1, prompt: 2, positive: 3 };
 
 const round = (n) => Math.round(n);
 
+// 'breakfast' -> 'breakfast'; ['breakfast','lunch'] -> 'breakfast or lunch';
+// three items -> 'breakfast, lunch or dinner'.
+const joinWithOr = (items) => {
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
+};
+
 /**
  * @param {object}   args
  * @param {{calorieGoal:number, proteinGoalG:number, carbsGoalG:number,
@@ -35,6 +47,10 @@ const round = (n) => Math.round(n);
  *          setup is incomplete (see goalsForUser in healthMetrics.js).
  * @param {{calories:number, protein:number, carbs:number, fats:number}} args.todayTotals
  * @param {number}   args.todayMealCount  meals logged today (PKT).
+ * @param {string[]} [args.todayMealTypes]  mealType of each meal logged
+ *          today (PKT) — e.g. ['breakfast', 'snack'] — used to flag a
+ *          skipped main meal. Optional/defaults to [] for callers that
+ *          don't have it yet.
  * @param {Array<{calories:number, protein:number, carbs:number,
  *          fats:number}>} args.weekDays  one entry per day in the last 7
  *          PKT days that had >= 1 meal (today included if it has meals).
@@ -42,7 +58,14 @@ const round = (n) => Math.round(n);
  * @returns {Array<{id:string, type:'warning'|'suggestion'|'positive'|'prompt',
  *          nutrient:'calories'|'protein'|'carbs'|'fats'|null, message:string}>}
  */
-const buildInsights = ({ goals, todayTotals, todayMealCount, weekDays, nowPktHour }) => {
+const buildInsights = ({
+  goals,
+  todayTotals,
+  todayMealCount,
+  todayMealTypes = [],
+  weekDays,
+  nowPktHour,
+}) => {
   if (!goals) {
     return [
       {
@@ -146,6 +169,30 @@ const buildInsights = ({ goals, todayTotals, todayMealCount, weekDays, nowPktHou
         )} kcal today, well under your ${calorieGoal} kcal goal. If you're still hungry, a balanced meal beats going to bed under-fuelled.`,
       });
     }
+
+    // Skipped main meal(s) — only checked once something has already been
+    // logged today (a total-zero day is covered by 'no-meals-today' above,
+    // which is the more useful message for that case).
+    const missedMainMeals = [];
+    if (nowPktHour >= MISSED_BREAKFAST_HOUR_PKT && !todayMealTypes.includes('breakfast')) {
+      missedMainMeals.push('breakfast');
+    }
+    if (nowPktHour >= MISSED_LUNCH_HOUR_PKT && !todayMealTypes.includes('lunch')) {
+      missedMainMeals.push('lunch');
+    }
+    if (nowPktHour >= MISSED_DINNER_HOUR_PKT && !todayMealTypes.includes('dinner')) {
+      missedMainMeals.push('dinner');
+    }
+    if (missedMainMeals.length > 0) {
+      cards.push({
+        id: 'missed-main-meal',
+        type: 'prompt',
+        nutrient: null,
+        message: `Looks like you haven't logged ${joinWithOr(
+          missedMainMeals
+        )} today. Regular meals help keep your energy and metabolism steady, so try not to skip them.`,
+      });
+    }
   }
 
   // ---------- 7-day trends ----------
@@ -207,5 +254,8 @@ module.exports = {
   MIN_TREND_DAYS,
   EVENING_HOUR_PKT,
   LOW_DAY_RATIO,
+  MISSED_BREAKFAST_HOUR_PKT,
+  MISSED_LUNCH_HOUR_PKT,
+  MISSED_DINNER_HOUR_PKT,
   MAX_CARDS,
 };

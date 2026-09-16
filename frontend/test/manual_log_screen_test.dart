@@ -333,4 +333,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
   });
+
+  group('initialFood (barcode-scanned product)', () {
+    const scannedFood = DummyFood(
+      name: 'Test Cereal Bar',
+      category: 'Scanned',
+      emoji: '📦',
+      caloriesPer100g: 420,
+      carbsPer100g: 60,
+      proteinPer100g: 6.5,
+      fatsPer100g: 0,
+      portionUnit: 'serving',
+      gramsPerPortion: 100,
+    );
+
+    testWidgets('lands directly on the cart state with the food pre-added', (tester) async {
+      tester.view.physicalSize = const Size(500, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(home: ManualLogScreen(initialFood: scannedFood)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm Your Meal'), findsOneWidget);
+      expect(find.text('Test Cereal Bar'), findsOneWidget);
+      expect(find.byType(AddedItemCard), findsOneWidget);
+    });
+
+    testWidgets('with no initialFood the screen still opens on browse', (tester) async {
+      await pump(tester);
+      expect(find.text('Search food...'), findsOneWidget);
+    });
+  });
 }

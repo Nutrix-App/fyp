@@ -69,6 +69,7 @@ const getInsights = async (req, res) => {
     goals,
     todayTotals,
     todayMealCount: todayMeals.length,
+    todayMealTypes: todayMeals.map((meal) => meal.mealType),
     weekDays: [...byDay.values()],
     nowPktHour,
   });

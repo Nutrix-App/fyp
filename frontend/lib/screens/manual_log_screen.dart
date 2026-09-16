@@ -23,11 +23,16 @@ import '../widgets/meal_type_chip.dart';
 ///    Meal". "+ Add Another Item" flips back to browse without losing the
 ///    cart.
 class ManualLogScreen extends StatefulWidget {
-  const ManualLogScreen({super.key, this.mealType});
+  const ManualLogScreen({super.key, this.mealType, this.initialFood});
 
   /// Pre-selects the meal-type chips. Unknown / null -> falls back to the
   /// time-of-day suggestion ([suggestedMealSlot]).
   final String? mealType;
+
+  /// A food to pre-add to the cart on open (e.g. a barcode-scanned
+  /// product) — lands the screen directly on the "Confirm Your Meal" cart
+  /// state instead of browse, so the user just reviews/confirms it.
+  final DummyFood? initialFood;
 
   @override
   State<ManualLogScreen> createState() => _ManualLogScreenState();
@@ -38,7 +43,7 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
 
   final List<CartLine> _cart = [];
   String? _category;
-  bool _addingItem = true; // start on the browse state
+  late bool _addingItem; // start on the browse state, unless pre-filled
   late String _mealType;
 
   @override
@@ -47,6 +52,13 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
     _mealType = kMealTypeLabels.containsKey(widget.mealType)
         ? widget.mealType!
         : suggestedMealSlot(DateTime.now());
+    final initialFood = widget.initialFood;
+    if (initialFood != null) {
+      _cart.add(CartLine(initialFood));
+      _addingItem = false;
+    } else {
+      _addingItem = true;
+    }
     _searchController.addListener(() => setState(() {}));
   }
 

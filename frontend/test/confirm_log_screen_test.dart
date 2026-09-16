@@ -373,67 +373,118 @@ void main() {
   ) async {
     await pumpTall(tester);
 
-    // Only the dish-name pencil remains; the old calories pencil is gone.
-    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+    // At high confidence the dish pencil is hidden too (see the group
+    // below) — so with the old calories pencil already gone, no
+    // `edit_rounded` icon remains on this high-confidence default at all.
+    expect(find.byIcon(Icons.edit_rounded), findsNothing);
     expect(find.text('Edit calories'), findsNothing);
     expect(find.text('495 kcal'), findsOneWidget); // unchanged, derived from grams
   });
 
-  testWidgets('changing the dish via the pencil icon recalculates weight-consistent macros', (
-    tester,
-  ) async {
-    await pumpTall(tester);
+  group('dish-correction pencil — hidden once the AI is confident enough', () {
+    const lowConfidenceBiryani = AnalysisResult(
+      dish: 'biryani',
+      weightGrams: 300,
+      calories: 495,
+      carbs: 60,
+      protein: 27,
+      fats: 18,
+      methodUsed: 'plate_calibrated',
+      source: 'secondary_estimate',
+      confidence: 60, // below lowConfidenceThreshold (75) — pencil stays available
+      portionSize: 'medium',
+      foodRatio: 0.22,
+    );
 
-    expect(find.text('Chicken Biryani'), findsOneWidget);
-    expect(find.text('92% Match'), findsOneWidget);
+    Future<void> pumpLowConfidence(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfirmLogScreen(
+            initialResult: lowConfidenceBiryani,
+            mealService: fakeMealService(),
+            tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+          ),
+        ),
+      );
+      await tester.pump();
+    }
 
-    await tester.tap(find.byIcon(Icons.edit_rounded).first); // dish pencil, not calories
-    await tester.pumpAndSettle();
+    testWidgets('a high-confidence result (>= threshold) hides the dish pencil entirely', (
+      tester,
+    ) async {
+      await pumpTall(tester); // default dummy result is 92.4% confidence
 
-    expect(find.text('Not right? Change dish'), findsOneWidget);
-    await tester.tap(find.text('Chicken Wings'));
-    await tester.pumpAndSettle();
+      expect(find.text('92% Match'), findsOneWidget);
+      expect(find.byIcon(Icons.edit_rounded), findsNothing);
+    });
 
-    // Weight stays 300g; chicken_wings per_100g (290/0/26.86/19.46) x3.
-    expect(find.text('Chicken Wings'), findsOneWidget);
-    expect(find.text('Manually selected'), findsOneWidget);
-    expect(find.text('92% Match'), findsNothing);
-    expect(find.text('300'), findsOneWidget); // grams field, weight unchanged
-    expect(find.text('870 kcal'), findsOneWidget);
-    expect(find.text('81g'), findsOneWidget); // protein, 80.6 rounds to 81
-    expect(find.text('0g'), findsOneWidget); // carbs
-    expect(find.text('58g'), findsOneWidget); // fats, 58.4 rounds to 58
-  });
+    testWidgets('a low-confidence result (< threshold) still shows the pencil', (tester) async {
+      await pumpLowConfidence(tester);
 
-  testWidgets('the dish picker search filters the list', (tester) async {
-    await pumpTall(tester);
+      expect(find.text('60% Match'), findsOneWidget);
+      expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+    });
 
-    await tester.tap(find.byIcon(Icons.edit_rounded).first);
-    await tester.pumpAndSettle();
+    testWidgets('changing the dish via the pencil icon recalculates weight-consistent macros', (
+      tester,
+    ) async {
+      await pumpLowConfidence(tester);
 
-    expect(find.text('Aloo Gobi'), findsOneWidget);
-    expect(find.text('Gulab Jamun'), findsOneWidget);
+      expect(find.text('Chicken Biryani'), findsOneWidget);
+      expect(find.text('60% Match'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).last, 'gulab'); // the sheet's search field, not the grams field
-    await tester.pump();
+      await tester.tap(find.byIcon(Icons.edit_rounded).first);
+      await tester.pumpAndSettle();
 
-    expect(find.text('Gulab Jamun'), findsOneWidget);
-    expect(find.text('Aloo Gobi'), findsNothing);
-  });
+      expect(find.text('Not right? Change dish'), findsOneWidget);
+      await tester.tap(find.text('Chicken Wings'));
+      await tester.pumpAndSettle();
 
-  testWidgets('picking the already-selected dish is a no-op (no manual-correction badge)', (
-    tester,
-  ) async {
-    await pumpTall(tester);
+      // Weight stays 300g; chicken_wings per_100g (290/0/26.86/19.46) x3.
+      expect(find.text('Chicken Wings'), findsOneWidget);
+      expect(find.text('Manually selected'), findsOneWidget);
+      expect(find.text('60% Match'), findsNothing);
+      expect(find.text('300'), findsOneWidget); // grams field, weight unchanged
+      expect(find.text('870 kcal'), findsOneWidget);
+      expect(find.text('81g'), findsOneWidget); // protein, 80.6 rounds to 81
+      expect(find.text('0g'), findsOneWidget); // carbs
+      expect(find.text('58g'), findsOneWidget); // fats, 58.4 rounds to 58
+    });
 
-    await tester.tap(find.byIcon(Icons.edit_rounded).first);
-    await tester.pumpAndSettle();
+    testWidgets('the dish picker search filters the list', (tester) async {
+      await pumpLowConfidence(tester);
 
-    await tester.tap(find.text('Chicken Biryani').last); // the sheet's ListTile
-    await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.edit_rounded).first);
+      await tester.pumpAndSettle();
 
-    expect(find.text('92% Match'), findsOneWidget);
-    expect(find.text('Manually selected'), findsNothing);
+      expect(find.text('Aloo Gobi'), findsOneWidget);
+      expect(find.text('Gulab Jamun'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'gulab'); // the sheet's search field, not the grams field
+      await tester.pump();
+
+      expect(find.text('Gulab Jamun'), findsOneWidget);
+      expect(find.text('Aloo Gobi'), findsNothing);
+    });
+
+    testWidgets('picking the already-selected dish is a no-op (no manual-correction badge)', (
+      tester,
+    ) async {
+      await pumpLowConfidence(tester);
+
+      await tester.tap(find.byIcon(Icons.edit_rounded).first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Chicken Biryani').last); // the sheet's ListTile
+      await tester.pumpAndSettle();
+
+      expect(find.text('60% Match'), findsOneWidget);
+      expect(find.text('Manually selected'), findsNothing);
+    });
   });
 
   // "Confirm & Log" needs a route to pop back to, so these tests push the

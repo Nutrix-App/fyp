@@ -232,7 +232,7 @@ void main() {
       matching: find.byIcon(Icons.add_rounded),
     );
 
-    testWidgets('the FAB opens a sheet with both options', (tester) async {
+    testWidgets('the FAB opens a sheet with all three options', (tester) async {
       await pumpTall(tester);
 
       await tester.tap(fabAdd);
@@ -240,6 +240,7 @@ void main() {
 
       expect(find.text('Scan Food (Photo)'), findsOneWidget);
       expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text('Barcode Scan'), findsOneWidget);
     });
 
     testWidgets('FAB -> "Scan Food" opens the camera flow with no meal type', (tester) async {

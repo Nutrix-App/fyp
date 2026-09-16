@@ -10,6 +10,9 @@ const run = (over = {}) =>
     goals: GOALS,
     todayTotals: { calories: 1800, protein: 90, carbs: 220, fats: 60 },
     todayMealCount: 3,
+    // Pre-filled with all 3 main meals so the missed-main-meal rule (below)
+    // stays quiet by default — its own describe block overrides this.
+    todayMealTypes: ['breakfast', 'lunch', 'dinner'],
     weekDays: [],
     nowPktHour: 13,
     ...over,
@@ -80,6 +83,46 @@ describe('buildInsights — today rules', () => {
     const low = { calories: 900, protein: 90, carbs: 100, fats: 30 };
     expect(ids(run({ todayTotals: low, nowPktHour: 13 }))).not.toContain('calories-low-evening');
     expect(ids(run({ todayTotals: low, nowPktHour: 21 }))).toContain('calories-low-evening');
+  });
+});
+
+describe('buildInsights — missed main meal', () => {
+  test('breakfast not logged yet before its window has passed -> no card', () => {
+    const cards = run({ todayMealTypes: ['snack'], nowPktHour: 9 });
+    expect(ids(cards)).not.toContain('missed-main-meal');
+  });
+
+  test('breakfast still missing after 11am -> missed-main-meal card naming breakfast', () => {
+    const cards = run({ todayMealTypes: ['snack'], nowPktHour: 12 });
+    const card = cards.find((c) => c.id === 'missed-main-meal');
+    expect(card).toMatchObject({ type: 'prompt', nutrient: null });
+    expect(card.message).toContain('breakfast');
+    expect(card.message).not.toContain('lunch');
+  });
+
+  test('breakfast logged -> no card even after 11am', () => {
+    const cards = run({ todayMealTypes: ['breakfast'], nowPktHour: 12 });
+    expect(ids(cards)).not.toContain('missed-main-meal');
+  });
+
+  test('late in the day with only a snack logged -> names all three missed meals', () => {
+    const cards = run({ todayMealTypes: ['snack'], nowPktHour: 22 });
+    const card = cards.find((c) => c.id === 'missed-main-meal');
+    expect(card.message).toContain('breakfast, lunch or dinner');
+  });
+
+  test('breakfast + lunch logged, dinner window passed -> names only dinner', () => {
+    const cards = run({ todayMealTypes: ['breakfast', 'lunch'], nowPktHour: 22 });
+    const card = cards.find((c) => c.id === 'missed-main-meal');
+    expect(card.message).toContain('dinner');
+    expect(card.message).not.toContain('breakfast');
+    expect(card.message).not.toContain('lunch');
+  });
+
+  test('a totally empty day (todayMealCount 0) is covered by no-meals-today, not this rule', () => {
+    const cards = run({ todayMealCount: 0, todayMealTypes: [], nowPktHour: 22, weekDays: [day()] });
+    expect(ids(cards)).toContain('no-meals-today');
+    expect(ids(cards)).not.toContain('missed-main-meal');
   });
 });
 

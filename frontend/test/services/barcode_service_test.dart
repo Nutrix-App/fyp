@@ -1,0 +1,108 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:nutrix/services/barcode_service.dart';
+
+void main() {
+  BarcodeService serviceWith(MockClient client) => BarcodeService(client: client);
+
+  test('maps a found product onto DummyFood, defaulting missing macros to 0', () async {
+    final client = MockClient((request) async {
+      expect(
+        request.url.toString(),
+        'https://world.openfoodfacts.org/api/v0/product/1234567890123.json',
+      );
+      return http.Response(
+        jsonEncode({
+          'status': 1,
+          'product': {
+            'product_name': 'Test Cereal Bar',
+            'nutriments': {
+              'energy-kcal_100g': 420,
+              'proteins_100g': 6.5,
+              'carbohydrates_100g': 60,
+              // fat_100g deliberately omitted -> should default to 0
+            },
+          },
+        }),
+        200,
+      );
+    });
+
+    final food = await serviceWith(client).lookup('1234567890123');
+
+    expect(food, isNotNull);
+    expect(food!.name, 'Test Cereal Bar');
+    expect(food.caloriesPer100g, 420);
+    expect(food.proteinPer100g, 6.5);
+    expect(food.carbsPer100g, 60);
+    expect(food.fatsPer100g, 0); // missing field, defaulted, no crash
+  });
+
+  test('status == 0 (not found) returns null', () async {
+    final client = MockClient((request) async {
+      return http.Response(jsonEncode({'status': 0}), 200);
+    });
+
+    expect(await serviceWith(client).lookup('0000000000000'), isNull);
+  });
+
+  test('a product with no name is treated as not found', () async {
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'status': 1,
+          'product': {'nutriments': {'energy-kcal_100g': 100}},
+        }),
+        200,
+      );
+    });
+
+    expect(await serviceWith(client).lookup('1111111111111'), isNull);
+  });
+
+  test('a product with no nutrient data at all is treated as not-food/not-found', () async {
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'status': 1,
+          'product': {'product_name': 'Some Non-Food Item'},
+        }),
+        200,
+      );
+    });
+
+    expect(await serviceWith(client).lookup('2222222222222'), isNull);
+  });
+
+  test('a network failure throws a readable BarcodeLookupException', () async {
+    final client = MockClient((request) async {
+      throw http.ClientException('Connection refused');
+    });
+
+    expect(
+      () => serviceWith(client).lookup('3333333333333'),
+      throwsA(
+        isA<BarcodeLookupException>().having(
+          (e) => e.message,
+          'message',
+          contains('Could not reach'),
+        ),
+      ),
+    );
+  });
+
+  test('a malformed JSON response throws a readable BarcodeLookupException', () async {
+    final client = MockClient((request) async {
+      return http.Response('not json', 200);
+    });
+
+    expect(
+      () => serviceWith(client).lookup('4444444444444'),
+      throwsA(isA<BarcodeLookupException>()),
+    );
+  });
+}

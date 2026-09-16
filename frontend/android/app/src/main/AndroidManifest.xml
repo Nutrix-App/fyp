@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- mobile_scanner (Barcode Scan option) needs camera access. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <application
         android:label="nutrix"
         android:name="${applicationName}"

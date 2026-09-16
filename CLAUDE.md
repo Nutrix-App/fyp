@@ -3733,6 +3733,168 @@ update hue. `test/home_screen_test.dart`'s streak assertion ab plain text
 (koi naya test count nahi badla — sirf existing assertions/behavior
 update hue, koi naya scenario nahi tha add karne ko). Backend untouched.
 
+## Dish-Edit-Pencil Confidence Gate, Humanized NutriBot, Missed-Main-Meal Insight, Barcode Scanning
+
+**Add ho gaya (2026-09-17).** Chaar alag-alag items ek session mein.
+
+### 1. Confirm & Log — dish-name pencil hides once the AI is confident
+
+`confirm_log_screen.dart`'s dish-name row ka Edit-pencil (jo `_pickDish()`
+manual-correction sheet kholta hai) pehle **hamesha** dikhta tha, chahe
+confidence kitni bhi high ho. Ab ek naya `showEditDish` guard:
+```dart
+final showEditDish =
+    !recognized || _isManuallyCorrected || _result.confidence < lowConfidenceThreshold;
+```
+Matlab: unrecognized ("other") result, ek already-manually-corrected result
+(dobara correct karne ka option chahiye), ya genuinely low-confidence
+(`< lowConfidenceThreshold`, 75%) result — teeno cases mein pencil dikhta
+hai. High-confidence (>=75%) result par **hidden** — high-confidence
+prediction ko second-guess karne ka invite nahi dena chahiye. Calories/
+macros ka pehle se hi koi edit-icon nahi tha (dekho "Confirm & Log: Calories
+Read-Only" section) — yeh sirf dish-name pencil ke liye tha.
+
+`test/confirm_log_screen_test.dart` mein naya group ("dish-correction
+pencil — hidden once the AI is confident enough", 5 tests) — high-confidence
+hides it, low-confidence (60%) shows it, dish-correction/search/no-op tests
+`lowConfidenceBiryani` (60%) fixture se rewrite hue (pehle default 92%
+fixture use karte thay, jo ab khud pencil hide kar deta).
+
+### 2. NutriBot — Home dashboard ke liye ek naya "missed main meal" Insight
+
+**In-app Insight card** approach chosen (user se `AskUserQuestion` se confirm
+kiya — ek naya real OS push-notification system banane ki bajaye, existing
+rule-based Insights system reuse kiya, dekho "Rule-Based Nutrition Insights"
+section).
+
+`backend/utils/insightRules.js` mein naya rule — agar user ne breakfast/
+lunch/dinner mein se koi ek (ya zyada) us meal ke typical window ke baad tak
+nahi log kiya, ek `missed-main-meal` (`type: 'prompt'`) card banta hai,
+English mein: *"Looks like you haven't logged breakfast today. Regular
+meals help keep your energy and metabolism steady, so try not to skip
+them."* (ya multiple missed meals ho to "breakfast, lunch or dinner" jaisa
+join). Window-thresholds: breakfast 11am, lunch 4pm, dinner 9pm PKT (naye
+`MISSED_BREAKFAST_HOUR_PKT`/`MISSED_LUNCH_HOUR_PKT`/`MISSED_DINNER_HOUR_PKT`
+consts). Sirf tab check hota hai jab **kam-az-kam ek meal already logged ho
+aaj** (`todayMealCount > 0`) — ek totally-empty day already `no-meals-today`
+card se cover hota hai (upar dekho, "Rule-Based Nutrition Insights" section),
+usay duplicate/redundant nahi karna tha.
+
+`buildInsights()` ka signature naya optional `todayMealTypes` param leta hai
+(`string[]`, default `[]`) — `insightsController.js`'s `getInsights()` ab
+`todayMeals.map((meal) => meal.mealType)` isay pass karta hai.
+
+**Tests**: `insightRules.test.js`'s default `run()` fixture ko `todayMealTypes:
+['breakfast','lunch','dinner']` diya (taake baaki saare pehle-se-maujood
+tests is naye rule se spuriously affect na hon), naya "missed main meal"
+describe-block (6 tests) — window-not-passed-yet no-card, missing-past-window
+names-it, logged-means-no-card, multiple-missed-meals joined message,
+partial-missed (sirf dinner naam aata hai), aur empty-day `no-meals-today`
+ke sath collide nahi karta. **Backend suite: 201/201 pass** (195 purane + 6
+naye).
+
+### 3. NutriBot ka apna app-help knowledge (Barcode Scan) — abhi update nahi ki
+
+Note: `backend/services/chatService.js`'s `APP_FEATURES_KNOWLEDGE` block
+(NutriBot ke `app_help` intent ke liye, dekho "NutriBot: App-Help Knowledge"
+section) is task mein Barcode-Scan feature ke liye update **nahi** kiya gaya
+— future maintenance-pass mein isay bhi sync karna hai (us section ka apna
+"jab feature meaningfully badle, CLAUDE.md ke sath sync rakho" note).
+
+### 4. Barcode Scanning — "+" choice sheet ka 3rd option
+
+Task-spec ek generic barcode-scanning brief tha jo galat assumptions kar
+raha tha (ek "FoodItem" model, ek single "Food Log Screen" jisme Manual-
+Entry/Image-Scan button-row ho) — na koi `FoodItem` model exist karta hai,
+na koi aisa button-row (asal flow: bottom-nav "+" `showLogChoiceSheet()`,
+`log_choice_sheet.dart`, "Scan Food (Photo)"/"Log Manually" `ListTile`s).
+User se `AskUserQuestion` se confirm kiya: (a) "Barcode Scan" isi choice-
+sheet ka 3rd option ban jaye, (b) OpenFoodFacts data existing `DummyFood`
+model pe map ho (naya model nahi), (c) caching `shared_preferences` se ho
+(already project dependency).
+
+- **`pubspec.yaml`**: `mobile_scanner: ^5.0.0` (resolved 5.2.3).
+- **Android**: `AndroidManifest.xml` mein `<uses-permission
+  android:name="android.permission.CAMERA" />` add hui (check kiya, pehle
+  se nahi thi).
+- **iOS**: `Info.plist` mein `NSCameraUsageDescription` **already** thi
+  (photo-analysis feature ke liye) — koi change nahi laga (task-spec ke
+  apne "only if not already present" rule ke mutabiq).
+- **`lib/screens/barcode_scanner_screen.dart`** (naya) — full-screen
+  `MobileScanner`, green rounded-rectangle scan-overlay + "Place barcode
+  within the frame" text, AppBar torch-toggle (`MobileScannerController`'s
+  `ValueListenableBuilder<MobileScannerState>`), boolean `_handled` flag
+  double-trigger se bachata hai, success par `Navigator.pop(barcode)`.
+  Camera-permission-denied (ya koi bhi scanner-error) `errorBuilder` se
+  ek clean message-card dikhata hai, crash nahi.
+- **`lib/services/barcode_service.dart`** (naya) — `BarcodeService.lookup
+  (barcode)` Open Food Facts (`GET https://world.openfoodfacts.org/api/v0/
+  product/{barcode}.json`, no API key) call karta hai, response ko
+  `DummyFood` pe map karta hai (`product_name`→name, `energy-kcal_100g`/
+  `proteins_100g`/`carbohydrates_100g`/`fat_100g`→macros, missing → 0,
+  category `'Scanned'`). `status != 1`, missing/empty name, ya poori tarah
+  empty `nutriments` (non-food heuristic) → `null` (not-found — spec ke
+  "non-food = not-found" instruction ke mutabiq, dono cases collapse ho kar
+  same `null` return karte hain, koi distinguishing signal spec khud nahi
+  deta tha). Network-timeout/connection-failure/malformed-JSON →
+  `BarcodeLookupException` (readable message). Result `shared_preferences`
+  mein cache hota hai (`barcode_cache_v1_<barcode>` key) — dobara wahi
+  barcode scan karne pe instant, koi re-fetch nahi. Cache read/write dono
+  try/catch mein wrapped (corrupted-cache ya SharedPreferences-unavailable
+  environment mein bhi lookup crash nahi karta, sirf re-fetch/no-cache pe
+  fall back karta hai).
+- **`lib/screens/manual_log_screen.dart`** — naya optional `initialFood`
+  param — diya jaye to screen seedha "Confirm Your Meal" cart-state pe
+  khulti hai (us food ke sath pre-added), warna normal browse-state.
+- **`lib/widgets/log_choice_sheet.dart`** — 3rd `_ChoiceTile` ("Barcode
+  Scan", `Icons.qr_code_scanner_rounded`). Naya
+  `runBarcodeLookupFlow(context, {barcode, mealType, barcodeService})`
+  (public — testability ke liye split kiya `_runBarcodeFlow` se, jo sirf
+  scanner-screen push karta hai phir isay call karta hai): loading-dialog
+  → `BarcodeService.lookup()` → found → `ManualLogScreen(initialFood:)`;
+  not-found/non-food (dono `null`) → SnackBar "Product not found. Please
+  enter details manually." → plain `ManualLogScreen`; lookup-exception →
+  SnackBar us exception ke message ke sath, koi navigation nahi.
+  `LogChoiceFab`/`showLogChoiceSheet()` dono ab optional `BarcodeService?`
+  param lete hain (established DI pattern, tests ke liye).
+
+**Tests**: `test/services/barcode_service_test.dart` (naya, 6 — found-
+mapping-with-missing-macro-defaults, status-0-not-found, no-name-not-found,
+empty-nutriments-not-found, network-failure-exception, malformed-JSON-
+exception). `test/manual_log_screen_test.dart` mein naya `initialFood` group
+(2 — lands-on-cart-pre-added, no-initialFood-still-browse). `test/widgets/
+log_choice_sheet_test.dart` (naya, 3 — found→ManualLog-with-food, not-found→
+SnackBar+plain-ManualLog, exception→SnackBar-no-navigation) — `runBarcode
+LookupFlow()` ko directly test karta hai (real camera-screen ko drive karne
+ki zaroorat nahi, jo platform-channel maangta hai). **Gotcha mila aur fix
+kiya**: teeno tests same barcode use kar rahe thay — `shared_preferences`'
+test-mock plugin isi test-process ke andar tests ke beech state persist
+karta hai, isliye 2nd test 1st test ka cached result padh raha tha (uska
+apna mocked HTTP response kabhi hit hi nahi hota tha) — ismein ek genuine
+hang paida ho gaya (`pumpAndSettle` kabhi settle nahi hota, kyunke wrong
+branch ka UI render ho raha tha jo expected finder se match nahi karta,
+retry-loop indefinitely chalta raha). Fix: `setUp(() =>
+SharedPreferences.setMockInitialValues({}))` + har test apna alag barcode
+number use karta hai — **yeh established pattern hai future kisi bhi test
+ke liye jo `BarcodeService`/`shared_preferences`-backed cache chuye**, is
+codebase mein pehli baar `setMockInitialValues` use hua hai.
+`test/home_screen_test.dart`/`test/history_screen_test.dart` ke FAB-sheet
+tests mein "Barcode Scan" text-assertion add hui.
+
+**Scope note**: `barcode_scanner_screen.dart` ka apna dedicated smoke-test
+nahi likha gaya — `mobile_scanner`'s real camera-widget platform-channel
+maangta hai jo `flutter test` mein available nahi, aur ek meaningful mock
+setup (method+event channel dono) is task ke time-budget se bahar tha.
+Iski jagah `runBarcodeLookupFlow()` ko seedha test kiya (upar dekho), jo
+scanner-ke-baad ka poora lookup/routing/error-handling logic cover karta
+hai — sirf camera-widget ka apna rendering untested reh gaya (visually
+verify karne ke liye ek real device/emulator chahiye hoga).
+
+`flutter analyze` clean; **full frontend suite 544 pass, 3 fail** (pre-
+existing `history_screen_test.dart` date-flakes, is session se unrelated,
+dekho upar "Onboarding Overflow Fix..." section mein pehli baar documented).
+Backend **201/201 pass**.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

@@ -567,6 +567,14 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
         recognized &&
         !_isManuallyCorrected &&
         (_result.lowConfidence || _result.confidence < lowConfidenceThreshold);
+    // Once the AI is confident enough (>= lowConfidenceThreshold), manual
+    // dish-correction is no longer offered — a high-confidence prediction
+    // shouldn't invite second-guessing. Still shown for genuinely
+    // unrecognized results (its own "Select Dish Manually" flow) and for a
+    // low-confidence result, and stays available after a manual correction
+    // in case the user wants to correct it again.
+    final showEditDish =
+        !recognized || _isManuallyCorrected || _result.confidence < lowConfidenceThreshold;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -646,11 +654,12 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               ],
                             ),
                           ),
-                          _RoundIconButton(
-                            icon: Icons.edit_rounded,
-                            small: true,
-                            onTap: _pickDish,
-                          ),
+                          if (showEditDish)
+                            _RoundIconButton(
+                              icon: Icons.edit_rounded,
+                              small: true,
+                              onTap: _pickDish,
+                            ),
                         ],
                       ),
                       if (!recognized) ...[
