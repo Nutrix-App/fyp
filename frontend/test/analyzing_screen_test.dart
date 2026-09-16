@@ -150,19 +150,22 @@ void main() {
   });
 
   group('out-of-scope ("other") -> its own card (distinct from non-food)', () {
-    testWidgets('shows the out-of-scope message and exactly Log Manually + Cancel', (
+    testWidgets('shows an English out-of-scope message, a red cross icon, Log Manually + Retry, and the dismiss-X', (
       tester,
     ) async {
       await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
       await tester.pumpAndSettle();
 
-      expect(find.text('Yeh khana humari supported dishes mein se nahi hai.'), findsOneWidget);
+      expect(find.text("This isn't one of our supported dishes."), findsOneWidget);
+      expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
+      final crossIcon = tester.widget<Icon>(find.byIcon(Icons.cancel_rounded));
+      expect(crossIcon.color, AppColors.error);
       expect(find.text('Log Manually'), findsOneWidget);
-      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget); // dismiss-X, red for this card
+      final dismissIcon = tester.widget<Icon>(find.byIcon(Icons.close_rounded));
+      expect(dismissIcon.color, AppColors.error);
 
-      // NOT the non-food state: no Retry, no dismiss-X.
-      expect(find.text('Retry'), findsNothing);
-      expect(find.byIcon(Icons.close_rounded), findsNothing);
       // Never reaches Confirm & Log.
       expect(find.text('Confirm & Log'), findsNothing);
       expect(find.textContaining('AI ANALYZING'), findsNothing);
@@ -179,15 +182,15 @@ void main() {
       expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen
     });
 
-    testWidgets('"Cancel" pops the whole capture flow back to the launcher', (tester) async {
+    testWidgets('the dismiss-X pops the whole capture flow back to the launcher', (tester) async {
       await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
 
       expect(find.text('Open'), findsOneWidget); // back at the root
-      expect(find.text('Yeh khana humari supported dishes mein se nahi hai.'), findsNothing);
+      expect(find.text("This isn't one of our supported dishes."), findsNothing);
     });
 
     testWidgets('a non-food (422) result keeps its own 3-element card (Retry + X + Log Manually)', (
@@ -206,7 +209,10 @@ void main() {
       expect(find.text('Retry'), findsOneWidget); // non-food HAS retry
       expect(find.text('Log Manually'), findsOneWidget);
       expect(find.byIcon(Icons.close_rounded), findsOneWidget); // and the dismiss-X
-      expect(find.text('Cancel'), findsNothing); // that's the out-of-scope button
+      // The non-food card's dismiss-X is white, not red (that's the
+      // out-of-scope card's own treatment).
+      final dismissIcon = tester.widget<Icon>(find.byIcon(Icons.close_rounded));
+      expect(dismissIcon.color, Colors.white);
     });
   });
 
@@ -220,7 +226,7 @@ void main() {
       // The model's guess + its confidence, spelled out.
       expect(find.textContaining('Gulab Jamun'), findsOneWidget);
       expect(find.textContaining('44%'), findsOneWidget);
-      expect(find.textContaining('confident nahi'), findsOneWidget);
+      expect(find.textContaining("isn't confident enough"), findsOneWidget);
 
       // Decision screen, not a result screen.
       expect(find.text('Retry'), findsOneWidget);
@@ -392,7 +398,7 @@ void main() {
 
     testWidgets('low-confidence: "Retry" also goes back to the camera screen', (tester) async {
       await pumpFromCamera(tester, lowConfidenceAnalyzeMealService());
-      expect(find.textContaining('confident nahi'), findsOneWidget);
+      expect(find.textContaining("isn't confident enough"), findsOneWidget);
 
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();

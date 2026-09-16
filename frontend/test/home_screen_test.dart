@@ -445,7 +445,8 @@ void main() {
         findsNWidgets(7),
       );
       expect(find.text('43% (3/7 din target ke andar)'), findsOneWidget);
-      expect(find.text('🔥 2-Day Streak'), findsOneWidget);
+      expect(find.text('2-Day Streak'), findsOneWidget);
+      expect(find.byIcon(Icons.local_fire_department_rounded), findsOneWidget);
     });
 
     testWidgets('a week with nothing logged in it shows 0% and no streak', (tester) async {

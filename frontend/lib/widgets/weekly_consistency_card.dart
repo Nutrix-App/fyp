@@ -63,15 +63,31 @@ class WeeklyConsistencyCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                streak > 0 ? '🔥 $streak-Day Streak' : 'No streak yet',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: streak > 0
-                      ? AppColors.accentOf(context)
-                      : AppColors.textMutedOf(context),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // A real Icon rather than the 🔥 emoji glyph — the emoji
+                  // doesn't render on every system/font (showed as a blank
+                  // tofu box in live testing), an Icon always does.
+                  if (streak > 0) ...[
+                    Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 15,
+                      color: AppColors.accentOf(context),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    streak > 0 ? '$streak-Day Streak' : 'No streak yet',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: streak > 0
+                          ? AppColors.accentOf(context)
+                          : AppColors.textMutedOf(context),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

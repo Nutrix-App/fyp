@@ -3676,6 +3676,63 @@ follow kiya. `flutter analyze` clean; **full frontend suite 534 pass, 0
 fail** (528 purane + 6 naye). Backend untouched (195/195 pass, is task
 mein koi backend-change nahi lagi).
 
+## Out-of-Scope/Low-Confidence Cards English + Out-of-Scope Card Redesign + Streak Icon Fix
+
+**Add ho gaya (2026-09-17).** User ne live-testing mein 3 gaps flag kiye:
+
+1. **Out-of-scope aur low-confidence messages ab English mein hain**, Roman-
+   Urdu ki jagah — `analyzing_screen.dart` ke `_OutOfScopeCard`
+   ("This isn't one of our supported dishes.") aur `_UncertainResultCard`
+   (guess + "This prediction isn't confident enough..."), plus
+   `confirm_log_screen.dart`'s defensive/unreachable-in-real-flow fallback
+   strings (not-recognized heading, fallback message, low-confidence
+   nudge banner) — sab consistency ke liye English kiye gaye, chahe woh
+   real-flow mein kabhi trigger na hon.
+
+2. **Out-of-scope card redesign — [Log Manually] + [Retry] ab, [Cancel]
+   nahi, aur icon/dismiss-X dono red.** Pehle is card mein sirf [Log
+   Manually]/[Cancel] the, koi Retry nahi (dekho "Analyzing-Screen:
+   Out-of-Scope..." section — purana reasoning tha "out-of-scope dish ki
+   property hai, retry se same 'other' aayega") aur koi top-right dismiss-X
+   nahi tha. User ne explicitly yeh redesign maanga:
+   - Card ka icon ab `Icons.cancel_rounded` (red cross, `AppColors.error`)
+     hai — purana amber `no_meals_rounded` icon replace hua.
+   - Doosra button ab **"Retry"** hai ("Cancel" ki jagah), `_backToCamera`
+     behavior ke sath (same jaisa non-food/uncertain cards ka Retry —
+     `LogScreen` pe wapis, scan-frame se dobara photo lo) — sirf label-
+     change nahi, actual retry-behavior bhi.
+   - Top-right dismiss-**X** ab is card pe bhi dikhta hai (`showChrome`
+     mein `_outOfScope` add kiya), aur **red** hai (baaki cards ka X white
+     hai) — poore capture-flow se exit karne ka tareeqa (`popUntil(isFirst)`,
+     unchanged behavior, sirf ab out-of-scope se bhi accessible hai).
+   `_CircleIconButton` mein naya optional `color` param add hua (default
+   white) isi ke liye.
+
+3. **Home Dashboard's Weekly-Consistency streak — 🔥 emoji ki jagah ab
+   real `Icon`.** `weekly_consistency_card.dart`'s streak label pehle
+   literal `'🔥 $streak-Day Streak'` string thi — user ke live-test
+   environment mein emoji render nahi ho raha tha (khaali tofu-box dikh
+   raha tha, screenshot se confirm hua). Fix: `Icons.
+   local_fire_department_rounded` (Row mein Text ke sath) — Material icons
+   hamesha reliably render hote hain, emoji glyphs system/font-dependent
+   hain. Same pattern jo is app mein pehle bhi establish hai (Goal cards
+   ka 🔥/💪/🏃 emoji abhi bhi wahan hai kyunke task-spec ne explicitly
+   emoji maange thay — yahan koi aisi requirement nahi thi, isliye reliable
+   Icon choose kiya).
+
+**Tests**: `test/analyzing_screen_test.dart`'s out-of-scope group rewrite
+hua (naye assertions: red cross icon + color check, "Retry" text, red
+dismiss-X + color check, dismiss-X se exit) — "confident nahi" jaisi
+Roman-Urdu substring-checks bhi English strings pe update hue.
+`test/confirm_log_screen_test.dart` ke defensive-path assertions
+(not-recognized heading, low-confidence nudge banner text) English pe
+update hue. `test/home_screen_test.dart`'s streak assertion ab plain text
++ `Icons.local_fire_department_rounded` check karta hai, emoji nahi.
+
+`flutter analyze` clean; **full frontend suite 534 pass, 0 fail**
+(koi naya test count nahi badla — sirf existing assertions/behavior
+update hue, koi naya scenario nahi tha add karne ko). Backend untouched.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section

@@ -62,7 +62,7 @@ void main() {
     await pumpTall(tester);
 
     expect(
-      find.textContaining('Yeh prediction kam-confident hai'),
+      find.textContaining('This prediction has low confidence'),
       findsNothing,
     );
   });
@@ -99,7 +99,7 @@ void main() {
 
     expect(find.text('70% Match'), findsOneWidget);
     expect(
-      find.textContaining('Yeh prediction kam-confident hai'),
+      find.textContaining('This prediction has low confidence'),
       findsOneWidget,
     );
   });
@@ -139,7 +139,7 @@ void main() {
 
     expect(find.text('Manually selected'), findsOneWidget);
     expect(
-      find.textContaining('Yeh prediction kam-confident hai'),
+      find.textContaining('This prediction has low confidence'),
       findsNothing,
     );
   });
@@ -174,7 +174,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Yeh khana pehchana nahi ja saka'), findsOneWidget);
+    expect(find.text("We couldn't recognize this dish"), findsOneWidget);
     expect(find.text('Select Dish Manually'), findsOneWidget);
     expect(find.textContaining('supported 10 dishes'), findsOneWidget);
     // No result / logging affordances until a dish is picked.
@@ -229,7 +229,7 @@ void main() {
     expect(find.text('175'), findsOneWidget); // grams field
     expect(find.text('219 kcal'), findsOneWidget);
     expect(find.text('Confirm & Log'), findsOneWidget);
-    expect(find.text('Yeh khana pehchana nahi ja saka'), findsNothing);
+    expect(find.text("We couldn't recognize this dish"), findsNothing);
   });
 
   // Defensive: in the real flow a `low_confidence: true` result never
@@ -265,7 +265,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.textContaining('Yeh prediction kam-confident hai'), findsOneWidget);
+    expect(find.textContaining('This prediction has low confidence'), findsOneWidget);
   });
 
   testWidgets('shows the captured photo instead of the placeholder when provided', (

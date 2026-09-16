@@ -562,7 +562,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     final recognized = _result.isRecognized;
     final displayName = recognized
         ? (dishDisplayNames[_result.dish] ?? _result.dish)
-        : 'Yeh khana pehchana nahi ja saka';
+        : "We couldn't recognize this dish";
     final showLowConfidenceWarning =
         recognized &&
         !_isManuallyCorrected &&
@@ -670,10 +670,9 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               Expanded(
                                 child: Text(
                                   _result.message ??
-                                      "Yeh khana humari supported 10 dishes mein se nahi hai. "
-                                          "Weight aur calories estimate nahi ki ja sakti. Agar yeh "
-                                          "kisi supported dish se milti-julti hai, to neeche se "
-                                          "manually select kar lein.",
+                                      "This isn't one of our 10 supported dishes. Weight and "
+                                          "calories can't be estimated. If it's similar to a "
+                                          "supported dish, select it manually below.",
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
@@ -719,8 +718,8 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  "Yeh prediction kam-confident hai — agar dish galat lage to "
-                                  "'Edit' button se sahi dish select kar lein.",
+                                  "This prediction has low confidence — if the dish looks wrong, "
+                                  "use the 'Edit' button to pick the right one.",
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,

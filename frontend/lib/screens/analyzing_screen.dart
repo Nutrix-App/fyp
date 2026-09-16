@@ -25,9 +25,8 @@ import 'manual_log_screen.dart';
 ///    whole capture flow. [Retry] pops back to the camera screen (scan
 ///    frame) — not a re-analyze of the same photo.
 ///  * **out-of-scope** — the model returned `is_recognized: false`
-///    ("other"). Same card style as the error state, but only [Log
-///    Manually] / [Cancel] — no Retry (a re-shot photo of the same dish
-///    would just come back "other" again), no X.
+///    ("other"). Same card style as the error state — a red-cross icon,
+///    [Log Manually] / [Retry] (back to camera), and a top-right dismiss X.
 ///  * **uncertain** — the classifier picked a dish but flagged it
 ///    `low_confidence` (or it fell below [minConfidenceForResult]). Shows
 ///    the guess + its confidence + [Log Manually] / [Retry] (same
@@ -90,8 +89,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
 
       // "other" (is_recognized: false): the model says this isn't one of
       // the supported dishes. Stop here on the out-of-scope card — no
-      // Confirm & Log, and no Retry (a re-shot photo of the same dish
-      // would just be "other" again).
+      // Confirm & Log.
       if (!result.isRecognized) {
         setState(() => _outOfScope = true);
         return;
@@ -150,7 +148,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final showChrome = _errorMessage != null || _uncertainResult != null;
+    final showChrome = _errorMessage != null || _uncertainResult != null || _outOfScope;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -163,7 +161,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
             child: _outOfScope
                 ? _OutOfScopeCard(
                     onLogManually: _goToLogManually,
-                    onCancel: _exitFlow,
+                    onRetry: _backToCamera,
                   )
                 : _uncertainResult != null
                     ? _UncertainResultCard(
@@ -185,7 +183,13 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
                 alignment: Alignment.topRight,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: _CircleIconButton(icon: Icons.close_rounded, onTap: _exitFlow),
+                  child: _CircleIconButton(
+                    icon: Icons.close_rounded,
+                    onTap: _exitFlow,
+                    // The out-of-scope card's cross reads as a red "X" per
+                    // its own icon+color; white everywhere else.
+                    color: _outOfScope ? AppColors.error : Colors.white,
+                  ),
                 ),
               ),
             ),
@@ -332,28 +336,28 @@ class _AnalysisErrorCard extends StatelessWidget {
 }
 
 /// Shown when the model returned `is_recognized: false` ("other"). Same
-/// card shell as [_AnalysisErrorCard], but only Log Manually / Cancel —
-/// no Retry (out-of-scope is a property of the dish, not the photo) and no
-/// dismiss-X.
+/// card shell/actions as [_AnalysisErrorCard] (Log Manually + Retry, plus
+/// the shared top-right dismiss X) — just its own red-cross icon and
+/// message.
 class _OutOfScopeCard extends StatelessWidget {
-  const _OutOfScopeCard({required this.onLogManually, required this.onCancel});
+  const _OutOfScopeCard({required this.onLogManually, required this.onRetry});
 
   final VoidCallback onLogManually;
-  final VoidCallback onCancel;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     return _OverlayCard(
       children: [
-        const Icon(Icons.no_meals_rounded, color: AppColors.warning, size: 32),
+        const Icon(Icons.cancel_rounded, color: AppColors.error, size: 32),
         const SizedBox(height: 12),
         const Text(
-          'Yeh khana humari supported dishes mein se nahi hai.',
+          "This isn't one of our supported dishes.",
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
         ),
         const SizedBox(height: 20),
-        _OverlayActions(onLogManually: onLogManually, onCancel: onCancel),
+        _OverlayActions(onLogManually: onLogManually, onRetry: onRetry),
       ],
     );
   }
@@ -383,7 +387,7 @@ class _UncertainResultCard extends StatelessWidget {
         const Icon(Icons.help_outline_rounded, color: AppColors.warning, size: 32),
         const SizedBox(height: 12),
         Text(
-          'Humein laga yeh "$dishName" ho sakta hai, lekin sirf $confidence% confidence hai.',
+          'We think this might be "$dishName", but we\'re only $confidence% confident.',
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: Colors.white,
@@ -394,8 +398,8 @@ class _UncertainResultCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Yeh prediction kaafi confident nahi hai — behtar hoga aap dobara '
-          'saaf photo lein, ya khana manually log karein.',
+          "This prediction isn't confident enough — it's best to retake a "
+          'clearer photo, or log the food manually.',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.4),
         ),
@@ -407,10 +411,11 @@ class _UncertainResultCard extends StatelessWidget {
 }
 
 class _CircleIconButton extends StatelessWidget {
-  const _CircleIconButton({required this.icon, required this.onTap});
+  const _CircleIconButton({required this.icon, required this.onTap, this.color = Colors.white});
 
   final IconData icon;
   final VoidCallback onTap;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -421,7 +426,7 @@ class _CircleIconButton extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.black38),
-        child: Icon(icon, color: Colors.white, size: 20),
+        child: Icon(icon, color: color, size: 20),
       ),
     );
   }
