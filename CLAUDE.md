@@ -3895,6 +3895,78 @@ existing `history_screen_test.dart` date-flakes, is session se unrelated,
 dekho upar "Onboarding Overflow Fix..." section mein pehli baar documented).
 Backend **201/201 pass**.
 
+## Pending Items (Full-Project Audit, 2026-11-30)
+
+> Poore project ka audit kiya gaya (code + CLAUDE.md). Neeche saari cheezein jo
+> abhi adhoori/dummy hain. Jab koi item ho jaye, `[x]` karo aur relevant section
+> mein detail likho.
+
+- [ ] **Manual Log meal save nahi karta — HIGHEST PRIORITY.**
+      `manual_log_screen.dart`'s `_logMeal()` abhi sirf snackbar dikhata hai
+      ("Manual logging isn't connected to the backend yet."). Isay
+      `MealService.logMeal()` (`POST /api/meals`) se wire karna hai — har
+      `CartLine` ke liye ek MealLog (Confirm & Log ke "+ Add More Food" jaisa
+      pattern), selected `mealType` ke sath, success par Home pe wapis.
+      **Barcode Scan flow bhi isi pe khatam hota hai**, isliye woh bhi abhi
+      kuch save nahi karta — yeh fix dono ko solve karega.
+- [ ] **Teen alag food databases, unsynced** — `ml_service/config/
+      reference_data.py` (analyze pipeline, Swedish 0.5x/1.5x tiers),
+      `frontend/lib/data/dummy_food_data.dart` (Manual Log, 24 dishes,
+      0.6x/1.6x tiers) aur `backend/utils/foodDatabase.js` (NutriBot, 20
+      dishes). Phase 5: ek single real Food-Database source banana, teeno
+      ko us pe point karna, aur `dummy_food_data.dart` ko 0.5/1.0/1.5
+      formula pe laana (dekho Open Items upar).
+- [ ] **Unused `FoodNutrition` model/collection** — Atlas mein 0 docs, kahin
+      `require` nahi hota. Ya to real Food-Database ke liye use karo ya delete.
+- [ ] **Reminders sirf local UI-state hain** — koi backend persistence nahi,
+      koi real push-notification scheduling nahi.
+- [ ] **Profile photo local-only** — `ProfileProvider._photoBytes` in-memory,
+      app-restart pe chali jati hai. Cloudinary (ya koi image host) confirm +
+      backend upload chahiye. `MealLog.imageUrl` bhi abhi populate nahi hota.
+- [ ] **"Export Personal Data"** (Account & Security) — abhi `_comingSoon()`
+      snackbar hai, real export endpoint/feature nahi.
+- [ ] **Terms & Conditions / Privacy Policy** — placeholder text hai
+      (`legal_document_screen.dart`), real/reviewed legal copy chahiye.
+- [ ] **NutriBot `APP_FEATURES_KNOWLEDGE` outdated** — `backend/services/
+      chatService.js` mein Barcode Scan feature (aur "+ Add More Food") ka
+      zikr nahi hai. CLAUDE.md ke sath sync karna hai.
+- [ ] **NutriBot profile-update confirmation templates** (`Confirm
+      karein...`/`Done!...`/`Theek hai...`) hamesha Roman-Urdu hain —
+      language-mirroring in pe apply nahi hoti.
+- [ ] **Dark theme incomplete** — kuch chhote accents (password eye-icon
+      waghera) abhi bhi light-only `AppColors.textMuted` use karte hain;
+      Exercise ki naye screens ka bhi dark-mode audit karna hai.
+- [ ] **Heuristic thresholds real photos se tune nahi hue** — portion
+      thresholds (0.15/0.30, `get_portion_grams()`), plate-detection filters,
+      `NOT_FOOD_MASK_COVERAGE_THRESHOLD` (3%), `LOW_CONFIDENCE_THRESHOLD`
+      (65%), frontend `minConfidenceForResult` (40%) / `lowConfidenceThreshold`
+      (75%).
+- [ ] **Classifier weaknesses** — pulao → biryani silent-miss (75.9%), aur
+      in-scope `other` false-positive ~14% (4/28). Retrain-set mein aur
+      pulao negatives + in-scope variety chahiye. Gulab jamun ki real
+      test-image bhi repo mein nahi hai.
+- [ ] **Macros reference values** — `reference_data.py` mein macros ka
+      research/source-verification baaki (purana Open Item).
+- [ ] **Google Sign-In on Chrome/web** — sirf clean error deta hai (GIS web
+      idToken nahi deta). iOS sirf config-level verified hai (Mac nahi tha).
+- [ ] **Untested on real device**: `barcode_scanner_screen.dart` (camera
+      widget), Exercise timer TTS, NutriBot centered-overlay — sab widget-tests
+      se hi verify hue, real device/emulator click-through baaki.
+- [ ] **3 flaky `history_screen_test.dart` tests** (date-dependent) — fix
+      karne hain taake suite fully green ho.
+- [ ] **Exercise data local-only** — challenge progress / custom plans
+      `ExerciseProvider` in-memory hain, restart pe reset ho jate hain
+      (backend persistence nahi).
+- [ ] **Dormant code cleanup** — `AnalyzeService` + `fake_analyze_service.dart`
+      (direct Flutter→ml_service path, ab unused), `dummyAnalysisResult`
+      fallback.
+- [ ] **Uncommitted local changes** — `api_config.dart` (LAN IP
+      `192.168.1.107` → `.104`), `backend/package-lock.json`,
+      `frontend/pubspec.lock`. IP machine-specific hai — commit se pehle
+      decide karo (ideally env/config-driven banao).
+- [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
+      QA + FYP report ke liye final evaluation numbers.
+
 ## Status Tracker
 
 - [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
