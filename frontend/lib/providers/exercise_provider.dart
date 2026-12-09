@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/exercise_data.dart';
+import '../utils/monthly_plan.dart';
 
 /// Progress within a single 30-day [ChallengePackage] — local/in-memory
 /// only (no backend), same pattern as every other Provider's dummy/local
@@ -56,6 +57,45 @@ class ExerciseProvider extends ChangeNotifier {
   final List<CustomPlan> _customPlans = [];
   List<CustomPlan> get customPlans => List.unmodifiable(_customPlans);
 
+  // --- Monthly plan (30 days) ------------------------------------------
+  // [chosenLevel] null = follow the app's suggestion (auto). Set = user override.
+  PlanLevel? _chosenLevel;
+  PlanLevel? get chosenLevel => _chosenLevel;
+
+  DateTime? _monthlyStartedAt;
+  bool get monthlyStarted => _monthlyStartedAt != null;
+
+  final Set<int> _monthlyCompleted = {};
+  Set<int> get monthlyCompleted => Set.unmodifiable(_monthlyCompleted);
+
+  /// Level actually used: user's choice, else the suggestion.
+  PlanLevel effectiveLevel(PlanLevel suggested) => _chosenLevel ?? suggested;
+
+  /// Changing the level restarts progress (different plan = different days).
+  void chooseMonthlyLevel(PlanLevel? level) {
+    if (level == _chosenLevel) return;
+    _chosenLevel = level;
+    _monthlyStartedAt = null;
+    _monthlyCompleted.clear();
+    notifyListeners();
+  }
+
+  void startMonthlyPlan() {
+    _monthlyStartedAt ??= DateTime.now();
+    notifyListeners();
+  }
+
+  void completeMonthlyDay(int day) {
+    _monthlyCompleted.add(day);
+    notifyListeners();
+  }
+
+  void restartMonthlyPlan() {
+    _monthlyStartedAt = null;
+    _monthlyCompleted.clear();
+    notifyListeners();
+  }
+
   bool isStarted(String challengeId) => _challengeProgress.containsKey(challengeId);
 
   int currentDayFor(String challengeId, int totalDays) =>
@@ -93,6 +133,9 @@ class ExerciseProvider extends ChangeNotifier {
   void reset() {
     _challengeProgress.clear();
     _customPlans.clear();
+    _chosenLevel = null;
+    _monthlyStartedAt = null;
+    _monthlyCompleted.clear();
     notifyListeners();
   }
 }

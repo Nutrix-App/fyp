@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/exercise_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/insights_provider.dart';
 import '../providers/profile_provider.dart';
@@ -17,6 +18,7 @@ import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
 import '../utils/history_aggregation.dart';
 import '../utils/meal_aggregation.dart';
+import '../utils/monthly_plan.dart';
 import '../utils/weekly_consistency.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
@@ -29,6 +31,7 @@ import '../widgets/weekly_consistency_card.dart';
 import 'exercise_screen.dart';
 import 'history_screen.dart';
 import 'insights_screen.dart';
+import 'monthly_plan_screen.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -406,6 +409,54 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                     ),
                   ),
                 ],
+              );
+            },
+          ),
+          Builder(
+            builder: (context) {
+              final profile = context.watch<ProfileProvider>().profile;
+              final exercise = context.watch<ExerciseProvider>();
+              final view = monthlyPlanFor(profile, exercise.chosenLevel);
+              final today = nextPlanDay(view.days, exercise.monthlyCompleted);
+              final todayPlan = view.days[today - 1];
+              final accent = AppColors.accentOf(context);
+              final text = exercise.monthlyStarted
+                  ? 'Day $today/$planLength · ${todayPlan.isRest ? 'Rest day' : '${todayPlan.focus} · ${todayPlan.exercises.length} exercises'}'
+                  : 'Suggested: ${view.suggestion.level.label} plan · tap to start';
+              return Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: InkWell(
+                  key: const Key('homeMonthlyPlanPreview'),
+                  onTap: () => _push(context, const MonthlyPlanScreen()),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardOf(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.borderOf(context)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.fitness_center_rounded, size: 18, color: accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimaryOf(context),
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textMutedOf(context)),
+                      ],
+                    ),
+                  ),
+                ),
               );
             },
           ),

@@ -4035,3 +4035,24 @@ Backend **201/201 pass**.
       `WorkoutSessionProvider`. Dekho "Exercise Tab — Full Home-Workout
       Feature (No Equipment)" section above.
 - [ ] Testing
+
+## Exercise — 30-Day Monthly Plan (Light / Moderate / Heavy)
+
+**Add ho gaya (2026-12-09).** Existing Exercise feature ko extend kiya (naya module nahi).
+Exercise tab ke top pe "30-Day Monthly Plan" card, Home pe ek chhota preview row.
+
+- **`lib/utils/monthly_plan.dart`** (pure, tested): `suggestPlanLevel()` weight+height
+  (BMI), age, activityLevel se level suggest karta hai: score = activity (0-3) + BMI
+  adjustment (obese -2, overweight/underweight -1) + age (>40 -1, >55 -2);
+  <=1 light, 2 moderate, >=3 heavy. Reasons list UI mein dikhti hai. `generateMonthlyPlan()`
+  30 din banata hai: light 3 / moderate 4 / heavy 5 workout days per week (baaki rest),
+  4/5/6 exercises per day (week 3-4 mein +1), focus `bodyPartsForGoal(goal)` se rotate,
+  low-impact only agar light ya age>40 ya BMI>=30. Deterministic.
+- **User override:** `ExerciseProvider.chooseMonthlyLevel(level)` (null = auto/suggestion).
+  Level badalne par progress reset hota hai. Progress in-memory (baaki Exercise state jaisa),
+  `reset()` sign-out/delete pe clear karta hai.
+- **UI:** `monthly_plan_screen.dart` (suggestion card, 3 level chips, day list, Go ->
+  existing `ExerciseDetailScreen`/timer), `exercise_screen.dart` card, `home_screen.dart` preview.
+- **Tests:** `monthly_plan_test.dart`, `monthly_plan_screen_test.dart`. `ExerciseProvider`
+  ab Home render karne wale test wrappers mein zaroori hai (splash/login/signup/user_setup tests
+  update hue). Full suite 570 pass, `flutter analyze` clean.

@@ -10,6 +10,7 @@ import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/exercise_personalization.dart';
+import '../utils/monthly_plan.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/body_part_card.dart';
 import '../widgets/challenge_package_card.dart';
@@ -22,6 +23,7 @@ import 'custom_plan_builder_screen.dart';
 import 'exercise_detail_screen.dart';
 import 'body_part_workouts_screen.dart';
 import 'goal_workouts_screen.dart';
+import 'monthly_plan_screen.dart';
 import 'history_screen.dart';
 import 'profile_screen.dart';
 
@@ -110,6 +112,14 @@ class ExerciseScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 24),
+
+            // --- Monthly Plan (auto-suggested level) -------------------
+            _MonthlyPlanCard(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MonthlyPlanScreen()),
+              ),
+            ),
+            const SizedBox(height: 28),
 
             // --- Section 1: Challenge Packages -------------------------
             _SectionHeading('Challenge Packages'),
@@ -278,6 +288,67 @@ class _SectionHeading extends StatelessWidget {
         fontSize: 18,
         fontWeight: FontWeight.w800,
         color: AppColors.textPrimaryOf(context),
+      ),
+    );
+  }
+}
+
+/// Entry card for the 30-day monthly plan — shows the suggested/chosen
+/// level and progress at a glance.
+class _MonthlyPlanCard extends StatelessWidget {
+  const _MonthlyPlanCard({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<ProfileProvider>().profile;
+    final provider = context.watch<ExerciseProvider>();
+    final view = monthlyPlanFor(profile, provider.chosenLevel);
+    final accent = AppColors.accentOf(context);
+    final today = nextPlanDay(view.days, provider.monthlyCompleted);
+    final subtitle = provider.monthlyStarted
+        ? 'Day $today/$planLength · ${view.level.label}'
+        : 'Suggested for you: ${view.suggestion.level.label}';
+
+    return InkWell(
+      key: const Key('monthlyPlanCard'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.cardOf(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: accent.withValues(alpha: 0.14), shape: BoxShape.circle),
+              child: Icon(Icons.calendar_month_rounded, color: accent, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '30-Day Monthly Plan',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: AppTextStyles.body),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textMutedOf(context)),
+          ],
+        ),
       ),
     );
   }
