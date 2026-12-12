@@ -50,6 +50,21 @@ List<String> bodyPartsForGoal(String goal) {
   }
 }
 
+/// [bodyPartsForGoal] widened by gender emphasis — used by both "Your Plan
+/// Today" and the 30-day monthly plan so they stay consistent. Gender only
+/// ADDS a body part (female -> legs for glute/core work, male -> chest for
+/// upper-body compound work); it never removes one.
+List<String> emphasizedBodyParts({required String goal, required String gender}) {
+  var parts = bodyPartsForGoal(goal);
+  if (gender == 'female' && !parts.contains('legs')) {
+    parts = [...parts, 'legs'];
+  }
+  if (gender == 'male' && !parts.contains('chest')) {
+    parts = [...parts, 'chest'];
+  }
+  return parts;
+}
+
 /// Weight-goal -> exercise-tag mapping used to filter [Exercise.goal].
 String workoutGoalTagFor(String profileGoal) {
   switch (profileGoal) {
@@ -82,13 +97,7 @@ List<Exercise> personalizedPlanToday({
   final level = intensityLevelForAge(age);
   final goalTag = workoutGoalTagFor(goal);
 
-  var bodyParts = bodyPartsForGoal(goal);
-  if (gender == 'female' && !bodyParts.contains('legs')) {
-    bodyParts = [...bodyParts, 'legs']; // more glute/core emphasis
-  }
-  if (gender == 'male' && !bodyParts.contains('chest')) {
-    bodyParts = [...bodyParts, 'chest']; // more upper-body/compound emphasis
-  }
+  final bodyParts = emphasizedBodyParts(goal: goal, gender: gender);
 
   bool matchesAge(Exercise e) => e.suitableForAge(age);
   bool matchesGoal(Exercise e) => e.goal == goalTag || e.goal == 'all';

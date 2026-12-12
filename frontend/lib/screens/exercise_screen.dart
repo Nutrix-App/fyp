@@ -58,14 +58,25 @@ class ExerciseScreen extends StatelessWidget {
     final profile = context.watch<ProfileProvider>().profile;
     final exerciseProvider = context.watch<ExerciseProvider>();
 
-    final todayLevel = intensityLevelForAge(profile.age);
+    // Once the 30-day plan is running, "Your Plan Today" shows its next
+    // workout (so the two never disagree); otherwise the original
+    // age/goal/gender-personalized daily plan.
+    final monthly = monthlyPlanFor(profile, exerciseProvider.chosenLevel);
+    final monthlyNext = nextPlanDay(monthly.days, exerciseProvider.monthlyCompleted);
+    final followMonthly = exerciseProvider.monthlyStarted &&
+        !isPlanComplete(monthly.days, exerciseProvider.monthlyCompleted);
+    final todayLevel = followMonthly ? monthly.level.exerciseLevel : intensityLevelForAge(profile.age);
     final todayTiming = workoutTimingForLevel(todayLevel);
-    final todayPlan = personalizedPlanToday(
-      pool: allExercises,
-      gender: profile.gender,
-      age: profile.age,
-      goal: profile.goal,
-    );
+    final todayPlan = followMonthly
+        ? monthly.days[monthlyNext - 1].exercises
+        : personalizedPlanToday(
+            pool: allExercises,
+            gender: profile.gender,
+            age: profile.age,
+            goal: profile.goal,
+          );
+    final VoidCallback? onTodayComplete =
+        followMonthly ? () => exerciseProvider.completeMonthlyDay(monthlyNext) : null;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -116,7 +127,13 @@ class ExerciseScreen extends StatelessWidget {
             // --- Monthly Plan (auto-suggested level) -------------------
             _MonthlyPlanCard(
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const MonthlyPlanScreen()),
+                MaterialPageRoute(
+                  builder: (_) => MonthlyPlanScreen(
+                    mealService: mealService,
+                    tokenStorage: tokenStorage,
+                    openedFromExerciseHub: true,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 28),
@@ -162,7 +179,9 @@ class ExerciseScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${levelLabels[todayLevel]} · ${todayTiming.workSeconds}s work / ${todayTiming.restSeconds}s rest',
+                    followMonthly
+                        ? 'Monthly Plan · Day $monthlyNext · ${monthly.days[monthlyNext - 1].focus}'
+                        : '${levelLabels[todayLevel]} · ${todayTiming.workSeconds}s work / ${todayTiming.restSeconds}s rest',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -185,6 +204,7 @@ class ExerciseScreen extends StatelessWidget {
                               exercise: exercise,
                               queue: todayPlan,
                               level: todayLevel,
+                              onComplete: onTodayComplete, // whole queue runs, so it counts
                             ),
                           ),
                         ),
@@ -199,6 +219,7 @@ class ExerciseScreen extends StatelessWidget {
                               exercise: todayPlan.first,
                               queue: todayPlan,
                               level: todayLevel,
+                              onComplete: onTodayComplete,
                             ),
                           ),
                         ),
@@ -293,8 +314,8 @@ class _SectionHeading extends StatelessWidget {
   }
 }
 
-/// Entry card for the 30-day monthly plan — shows the suggested/chosen
-/// level and progress at a glance.
+/// Entry banner for the 30-day monthly plan — level, progress and the
+/// next workout at a glance.
 class _MonthlyPlanCard extends StatelessWidget {
   const _MonthlyPlanCard({required this.onTap});
   final VoidCallback onTap;
@@ -304,50 +325,67 @@ class _MonthlyPlanCard extends StatelessWidget {
     final profile = context.watch<ProfileProvider>().profile;
     final provider = context.watch<ExerciseProvider>();
     final view = monthlyPlanFor(profile, provider.chosenLevel);
-    final accent = AppColors.accentOf(context);
-    final today = nextPlanDay(view.days, provider.monthlyCompleted);
-    final subtitle = provider.monthlyStarted
-        ? 'Day $today/$planLength · ${view.level.label}'
-        : 'Suggested for you: ${view.suggestion.level.label}';
+    final workoutDays = view.days.where((d) => !d.isRest).length;
+    final doneCount = view.days.where((d) => !d.isRest && provider.monthlyCompleted.contains(d.day)).length;
+    final next = nextPlanDay(view.days, provider.monthlyCompleted);
+    final complete = isPlanComplete(view.days, provider.monthlyCompleted);
+    final subtitle = complete
+        ? 'Plan complete - start a new month'
+        : provider.monthlyStarted
+            ? 'Next: Day $next · ${view.days[next - 1].focus}'
+            : 'Suggested for you: ${view.suggestion.level.label} · tap to see your plan';
 
-    return InkWell(
-      key: const Key('monthlyPlanCard'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.cardOf(context),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: accent.withValues(alpha: 0.5)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: accent.withValues(alpha: 0.14), shape: BoxShape.circle),
-              child: Icon(Icons.calendar_month_rounded, color: accent, size: 22),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('monthlyPlanCard'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.primary, AppColors.primaryDark],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    '30-Day Monthly Plan',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimaryOf(context),
+                  const Icon(Icons.calendar_month_rounded, color: Colors.white, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '30-Day Monthly Plan · ${view.level.label}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: AppTextStyles.body),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white),
                 ],
               ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppColors.textMutedOf(context)),
-          ],
+              const SizedBox(height: 6),
+              Text(subtitle, style: const TextStyle(fontSize: 12.5, color: Colors.white)),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: workoutDays == 0 ? 0 : doneCount / workoutDays,
+                  minHeight: 6,
+                  backgroundColor: Colors.white24,
+                  valueColor: const AlwaysStoppedAnimation(Colors.white),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$doneCount of $workoutDays workouts done',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white70),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -420,14 +420,25 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               final today = nextPlanDay(view.days, exercise.monthlyCompleted);
               final todayPlan = view.days[today - 1];
               final accent = AppColors.accentOf(context);
-              final text = exercise.monthlyStarted
-                  ? 'Day $today/$planLength · ${todayPlan.isRest ? 'Rest day' : '${todayPlan.focus} · ${todayPlan.exercises.length} exercises'}'
-                  : 'Suggested: ${view.suggestion.level.label} plan · tap to start';
+              final complete = isPlanComplete(view.days, exercise.monthlyCompleted);
+              final title = complete
+                  ? 'Monthly plan complete'
+                  : exercise.monthlyStarted
+                      ? 'Workout · Day $today/$planLength · ${todayPlan.focus}'
+                      : '30-Day Plan · ${view.suggestion.level.label} suggested';
+              final names = todayPlan.exercises.map((e) => e.name).toList();
+              final sub = complete
+                  ? 'Tap to start a new month'
+                  : '${names.take(2).join(', ')}${names.length > 2 ? ' +${names.length - 2}' : ''}'
+                      ' · ${estimatedMinutes(view.level, names.length)} min';
               return Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: InkWell(
                   key: const Key('homeMonthlyPlanPreview'),
-                  onTap: () => _push(context, const MonthlyPlanScreen()),
+                  onTap: () => _push(
+                    context,
+                    MonthlyPlanScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+                  ),
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -438,18 +449,34 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.fitness_center_rounded, size: 18, color: accent),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(color: accent.withValues(alpha: 0.12), shape: BoxShape.circle),
+                          child: Icon(Icons.fitness_center_rounded, size: 16, color: accent),
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            text,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimaryOf(context),
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimaryOf(context),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context)),
+                              ),
+                            ],
                           ),
                         ),
                         Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textMutedOf(context)),

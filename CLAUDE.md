@@ -4038,21 +4038,46 @@ Backend **201/201 pass**.
 
 ## Exercise — 30-Day Monthly Plan (Light / Moderate / Heavy)
 
-**Add ho gaya (2026-12-09).** Existing Exercise feature ko extend kiya (naya module nahi).
-Exercise tab ke top pe "30-Day Monthly Plan" card, Home pe ek chhota preview row.
+**v1 (2026-12-09), v2 redesign (2026-12-12)** — Scheeza ki feedback ke baad: v1 mein din
+pe sirf "5 exercises" likha tha (kaunsi, yeh nahi), bottom-nav nahi tha, aur plan baaki
+Exercise features se connected nahi tha. v2 teeno fix karta hai. Existing feature extend
+kiya hai, kuch replace nahi.
 
-- **`lib/utils/monthly_plan.dart`** (pure, tested): `suggestPlanLevel()` weight+height
-  (BMI), age, activityLevel se level suggest karta hai: score = activity (0-3) + BMI
-  adjustment (obese -2, overweight/underweight -1) + age (>40 -1, >55 -2);
-  <=1 light, 2 moderate, >=3 heavy. Reasons list UI mein dikhti hai. `generateMonthlyPlan()`
-  30 din banata hai: light 3 / moderate 4 / heavy 5 workout days per week (baaki rest),
-  4/5/6 exercises per day (week 3-4 mein +1), focus `bodyPartsForGoal(goal)` se rotate,
-  low-impact only agar light ya age>40 ya BMI>=30. Deterministic.
-- **User override:** `ExerciseProvider.chooseMonthlyLevel(level)` (null = auto/suggestion).
-  Level badalne par progress reset hota hai. Progress in-memory (baaki Exercise state jaisa),
-  `reset()` sign-out/delete pe clear karta hai.
-- **UI:** `monthly_plan_screen.dart` (suggestion card, 3 level chips, day list, Go ->
-  existing `ExerciseDetailScreen`/timer), `exercise_screen.dart` card, `home_screen.dart` preview.
-- **Tests:** `monthly_plan_test.dart`, `monthly_plan_screen_test.dart`. `ExerciseProvider`
-  ab Home render karne wale test wrappers mein zaroori hai (splash/login/signup/user_setup tests
-  update hue). Full suite 570 pass, `flutter analyze` clean.
+- **Logic — `lib/utils/monthly_plan.dart`** (pure, tested):
+  - `suggestPlanLevel()`: score = activity (0-3) + BMI adj (obese -2, overweight/underweight -1)
+    + age adj (>40 -1, >55 -2) → <=1 Light, 2 Moderate, >=3 Heavy. Reasons UI pe chips hain.
+  - `generateMonthlyPlan()`: Light 3 / Moderate 4 / Heavy 5 workout days per week, 4/5/6
+    exercises per day (week 3+ mein +1). Body parts `emphasizedBodyParts(goal, gender)` se
+    rotate (wahi helper jo "Your Plan Today" use karta hai — `exercise_personalization.dart`).
+    Plan ka apna level pehle; sirf ±1 level fallback (Light mein advanced kabhi nahi, Heavy mein
+    beginner kabhi nahi). Stretches (`isStretch`: Stretch/Pose/Flow) workout mein nahi aate —
+    rest day ki "active recovery" mein aate hain. Low-impact only: Light ya age>40 ya BMI>=30.
+  - `estimatedMinutes()` timer ke mutabiq (exercises × 3 sets × (work+rest)).
+    `estimatedKcal()` = MET × kg × hours (Compendium calisthenics: 2.8 / 3.8 / 8.0) — estimate.
+- **State — `ExerciseProvider`**: `chosenLevel` (null = auto), started, completed days.
+  **SharedPreferences mein persist** (app restart survive karta hai, theme jaisa
+  fire-and-forget pattern), `loadPersistedMonthlyPlan()` `main.dart` mein. `reset()`
+  (sign-out/delete) saved data bhi clear karta hai. Level badalne par progress reset —
+  progress ho to confirm-dialog.
+- **Completion bug-fix**: `WorkoutTimerScreen`/`ExerciseDetailScreen` mein naya optional
+  `onComplete` — sirf tab fire hota hai jab timer poora ho (X dabane par nahi). Monthly plan
+  isi se din complete karta hai. (Challenge packages abhi bhi purana "return = complete"
+  pattern use karte hain — unchanged chhoda, chaho to wahan bhi `onComplete` laga sakte ho.)
+- **UI**:
+  - `monthly_plan_screen.dart` — bottom-nav + FAB (Exercise tab selected, DI forwarding),
+    hero banner (level, progress ring, next workout + Start), "Why this level" card,
+    level chips, Week 1-5 sections, har din pe exercises ke naam + minutes, NEXT badge, lock.
+  - `plan_day_screen.dart` (naya) — din ki exact exercises (3 × Ns, body part, low impact),
+    minutes, ≈kcal, exercise tap → existing `ExerciseDetailScreen` (how-to), Start Workout →
+    existing timer; future days locked; rest day pe stretches.
+  - `exercise_screen.dart` — top pe monthly banner (progress bar); plan start hone ke baad
+    **"Your Plan Today" monthly plan ka agla din dikhata hai** (dono kabhi alag nahi bolte).
+  - `home_screen.dart` — minimal preview row (aaj ka focus + exercise names + minutes).
+- **Tests**: `monthly_plan_test.dart` (30 — suggestion, level rules, no stretches,
+  har goal×level×age×BMI×gender combo mein poore din, estimates, persistence),
+  `monthly_plan_screen_test.dart` (12 — nav, hero, names, confirm-dialog, day screen,
+  lock, rest day, timer `onComplete` fire/no-fire, hub connection). Home tak pohnchne wale
+  test wrappers mein `ExerciseProvider` zaroori hai.
+- **Known (pre-existing, not touched)**: `app_bottom_nav.dart` aur `body_part_card.dart`
+  test-font (Ahem) ke saath 360px se kam width pe overflow report karte hain — har screen pe,
+  is feature se pehle bhi. Real fonts ke saath 400px pe visually check kiya, theek hai.

@@ -20,11 +20,15 @@ class ExerciseDetailScreen extends StatelessWidget {
     required this.exercise,
     required this.queue,
     required this.level,
+    this.onComplete,
   });
 
   final Exercise exercise;
   final List<Exercise> queue;
   final String level;
+
+  /// Forwarded to [WorkoutTimerScreen.onComplete].
+  final VoidCallback? onComplete;
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +102,7 @@ class ExerciseDetailScreen extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => WorkoutTimerScreen(queue: queue, level: level),
+                      builder: (_) => WorkoutTimerScreen(queue: queue, level: level, onComplete: onComplete),
                     ),
                   ),
                   child: const Text('Start Exercise'),

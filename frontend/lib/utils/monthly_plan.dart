@@ -123,8 +123,12 @@ const planLength = 30;
 
 /// Builds the 30-day plan. Deterministic: same inputs -> same plan.
 ///  - Workout days follow [PlanLevel.weekPattern]; the rest are rest days.
-///  - Each workout day focuses on 2 body parts taken in rotation from the
-///    user's goal ([bodyPartsForGoal]).
+///  - Each workout day trains 2 body parts, rotating through
+///    [emphasizedBodyParts] (goal + gender emphasis, same source as "Your
+///    Plan Today") so the month stays consistent with the rest of the tab.
+///  - Exercises at the plan's own level are always preferred; the next
+///    level is only used when that runs out, and never two levels away
+///    (no advanced moves in Light, no beginner moves in Heavy).
 ///  - Week 3-4 add one exercise per day (progressive overload).
 ///  - Low-impact only for light level, age > 40, or BMI >= 30.
 List<PlanDay> generateMonthlyPlan({
@@ -132,50 +136,54 @@ List<PlanDay> generateMonthlyPlan({
   required int age,
   required String goal,
   required double bmi,
+  String gender = 'other',
   List<Exercise>? pool,
 }) {
   final all = pool ?? allExercises;
   final lowImpactOnly = level == PlanLevel.light || age > 40 || bmi >= 30;
-  final parts = bodyPartsForGoal(goal);
+  final parts = emphasizedBodyParts(goal: goal, gender: gender);
   final pattern = level.weekPattern;
-  final target = level.exerciseLevel;
-  final targetIdx = kLevels.indexOf(target);
+  final targetIdx = kLevels.indexOf(level.exerciseLevel);
 
-  // Candidates for one body part: right level first, then nearest levels.
-  List<Exercise> candidates(String part) {
-    final list = all
-        .where((e) => e.bodyPart == part && e.suitableForAge(age) && (!lowImpactOnly || e.lowImpact))
-        .toList();
-    list.sort((a, b) {
-      final da = (kLevels.indexOf(a.level) - targetIdx).abs();
-      final db = (kLevels.indexOf(b.level) - targetIdx).abs();
-      return da != db ? da.compareTo(db) : a.name.compareTo(b.name);
-    });
-    // Keep only exercises at the best available distance tier(s) so a heavy
-    // plan isn't padded with beginner moves unless nothing else exists.
-    return list;
+  // One body part's exercises, grouped by distance from the plan's level
+  // (0 = exact level first), each group rotated by [lap] so repeated visits
+  // to the same body part bring in different exercises.
+  List<Exercise> ordered(String part, int lap) {
+    final byDistance = <int, List<Exercise>>{};
+    for (final e in all) {
+      if (e.bodyPart != part || isStretch(e) || !e.suitableForAge(age) || (lowImpactOnly && !e.lowImpact)) {
+        continue;
+      }
+      final d = (kLevels.indexOf(e.level) - targetIdx).abs();
+      if (d > 1) continue; // never beginner moves in Heavy, never advanced in Light
+      byDistance.putIfAbsent(d, () => []).add(e);
+    }
+    final result = <Exercise>[];
+    for (final d in byDistance.keys.toList()..sort()) {
+      final group = byDistance[d]!..sort((x, y) => x.name.compareTo(y.name));
+      final shift = (lap * 2) % group.length;
+      result.addAll([...group.skip(shift), ...group.take(shift)]);
+    }
+    return result;
   }
 
   var workoutIndex = 0;
   return List.generate(planLength, (i) {
     final day = i + 1;
-    final weekDay = (i % 7) + 1;
-    if (!pattern.contains(weekDay)) {
+    if (!pattern.contains(i % 7 + 1)) {
       return PlanDay(day: day, focus: 'Rest', exercises: const []);
     }
 
-    final week = i ~/ 7 + 1;
-    final count = level.baseExercisesPerDay + (week >= 3 ? 1 : 0);
+    final count = level.baseExercisesPerDay + (i ~/ 7 >= 2 ? 1 : 0);
     final first = parts[workoutIndex % parts.length];
     final second = parts[(workoutIndex + 1) % parts.length];
-    final lap = workoutIndex ~/ parts.length; // rotate which exercises get used
+    final lap = workoutIndex ~/ parts.length;
     workoutIndex++;
 
     final chosen = <Exercise>[];
     void take(List<Exercise> from, int n) {
-      if (from.isEmpty) return;
-      for (var k = 0; k < from.length && n > 0; k++) {
-        final e = from[(lap * n + k) % from.length];
+      for (final e in from) {
+        if (n <= 0) break;
         if (!chosen.contains(e)) {
           chosen.add(e);
           n--;
@@ -183,23 +191,55 @@ List<PlanDay> generateMonthlyPlan({
       }
     }
 
-    take(candidates(first), (count + 1) ~/ 2 + 1);
-    take(candidates(second), count - chosen.length);
-    // Last resort: still short (tiny pool) -> top up from the whole filtered pool.
-    if (chosen.length < count) {
-      for (final p in parts) {
-        take(candidates(p), count - chosen.length);
-      }
+    take(ordered(first, lap), (count + 1) ~/ 2);
+    take(ordered(second, lap), count - chosen.length);
+    for (final p in parts) {
+      if (chosen.length >= count) break;
+      take(ordered(p, lap), count - chosen.length); // tiny pools only
     }
 
     return PlanDay(
       day: day,
       focus: first == second
           ? bodyPartLabels[first] ?? first
-          : '${bodyPartLabels[first] ?? first} & ${bodyPartLabels[second] ?? second}',
-      exercises: chosen.take(count).toList(),
+          : '${bodyPartLabels[first] ?? first} · ${bodyPartLabels[second] ?? second}',
+      exercises: chosen,
     );
   });
+}
+
+/// Stretch/mobility moves (Cat-Cow, Child's Pose, stretch flows). They
+/// belong on rest days as recovery, not as the main work of a workout day.
+bool isStretch(Exercise e) =>
+    RegExp(r'stretch|pose|flow', caseSensitive: false).hasMatch(e.name);
+
+/// Minutes for one session, matching how [WorkoutSessionProvider] actually
+/// runs it: every exercise done for 3 sets of work + rest at this level.
+int estimatedMinutes(PlanLevel level, int exerciseCount) {
+  final t = level.timing;
+  final seconds = exerciseCount * 3 * (t.workSeconds + t.restSeconds);
+  return (seconds / 60).ceil();
+}
+
+/// Rough calories burned, from body weight: kcal = MET x kg x hours.
+/// METs from the Compendium of Physical Activities for calisthenics
+/// (light 2.8, moderate 3.8, vigorous 8.0). An estimate, not a measurement.
+int estimatedKcal(PlanLevel level, int minutes, double weightKg) {
+  final met = switch (level) {
+    PlanLevel.light => 2.8,
+    PlanLevel.moderate => 3.8,
+    PlanLevel.heavy => 8.0,
+  };
+  return (met * weightKg * minutes / 60).round();
+}
+
+/// Optional gentle stretches suggested on rest days (active recovery).
+List<Exercise> recoveryStretches({required int age, int count = 3}) {
+  final list = allExercises
+      .where((e) => isStretch(e) && e.lowImpact && e.suitableForAge(age))
+      .toList()
+    ..sort((a, b) => a.name.compareTo(b.name));
+  return list.take(count).toList();
 }
 
 /// The day the user should do next: first workout day not yet completed
@@ -235,6 +275,12 @@ MonthlyPlanView monthlyPlanFor(UserProfile profile, PlanLevel? chosen) {
   return MonthlyPlanView(
     suggestion: suggestion,
     level: level,
-    days: generateMonthlyPlan(level: level, age: profile.age, goal: profile.goal, bmi: suggestion.bmi),
+    days: generateMonthlyPlan(
+      level: level,
+      age: profile.age,
+      goal: profile.goal,
+      gender: profile.gender,
+      bmi: suggestion.bmi,
+    ),
   );
 }

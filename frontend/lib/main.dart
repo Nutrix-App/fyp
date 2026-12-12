@@ -27,7 +27,7 @@ class NutriXApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
         ChangeNotifierProvider(create: (_) => InsightsProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => ExerciseProvider()),
+        ChangeNotifierProvider(create: (_) => ExerciseProvider()..loadPersistedMonthlyPlan()),
         ChangeNotifierProvider(
           create: (_) => ProfileProvider()..loadPersistedTheme(),
         ),

@@ -16,11 +16,21 @@ import '../theme/app_colors.dart';
 /// not the app-wide provider tree) so every workout session starts from a
 /// clean state — [sessionProvider] is injectable for tests.
 class WorkoutTimerScreen extends StatefulWidget {
-  const WorkoutTimerScreen({super.key, required this.queue, required this.level, this.sessionProvider});
+  const WorkoutTimerScreen({
+    super.key,
+    required this.queue,
+    required this.level,
+    this.sessionProvider,
+    this.onComplete,
+  });
 
   final List<Exercise> queue;
   final String level;
   final WorkoutSessionProvider? sessionProvider;
+
+  /// Called once, only when the whole session finishes (not when the user
+  /// closes the timer early) — e.g. the monthly plan marks the day done here.
+  final VoidCallback? onComplete;
 
   @override
   State<WorkoutTimerScreen> createState() => _WorkoutTimerScreenState();
@@ -29,10 +39,19 @@ class WorkoutTimerScreen extends StatefulWidget {
 class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
   late final WorkoutSessionProvider _session = widget.sessionProvider ?? WorkoutSessionProvider();
   Timer? _timer;
+  bool _completionReported = false;
+
+  void _reportCompletion() {
+    if (_completionReported || _session.phase != WorkoutPhase.complete) return;
+    _completionReported = true;
+    _timer?.cancel();
+    widget.onComplete?.call();
+  }
 
   @override
   void initState() {
     super.initState();
+    _session.addListener(_reportCompletion);
     _session.start(exercises: widget.queue, level: widget.level);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _session.tick());
   }
@@ -40,6 +59,7 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _session.removeListener(_reportCompletion);
     if (widget.sessionProvider == null) _session.dispose();
     super.dispose();
   }

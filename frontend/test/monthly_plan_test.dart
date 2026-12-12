@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/utils/monthly_plan.dart';
@@ -88,7 +89,17 @@ void main() {
     test('all goals produce full plans', () {
       for (final g in ['lose_weight', 'gain_weight', 'maintain_weight']) {
         for (final l in PlanLevel.values) {
-          expect(plan(l, goal: g).where((d) => !d.isRest).every((d) => d.exercises.isNotEmpty), isTrue, reason: '$g $l');
+          for (final age in [20, 50, 65]) {
+            for (final bmi in [22.0, 33.0]) {
+              for (final gender in ['male', 'female', 'other']) {
+                final p = generateMonthlyPlan(level: l, age: age, goal: g, bmi: bmi, gender: gender);
+                for (final d in p.where((d) => !d.isRest)) {
+                  expect(d.exercises.length, greaterThanOrEqualTo(l.baseExercisesPerDay),
+                      reason: '$g $l age $age bmi $bmi $gender day ${d.day}');
+                }
+              }
+            }
+          }
         }
       }
     });
@@ -125,6 +136,105 @@ void main() {
       p.startMonthlyPlan();
       p.reset();
       expect(p.monthlyStarted, isFalse);
+    });
+  });
+
+  group('level-first selection', () {
+    test('heavy days always include advanced work, light days never go to advanced', () {
+      for (final d in plan(PlanLevel.heavy).where((d) => !d.isRest)) {
+        expect(d.exercises.any((e) => e.level == 'beginner'), isFalse, reason: 'day ${d.day}');
+      }
+      for (final d in plan(PlanLevel.heavy).where((d) => !d.isRest)) {
+        expect(d.exercises.any((e) => e.level == 'advanced'), isTrue, reason: 'day ${d.day}');
+      }
+      for (final d in plan(PlanLevel.light).where((d) => !d.isRest)) {
+        expect(d.exercises.any((e) => e.level == 'advanced'), isFalse, reason: 'day ${d.day}');
+      }
+    });
+
+    test('exact-level exercises come before other levels', () {
+      final d = plan(PlanLevel.moderate).firstWhere((d) => !d.isRest);
+      expect(d.exercises.first.level, 'intermediate');
+    });
+
+    test('repeated body-part days rotate exercises (not the same list every time)', () {
+      final days = plan(PlanLevel.moderate).where((d) => !d.isRest).toList();
+      final firstLists = days.map((d) => d.exercises.map((e) => e.name).join(',')).toSet();
+      expect(firstLists.length, greaterThan(days.length ~/ 2));
+    });
+
+    test('gender emphasis matches "Your Plan Today" (male adds chest for lose_weight)', () {
+      final male = generateMonthlyPlan(level: PlanLevel.moderate, age: 28, goal: 'lose_weight', bmi: 22, gender: 'male');
+      final other = generateMonthlyPlan(level: PlanLevel.moderate, age: 28, goal: 'lose_weight', bmi: 22);
+      bool hasChest(List<PlanDay> p) => p.expand((d) => d.exercises).any((e) => e.bodyPart == 'chest');
+      expect(hasChest(male), isTrue);
+      expect(hasChest(other), isFalse);
+    });
+  });
+
+  group('workout content', () {
+    test('workout days never use stretches as main exercises', () {
+      for (final l in PlanLevel.values) {
+        for (final g in ['lose_weight', 'gain_weight', 'maintain_weight']) {
+          final all = plan(l, goal: g).expand((d) => d.exercises);
+          expect(all.any(isStretch), isFalse, reason: '$l $g');
+        }
+      }
+    });
+  });
+
+  group('estimates', () {
+    test('minutes follow the timer: exercises x 3 sets x (work + rest)', () {
+      expect(estimatedMinutes(PlanLevel.moderate, 5), 15); // 5*3*(40+20)=900s
+      expect(estimatedMinutes(PlanLevel.light, 4), 11); // 4*3*(25+30)=660s
+    });
+
+    test('kcal scales with body weight (MET x kg x hours)', () {
+      expect(estimatedKcal(PlanLevel.light, 30, 70), 98); // 2.8*70*0.5
+      expect(estimatedKcal(PlanLevel.heavy, 30, 90), greaterThan(estimatedKcal(PlanLevel.heavy, 30, 60)));
+    });
+
+    test('rest days have gentle stretches to suggest', () {
+      final list = recoveryStretches(age: 30);
+      expect(list, isNotEmpty);
+      expect(list.every((e) => e.lowImpact && isStretch(e)), isTrue);
+    });
+  });
+
+  group('persistence', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('progress and level survive an app restart', () async {
+      final a = ExerciseProvider();
+      a.chooseMonthlyLevel(PlanLevel.heavy);
+      a.completeMonthlyDay(1);
+      a.completeMonthlyDay(2);
+      await pumpEventQueue();
+
+      final b = ExerciseProvider();
+      await b.loadPersistedMonthlyPlan();
+      expect(b.chosenLevel, PlanLevel.heavy);
+      expect(b.monthlyStarted, isTrue);
+      expect(b.monthlyCompleted, {1, 2});
+    });
+
+    test('reset (sign-out) also clears what was saved', () async {
+      final a = ExerciseProvider();
+      a.completeMonthlyDay(1);
+      await pumpEventQueue();
+      a.reset();
+      await pumpEventQueue();
+
+      final b = ExerciseProvider();
+      await b.loadPersistedMonthlyPlan();
+      expect(b.monthlyStarted, isFalse);
+      expect(b.monthlyCompleted, isEmpty);
+    });
+
+    test('completing a day starts the plan automatically', () {
+      final p = ExerciseProvider();
+      p.completeMonthlyDay(1);
+      expect(p.monthlyStarted, isTrue);
     });
   });
 }

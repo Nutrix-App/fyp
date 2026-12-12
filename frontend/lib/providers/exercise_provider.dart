@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/exercise_data.dart';
 import '../utils/monthly_plan.dart';
@@ -58,11 +59,19 @@ class ExerciseProvider extends ChangeNotifier {
   List<CustomPlan> get customPlans => List.unmodifiable(_customPlans);
 
   // --- Monthly plan (30 days) ------------------------------------------
+  // Unlike challenges/custom plans, this survives an app restart
+  // (shared_preferences, same fire-and-forget pattern as the dark-theme
+  // setting) because it's a month-long commitment. Cleared by [reset].
+  static const _kLevelKey = 'nutrix_monthly_plan_level';
+  static const _kStartedKey = 'nutrix_monthly_plan_started_at';
+  static const _kDoneKey = 'nutrix_monthly_plan_done';
+
   // [chosenLevel] null = follow the app's suggestion (auto). Set = user override.
   PlanLevel? _chosenLevel;
   PlanLevel? get chosenLevel => _chosenLevel;
 
   DateTime? _monthlyStartedAt;
+  DateTime? get monthlyStartedAt => _monthlyStartedAt;
   bool get monthlyStarted => _monthlyStartedAt != null;
 
   final Set<int> _monthlyCompleted = {};
@@ -77,23 +86,69 @@ class ExerciseProvider extends ChangeNotifier {
     _chosenLevel = level;
     _monthlyStartedAt = null;
     _monthlyCompleted.clear();
-    notifyListeners();
+    _changedMonthly();
   }
 
   void startMonthlyPlan() {
-    _monthlyStartedAt ??= DateTime.now();
-    notifyListeners();
+    if (_monthlyStartedAt != null) return;
+    _monthlyStartedAt = DateTime.now();
+    _changedMonthly();
   }
 
+  /// Marks [day] done. Starting a workout from a not-yet-started plan
+  /// starts the plan too.
   void completeMonthlyDay(int day) {
+    _monthlyStartedAt ??= DateTime.now();
     _monthlyCompleted.add(day);
-    notifyListeners();
+    _changedMonthly();
   }
 
   void restartMonthlyPlan() {
     _monthlyStartedAt = null;
     _monthlyCompleted.clear();
+    _changedMonthly();
+  }
+
+  void _changedMonthly() {
     notifyListeners();
+    _saveMonthly();
+  }
+
+  Future<void> _saveMonthly() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_chosenLevel == null) {
+        await prefs.remove(_kLevelKey);
+      } else {
+        await prefs.setString(_kLevelKey, _chosenLevel!.name);
+      }
+      if (_monthlyStartedAt == null) {
+        await prefs.remove(_kStartedKey);
+      } else {
+        await prefs.setInt(_kStartedKey, _monthlyStartedAt!.millisecondsSinceEpoch);
+      }
+      await prefs.setStringList(_kDoneKey, _monthlyCompleted.map((d) => '$d').toList());
+    } catch (_) {
+      // shared_preferences unavailable (some test environments) — keep in-memory state.
+    }
+  }
+
+  /// Restores the saved monthly plan — call once at startup (main.dart).
+  Future<void> loadPersistedMonthlyPlan() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final levelName = prefs.getString(_kLevelKey);
+      final started = prefs.getInt(_kStartedKey);
+      final done = prefs.getStringList(_kDoneKey) ?? const [];
+      _chosenLevel = PlanLevel.values.where((l) => l.name == levelName).firstOrNull;
+      _monthlyStartedAt = started == null ? null : DateTime.fromMillisecondsSinceEpoch(started);
+      _monthlyCompleted
+        ..clear()
+        ..addAll(done.map(int.tryParse).whereType<int>());
+      notifyListeners();
+    } catch (_) {
+      // Nothing saved / unavailable — start fresh.
+    }
   }
 
   bool isStarted(String challengeId) => _challengeProgress.containsKey(challengeId);
@@ -137,5 +192,6 @@ class ExerciseProvider extends ChangeNotifier {
     _monthlyStartedAt = null;
     _monthlyCompleted.clear();
     notifyListeners();
+    _saveMonthly(); // sign-out / account deletion must not leak to the next user
   }
 }
