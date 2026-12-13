@@ -3,6 +3,7 @@ const { body } = require('express-validator');
 const {
   getMe,
   updateSetup,
+  updateBirthday,
   deleteMe,
   changeEmail,
   changePassword,
@@ -12,6 +13,15 @@ const { MAX_PHOTO_BYTES } = require('../models/ProfilePhoto');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
 const { uploadSinglePhoto } = require('../middleware/upload');
+const { dateOfBirthError } = require('../utils/age');
+
+// "YYYY-MM-DD", a real date, not in the future, age 1-120.
+const dateOfBirthRule = (field) =>
+  field.custom((value) => {
+    const error = dateOfBirthError(value);
+    if (error) throw new Error(error);
+    return true;
+  });
 
 const router = express.Router();
 
@@ -28,6 +38,7 @@ router.put(
   [
     body('gender').optional().isIn(['male', 'female', 'other']),
     body('age').optional().isInt({ min: 1, max: 120 }),
+    dateOfBirthRule(body('dateOfBirth').optional({ values: 'null' })),
     body('height').optional().isFloat({ min: 1 }),
     body('weight').optional().isFloat({ min: 1 }),
     body('activityLevel').optional().isIn(['sedentary', 'light', 'moderate', 'active']),
@@ -39,6 +50,8 @@ router.put(
 );
 
 router.delete('/me', protect, deleteMe);
+
+router.put('/birthday', protect, [dateOfBirthRule(body('dateOfBirth'))], validateRequest, updateBirthday);
 
 router.put(
   '/email',

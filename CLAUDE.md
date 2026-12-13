@@ -3963,8 +3963,8 @@ Backend **201/201 pass**.
 - [x] **Profile photo local-only** — ho gaya (2026-12-14), ab MongoDB mein save hoti hai
       (dekho "Profile Photo — MongoDB Mein Save"). `MealLog.imageUrl` abhi bhi populate
       nahi hota (khane ki photos save nahi hotin).
-- [ ] **"Export Personal Data"** (Account & Security) — abhi `_comingSoon()`
-      snackbar hai, real export endpoint/feature nahi.
+- [x] **"Export Personal Data"** — ho gaya (2026-12-14) as **Export Report** (PDF,
+      download + email). Dekho "Export Report — Diet PDF" section. Diseases abhi nahi.
 - [ ] **Terms & Conditions / Privacy Policy** — placeholder text hai
       (`legal_document_screen.dart`), real/reviewed legal copy chahiye.
 - [x] **NutriBot `APP_FEATURES_KNOWLEDGE` outdated** — ho gaya (2026-12-13), Barcode
@@ -4022,6 +4022,11 @@ Backend **201/201 pass**.
       purane naam/calories hain** (jaise "Spicy Beef and Millet" = "Chicken Karahi
       Style Mix"). Saath mein: 37 rows jin ki calories macros se kam hain, Samosa
       577 kcal, 1,322 bina source — report mein disclose.
+- [ ] **Diseases / health conditions (diabetes, BP) — DECIDE AAKHIR MEIN.** User ka
+      faisla (2026-12-14): abhi skip; end pe decide karna hai kaise collect hon
+      (meri tajweez: Profile ka "Add Condition" checklist — Diabetes / High BP /
+      Low BP / Other). Export Report PDF abhi bina diseases ke banegi; decide hone
+      ke baad PDF mein add karni hain.
 - [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
       QA + FYP report ke liye final evaluation numbers.
 
@@ -4593,3 +4598,101 @@ mein, Cloudinary nahi (koi naya account/key nahi chahiye).
   wapas (`image/jpeg`, `nosniff`) → SVG 400 → account delete → Atlas mein bina user
   wali photo 0.
 - Asli phone pe camera/gallery se upload abhi test nahi hua (D items).
+
+## Date of Birth + Birthday Wish
+
+**Ho gaya (2026-12-14), abhi commit nahi hua.** Setup ab typed "AGE" ki jagah
+**DATE OF BIRTH** poochta hai; umar har saal khud barhti hai, aur birthday pe
+wish milti hai.
+
+- **Backend:**
+  - `User.dateOfBirth` (Date, default null). Naya `utils/age.js`:
+    `parseDateOnly` ("YYYY-MM-DD", galat tareekh jaise 2001-02-30 → null),
+    `ageFromDob` (PKT "aaj" se; 29 Feb wale ki umar 1 Mar ko barhti hai),
+    `effectiveAge(user)` (DOB ho to us se, warna purana `age`), `dateOfBirthError`.
+  - `PUT /api/users/setup` optional `dateOfBirth` leta hai — diya ho to wahi
+    jeetta hai, typed `age` ignore. Naya `PUT /api/users/birthday`
+    `{dateOfBirth}`. Validation: future nahi, umar 1-120.
+  - Responses (`getMe`/`updateSetup`/`changeEmail`/`updateBirthday`) ek shared
+    `toUserResponse()` se: `age` = effective age, `dateOfBirth` = "YYYY-MM-DD" ya null.
+  - `healthMetrics.goalsForUser` (Insights) effective age use karta hai;
+    `applyProfileFields` har save pe `age` DOB se refresh karta hai.
+  - NutriBot: DOB saved ho to chat se age badalna mana —
+    "Your age is worked out from your date of birth... edit your Birthday in
+    Profile." (English / Roman Urdu). `APP_FEATURES_KNOWLEDGE` birthday batata hai.
+  - Purane age-only accounts waise hi chalte hain.
+- **Flutter:**
+  - `lib/utils/birthday.dart` — `ageOn`, `isBirthdayOn` (29 Feb → 28 Feb
+    non-leap saal mein), `nextBirthdayWishAt` (birthday pe 9:00),
+    `dateOfBirthError`, `formatDateOfBirth` ("14 Dec 2000"), `firstNameOf`.
+  - `widgets/date_of_birth_picker.dart` — `DateOfBirthPicker` typedef +
+    `showDateOfBirthPicker` (year-list se khulta hai, umar 1-120 range).
+    Setup aur Profile dono injectable picker lete hain (tests fake dete hain).
+  - **Setup:** read-only "DATE OF BIRTH" field (`AppTextField` mein naye
+    `readOnly`/`onTap`), progress mein count, 13 se kam umar pe wahi minor notice.
+    Complete Setup → `dateOfBirth` backend ko, phir notification permission
+    ek dafa maang kar birthday wish schedule.
+  - **Profile:** "Birthday" row (date ya "Add your birthday") → picker →
+    `updateBirthday` → profile update + wish schedule (permission ke saath).
+    Notifications blocked hon to "Birthday saved, but notifications are off...".
+  - **Home:** getMe ke baad `syncBirthday` (bina prompt) — har app-open pe
+    phone ki wish account se match. Birthday wale din Home pe "Happy
+    Birthday, {first name}!" card (cake icon).
+  - **Notification:** `ReminderNotifications.scheduleBirthday()`, id **1000**,
+    yearly (`DateTimeComponents.dateAndTime`); 29 Feb wala ek dafa schedule hota
+    hai (28 Feb non-leap mein) aur app khulne pe agla saal lag jata hai.
+    `scheduleAll` ab sirf meal-reminder ids 0-19 cancel karta hai (pehle
+    `cancelAll` tha, jo wish bhi mita deta). Sign-out/delete → `cancelAll` sab saaf.
+- **Tests:** Node `tests/birthday.routes.test.js` (14) → **297 pass**. Flutter:
+  `birthday_test.dart`, `user_service_test` (+4), `reminders_provider_test` (+4),
+  `profile_screen_test` (+5), `home_screen_test` (+4), `user_setup_screen_test`
+  (age tests DOB picker pe rewrite, +3) → **683 pass**, analyze clean.
+- **Live check (Atlas):** setup DOB 2000-12-14 + typed age 99 → age 26 (aaj
+  birthday); future aur 2001-02-30 → 400; birthday 1990-06-01 → age 36;
+  Insights calorie goal age 36 se (1774); account delete → 401.
+- Asli phone pe birthday notification abhi test nahi hui (D items).
+
+## Export Report — Diet PDF (Download + Email)
+
+**Ho gaya (2026-12-14), abhi commit nahi hua.** Account & Security ka purana
+"Export Personal Data" (coming soon) ab **Export Report** hai; Profile pe bhi
+ek "Export Report" row hai.
+
+- **User ke faisle (2026-12-14):** periods Last 7 days / Last 30 days / Last
+  12 months. **Month/year ki shart pehli logged meal se** (account banne se
+  nahi): month = kam-az-kam 30 din ki history (pehli meal ka din aur aaj dono
+  shamil), year = 365. **Week hamesha** milta hai (bina meals ke bhi). Koi meal
+  na ho to month/year pe "You haven't logged any meals yet...". **Download +
+  Email dono.** **Diseases (diabetes/BP) abhi nahi** — end pe decide (Pending
+  Items mein).
+- **Backend:** PDF server pe banti hai (dono raste same file) — `pdfkit`
+  **0.20.x** (0.21 ka fontkit 3 sirf ES module hai, Jest load nahi kar pata).
+  - `services/reportService.js`: `historyError()`, `buildReport()` (pure —
+    profile, age (DOB se), BMI, goals (`goalsForUser`), totals, average per
+    logged day, days over goal, meal-type split, top 10 foods (naam case/space
+    ignore), day by day, year mein month by month, har meal PKT time ke saath),
+    `prepareReport()` (DB se), `renderReportPdf()` (A4, green header, tables
+    har page pe header ke saath, footer "estimates, not medical advice" +
+    page numbers; Latin-1 se bahar ke characters "?" ban jate hain).
+  - `GET /api/reports/export?period=week|month|year` → `application/pdf`,
+    `Content-Disposition: attachment; filename="NutriX_Report_Last_7_days_<date>.pdf"`.
+  - `POST /api/reports/email {period}` → sirf **account ki apni email** pe
+    (request ka koi `to` ignore), `sendEmail` ab `attachments` leta hai.
+    SMTP fail → 502 "...use Download instead". Limit: 5 emails/hour per IP
+    (`reportEmailLimiter`).
+  - Kam history → **422** + message; galat period → 400.
+- **Flutter:** `services/report_service.dart` (`ReportPeriod`, `downloadReport`,
+  `emailReport`, 60s timeout), `screens/export_report_screen.dart` (period
+  cards, "What's inside", error banner, Download PDF + Email to me, ek waqt
+  mein ek action). Download → **`share_plus`** share menu (Files/Drive/
+  WhatsApp mein save ya bhejna); injectable `ReportSaver` tests ke liye.
+  NutriBot `APP_FEATURES_KNOWLEDGE` mein bhi.
+- **Tests:** Node `tests/reports.routes.test.js` (20) → **317 pass**. Flutter
+  `services/report_service_test.dart` (5), `export_report_screen_test.dart` (7),
+  Account & Security + Profile tests → **696 pass**, analyze clean.
+- **Live check (Atlas):** bina meals month → "haven't logged any meals";
+  2 meals ke baad week → 200 PDF (rendered aur dekha), month/year → 422
+  "(1 day)". Isi check mein lambi email profile mein overlap ho rahi thi —
+  rows ab text ke hisaab se lambi hoti hain. **Asli email send live test
+  nahi kiya** (throwaway account ka address fake tha) — apne account se
+  "Email to me" try karna hai; phone pe share menu bhi (D items).

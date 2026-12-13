@@ -8,6 +8,7 @@ const chatRoutes = require('./routes/chatRoutes');
 const foodRoutes = require('./routes/foodRoutes');
 const exerciseRoutes = require('./routes/exerciseRoutes');
 const reminderRoutes = require('./routes/reminderRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 
 // Express app construction only — no server start, no DB connect. Lets
 // tests `require('./app')` and drive it with supertest against an
@@ -34,5 +35,6 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/foods', foodRoutes);
 app.use('/api/exercise', exerciseRoutes);
 app.use('/api/reminders', reminderRoutes);
+app.use('/api/reports', reportRoutes);
 
 module.exports = app;

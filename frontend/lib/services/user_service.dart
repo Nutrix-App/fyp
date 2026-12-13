@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
+import '../utils/birthday.dart' show parseDateOnly, toDateOnlyString;
 import 'auth_service.dart' show AuthException;
 
 /// Mirrors the `user` object `backend/controllers/userController.js`
@@ -19,6 +20,7 @@ class UserProfileData {
     required this.email,
     this.gender,
     this.age,
+    this.dateOfBirth,
     this.heightCm,
     this.weightKg,
     this.activityLevel,
@@ -32,6 +34,9 @@ class UserProfileData {
   final String email;
   final String? gender;
   final int? age;
+
+  /// Null for accounts that only typed an age at setup.
+  final DateTime? dateOfBirth;
   final double? heightCm;
   final double? weightKg;
   final String? activityLevel;
@@ -46,6 +51,7 @@ class UserProfileData {
       email: json['email'] as String? ?? '',
       gender: json['gender'] as String?,
       age: (json['age'] as num?)?.toInt(),
+      dateOfBirth: parseDateOnly(json['dateOfBirth']),
       heightCm: (json['height'] as num?)?.toDouble(),
       weightKg: (json['weight'] as num?)?.toDouble(),
       activityLevel: json['activityLevel'] as String?,
@@ -80,6 +86,7 @@ class UserService {
     required String token,
     String? gender,
     int? age,
+    DateTime? dateOfBirth,
     double? height,
     double? weight,
     String? activityLevel,
@@ -93,12 +100,25 @@ class UserService {
       body: {
         if (gender != null) 'gender': gender,
         if (age != null) 'age': age,
+        if (dateOfBirth != null) 'dateOfBirth': toDateOnlyString(dateOfBirth),
         if (height != null) 'height': height,
         if (weight != null) 'weight': weight,
         if (activityLevel != null) 'activityLevel': activityLevel,
         if (goal != null) 'goal': goal,
         if (targetWeight != null) 'targetWeight': targetWeight,
       },
+    );
+    return UserProfileData.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  /// `PUT /api/users/birthday` — add or change the date of birth (Profile).
+  /// The backend works the age out from it.
+  Future<UserProfileData> updateBirthday({required String token, required DateTime dateOfBirth}) async {
+    final json = await _send(
+      'PUT',
+      '/api/users/birthday',
+      token: token,
+      body: {'dateOfBirth': toDateOnlyString(dateOfBirth)},
     );
     return UserProfileData.fromJson(json['user'] as Map<String, dynamic>);
   }

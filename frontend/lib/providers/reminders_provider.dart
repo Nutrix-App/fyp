@@ -193,6 +193,24 @@ class RemindersProvider extends ChangeNotifier {
     );
   }
 
+  /// Schedules (or, for a null [dateOfBirth], cancels) the yearly birthday
+  /// wish on this phone. With [askPermission] it first asks for permission
+  /// to show notifications (used when the user just entered the date) and
+  /// returns false if the phone blocks them; otherwise it never prompts.
+  Future<bool> syncBirthday({
+    required DateTime? dateOfBirth,
+    required String name,
+    bool askPermission = false,
+  }) async {
+    final allowed = askPermission && dateOfBirth != null ? await _askPermission() : true;
+    try {
+      await _notifications?.scheduleBirthday(dateOfBirth: dateOfBirth, name: name);
+    } catch (e) {
+      debugPrint('Could not schedule the birthday notification: $e');
+    }
+    return allowed;
+  }
+
   /// Sign-out / account deletion: forget this user's reminders and stop
   /// their notifications on this phone.
   Future<void> reset() async {

@@ -25,6 +25,7 @@ import 'package:nutrix/widgets/weekly_consistency_card.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
+import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 import 'support/tiny_image.dart';
@@ -122,13 +123,14 @@ void main() {
     // can't perturb the assertions in most tests — the section itself is
     // covered by its own test below and insights_screen_test.dart.
     List<Map<String, dynamic>> insights = const [],
+    RemindersProvider? reminders,
   }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => ExerciseProvider()),
-      ChangeNotifierProvider(create: (_) => RemindersProvider()),
+      ChangeNotifierProvider(create: (_) => reminders ?? RemindersProvider()),
       ChangeNotifierProvider(
         create: (_) => InsightsProvider(
           service: fakeInsightsService(insights: insights),
@@ -152,6 +154,7 @@ void main() {
     MealService? mealService,
     FakeTokenStorage? tokenStorage,
     List<Map<String, dynamic>> insights = const [],
+    RemindersProvider? reminders,
   }) async {
     tester.view.physicalSize = const Size(400, 1600);
     tester.view.devicePixelRatio = 1.0;
@@ -163,6 +166,7 @@ void main() {
         mealService: mealService,
         tokenStorage: tokenStorage,
         insights: insights,
+        reminders: reminders,
       ),
     );
     await tester.pumpAndSettle();
@@ -533,6 +537,53 @@ void main() {
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
       expect(photos.fetches, 1);
+    });
+
+    UserService userWithDob(String? dob) => fakeUserService(
+      initial: {
+        'id': '1',
+        'name': 'Scheeza Ahmad',
+        'email': 'scheeza.wellness@email.com',
+        'dateOfBirth': dob,
+        'isSetupComplete': true,
+      },
+    );
+
+    String dobString(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    testWidgets('on the user\'s birthday Home shows a birthday card', (tester) async {
+      final now = DateTime.now();
+      await pumpTall(tester, userService: userWithDob(dobString(DateTime(now.year - 25, now.month, now.day))));
+
+      expect(find.byKey(const Key('birthday-card')), findsOneWidget);
+      expect(find.text('Happy Birthday, Scheeza!'), findsOneWidget);
+    });
+
+    testWidgets('on other days there is no birthday card', (tester) async {
+      final notToday = DateTime.now().add(const Duration(days: 2));
+      await pumpTall(tester, userService: userWithDob(dobString(DateTime(notToday.year - 25, notToday.month, notToday.day))));
+      expect(find.text("Today's Meals"), findsOneWidget);
+      expect(find.byKey(const Key('birthday-card')), findsNothing);
+    });
+
+    testWidgets('without a date of birth there is no birthday card', (tester) async {
+      await pumpTall(tester, userService: userWithDob(null));
+      expect(find.text("Today's Meals"), findsOneWidget);
+      expect(find.byKey(const Key('birthday-card')), findsNothing);
+    });
+
+    testWidgets('keeps the phone\'s birthday wish in step with the account, without a prompt', (tester) async {
+      final phone = FakeReminderNotifications();
+      await pumpTall(
+        tester,
+        userService: userWithDob('2000-12-14'),
+        reminders: RemindersProvider(notifications: phone),
+      );
+
+      expect(phone.birthday!.dateOfBirth, DateTime(2000, 12, 14));
+      expect(phone.birthday!.name, 'Scheeza Ahmad');
+      expect(phone.permissionRequests, 0);
     });
 
     testWidgets('no saved photo: initials stay', (tester) async {

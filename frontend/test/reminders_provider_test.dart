@@ -116,6 +116,50 @@ void main() {
     expect(server.reads, 2); // loads again for the next account
   });
 
+  group('birthday wish', () {
+    test('Home sync schedules it without asking for permission', () async {
+      final ok = await provider.syncBirthday(dateOfBirth: DateTime(2000, 12, 14), name: 'Jane Doe');
+
+      expect(ok, isTrue);
+      expect(phone.permissionRequests, 0);
+      expect(phone.birthday!.dateOfBirth, DateTime(2000, 12, 14));
+      expect(phone.birthday!.name, 'Jane Doe');
+    });
+
+    test('asks for permission when the user just entered the date', () async {
+      phone.permissionGranted = false;
+
+      final ok = await provider.syncBirthday(
+        dateOfBirth: DateTime(2000, 12, 14),
+        name: 'Jane',
+        askPermission: true,
+      );
+
+      expect(ok, isFalse);
+      expect(phone.permissionRequests, 1);
+      expect(phone.birthday!.dateOfBirth, DateTime(2000, 12, 14)); // still scheduled for later
+    });
+
+    test('no date of birth cancels it and never asks', () async {
+      await provider.syncBirthday(dateOfBirth: DateTime(2000, 12, 14), name: 'Jane');
+      final ok = await provider.syncBirthday(dateOfBirth: null, name: 'Jane', askPermission: true);
+
+      expect(ok, isTrue);
+      expect(phone.permissionRequests, 0);
+      expect(phone.birthday!.dateOfBirth, isNull);
+    });
+
+    test('rebuilding meal reminders leaves it alone; reset removes it', () async {
+      await provider.syncBirthday(dateOfBirth: DateTime(2000, 12, 14), name: 'Jane');
+      await provider.load();
+      await provider.setEnabled(provider.reminders.first.id, true);
+      expect(phone.birthday, isNotNull);
+
+      await provider.reset();
+      expect(phone.birthday, isNull);
+    });
+  });
+
   test('formatReminderTime handles midnight and noon', () {
     expect(formatReminderTime(0, 5), '12:05 AM');
     expect(formatReminderTime(12, 0), '12:00 PM');

@@ -5,6 +5,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/meal_reminder.dart';
+import '../utils/birthday.dart';
 
 /// Shows the daily meal reminders as phone notifications. An interface so
 /// widget tests use a fake instead of the real plugin (which needs a
@@ -18,9 +19,20 @@ abstract class ReminderNotifications {
   /// enabled reminder in [reminders].
   Future<void> scheduleAll(List<MealReminder> reminders);
 
-  /// Removes every scheduled reminder (sign-out / account deletion).
+  /// Schedules the yearly birthday wish for [dateOfBirth] (9:00 on the
+  /// birthday), replacing any earlier one. Null cancels it.
+  Future<void> scheduleBirthday({required DateTime? dateOfBirth, required String name});
+
+  /// Removes every scheduled notification, meal reminders and the birthday
+  /// wish (sign-out / account deletion).
   Future<void> cancelAll();
 }
+
+/// Meal reminders use notification ids 0..19 (the backend allows at most 20
+/// reminders); the birthday wish has its own id so rebuilding the meal
+/// reminders never removes it.
+const maxReminderNotifications = 20;
+const birthdayNotificationId = 1000;
 
 /// Real notifications via flutter_local_notifications, on Android and iOS
 /// only. On web and desktop every call does nothing.
@@ -37,6 +49,16 @@ class LocalReminderNotifications implements ReminderNotifications {
       _channelId,
       'Meal reminders',
       channelDescription: 'Daily reminders to log your meals',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(),
+  );
+  static const _birthdayDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'birthday',
+      'Birthday wishes',
+      channelDescription: 'A wish from NutriX on your birthday',
       importance: Importance.high,
       priority: Priority.high,
     ),
@@ -86,8 +108,11 @@ class LocalReminderNotifications implements ReminderNotifications {
   Future<void> scheduleAll(List<MealReminder> reminders) async {
     if (!_supported) return;
     await _ensureInitialized();
-    await _plugin.cancelAll();
-    final enabled = reminders.where((r) => r.enabled).toList();
+    // Only the meal-reminder ids, so the birthday wish stays scheduled.
+    for (var id = 0; id < maxReminderNotifications; id++) {
+      await _plugin.cancel(id: id);
+    }
+    final enabled = reminders.where((r) => r.enabled).take(maxReminderNotifications).toList();
     for (var i = 0; i < enabled.length; i++) {
       final r = enabled[i];
       await _plugin.zonedSchedule(
@@ -102,6 +127,27 @@ class LocalReminderNotifications implements ReminderNotifications {
         matchDateTimeComponents: DateTimeComponents.time, // repeats daily
       );
     }
+  }
+
+  @override
+  Future<void> scheduleBirthday({required DateTime? dateOfBirth, required String name}) async {
+    if (!_supported) return;
+    await _ensureInitialized();
+    await _plugin.cancel(id: birthdayNotificationId);
+    if (dateOfBirth == null) return;
+    final at = nextBirthdayWishAt(dateOfBirth, DateTime.now());
+    await _plugin.zonedSchedule(
+      id: birthdayNotificationId,
+      title: 'Happy Birthday, ${firstNameOf(name)}!',
+      body: 'Wishing you a healthy and happy year ahead. From all of us at NutriX.',
+      scheduledDate: tz.TZDateTime(tz.local, at.year, at.month, at.day, at.hour),
+      notificationDetails: _birthdayDetails,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      // Repeats every year on the same date. A 29 February birthday is
+      // scheduled once (28 Feb in other years); the app reschedules it
+      // every time it opens, so it moves on to the next year by itself.
+      matchDateTimeComponents: isLeapDayBirthday(dateOfBirth) ? null : DateTimeComponents.dateAndTime,
+    );
   }
 
   @override

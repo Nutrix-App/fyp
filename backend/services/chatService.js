@@ -2,6 +2,7 @@ const MealLog = require('../models/MealLog');
 const { searchManualFoods } = require('../utils/foodSearch');
 const { pktDayRange, todayInPkt, pktDateStringFor, PKT_OFFSET_MS } = require('../utils/pktDate');
 const { applyProfileFields } = require('../utils/applyProfileFields');
+const { effectiveAge } = require('../utils/age');
 const geminiClient = require('./geminiClient');
 
 // ---------------------------------------------------------------------------
@@ -277,7 +278,13 @@ const formatProfileValue = (field, value) => {
 /// `{valid: false, field, oldValue, attemptedValue, reason}` — never
 /// throws (an unrecognized field is just an invalid result, not an error).
 const validateProfileUpdate = (field, rawValue, user) => {
-  const oldValue = field ? (user[field] ?? null) : null;
+  const oldValue = field === 'age' ? effectiveAge(user) : field ? (user[field] ?? null) : null;
+
+  // With a date of birth saved, the age is worked out from it every year,
+  // so a typed age would just be overwritten — point them to Birthday.
+  if (field === 'age' && user.dateOfBirth) {
+    return { valid: false, field, oldValue, attemptedValue: rawValue, reason: 'comes from your date of birth', fromDob: true };
+  }
 
   if (!field || !UPDATABLE_FIELDS.includes(field)) {
     return { valid: false, field, oldValue: null, attemptedValue: rawValue, reason: "field wasn't recognized" };
@@ -351,10 +358,16 @@ const confirmationPromptMessage = (v, lang = 'roman') => {
     : `Confirm karein: **${label}** ko **${from}** se **${to}** update karna chahte hain? ("haan" ya "nahi" bolein)`;
 };
 
-const rejectionMessage = (v, lang = 'roman') =>
-  lang === 'en'
+const rejectionMessage = (v, lang = 'roman') => {
+  if (v.fromDob) {
+    return lang === 'en'
+      ? 'Your age is worked out from your date of birth, so it updates by itself. To change it, edit your Birthday in Profile.'
+      : 'Aap ki umar aap ki date of birth se khud calculate hoti hai. Badalni ho to Profile mein Birthday edit karein.';
+  }
+  return lang === 'en'
     ? `I couldn't make that change — ${profileFieldLabel(v.field)} ${v.reason}. Please try again with a valid value.`
     : `Yeh update nahi ho saka — ${profileFieldLabel(v.field)} ${v.reason}. Ek valid value ke sath dobara try karein.`;
+};
 
 const appliedMessage = (pending, lang = 'roman') => {
   const label = profileFieldLabel(pending.field);
@@ -455,7 +468,7 @@ const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
 - NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), explain app features, and (with the user's explicit confirmation) update their profile stats.
 - Exercise tab: a full home-workout feature (no equipment needed) — 6 sections: (1) Challenge Packages, 6 curated 30-day programs (Full Body Blast, Core Crusher, Upper Body Power, Fat Burner HIIT, Flexibility & Stretch, Beginner Kickstart) with day-by-day plans, start/progress tracking, and a rest day every 7th day; (2) "Your Plan Today" — a personalized daily plan derived from the user's own age/gender/goal (younger users get higher intensity, 25-40 moderate, 40+ lower-impact; weight-gain goals emphasize compound strength moves, weight-loss emphasizes HIIT/cardio); (3) Train by Body Part — 8 body parts (Abs, Arms, Chest, Back, Legs, Shoulders, Full Body, Cardio) each with Beginner/Intermediate/Advanced exercise lists; (4) each exercise has an instructions/common-mistakes/muscles-worked screen plus a guided timer (circular countdown, voice cues, rest periods) when started; (5) Train by Goal — Burn Fat/Build Muscle/Keep Fit curated workout lists; (6) Build Your Own Plan — pick body parts + difficulty + duration to generate (and save) a custom workout. There is also a 30-day Monthly Plan (Light/Moderate/Heavy, auto-suggested from activity level, BMI and age, changeable by the user) with the exact exercises for each day, shown on the Exercise tab and previewed on Home. All exercise data is a local, hardcoded, ACSM-guideline-based library — no backend/API involved.
-- Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override), theme, meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), account settings.`;
+- Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — downloaded through the phone's share menu or emailed to the account's email; the 30-day and 12-month reports need that much meal history counted from the first logged meal, the 7-day one always works), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), account settings.`;
 
 const REPLY_SYSTEM = `Tum NutriX ka nutrition-assistant ho — naam "NutriBot". User ka real data (jo unhone app mein log kiya hai) neeche context mein diya gaya hai.
 - **Language mirroring**: user jis language/script mein likhe — English, Roman-Urdu, Urdu script, ya kuch aur — usi mein reply do. Apni taraf se koi fixed language ya mix mat thoppo; sirf jab user khud Roman-Urdu/English mix karta ho tab tum bhi wahi mix karo.

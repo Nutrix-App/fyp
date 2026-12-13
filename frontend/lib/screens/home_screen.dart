@@ -16,6 +16,7 @@ import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/birthday.dart';
 import '../utils/health_metrics.dart';
 import '../utils/history_aggregation.dart';
 import '../utils/meal_aggregation.dart';
@@ -178,6 +179,14 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       unawaited(context.read<ExerciseProvider>().ensureLoaded());
       // Also re-schedules the phone's reminder notifications from the account.
       unawaited(context.read<RemindersProvider>().ensureLoaded());
+      // Keeps the yearly birthday wish on this phone in step with the
+      // account (no permission prompt here — Setup / Profile ask for it).
+      unawaited(
+        context.read<RemindersProvider>().syncBirthday(
+          dateOfBirth: profileData.dateOfBirth,
+          name: profileData.name,
+        ),
+      );
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -383,6 +392,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               ),
             ),
           ],
+          const _BirthdayCard(),
           if (data.achievementMessage != null) ...[
             const SizedBox(height: 16),
             Container(
@@ -626,6 +636,57 @@ class _GoalStat extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "Happy Birthday" card at the top of Home, shown only on the user's
+/// birthday (from the date of birth saved in Setup / Profile).
+class _BirthdayCard extends StatelessWidget {
+  const _BirthdayCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<ProfileProvider>().profile;
+    final dob = profile.dateOfBirth;
+    if (dob == null || !isBirthdayOn(dob, DateTime.now())) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Container(
+        key: const Key('birthday-card'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFFE11D74), Color(0xFFF59E0B)]),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 20,
+              backgroundColor: Colors.white24,
+              child: Icon(Icons.cake_rounded, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Happy Birthday, ${firstNameOf(profile.name)}!',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Wishing you a healthy and happy year ahead. Enjoy your day, a treat today is fine!',
+                    style: TextStyle(color: Colors.white, fontSize: 13, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

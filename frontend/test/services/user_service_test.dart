@@ -338,4 +338,75 @@ void main() {
       expect(imageMediaType(Uint8List.fromList('RIFF0000WEBPVP8 '.codeUnits)).mimeType, 'image/webp');
     });
   });
+
+  group('date of birth', () {
+    Map<String, dynamic> user({String? dob, int? age}) => {
+      'id': '1',
+      'name': 'Jane',
+      'email': 'jane@nutrix.com',
+      'age': age,
+      'dateOfBirth': dob,
+      'isSetupComplete': true,
+    };
+
+    test('getMe parses dateOfBirth as a date, null when missing or malformed', () async {
+      Future<DateTime?> parse(String? dob) async => (await serviceWith(
+        MockClient((_) async => http.Response(jsonEncode({'user': user(dob: dob)}), 200)),
+      ).getMe(token: 't')).dateOfBirth;
+
+      expect(await parse('2000-12-14'), DateTime(2000, 12, 14));
+      expect(await parse(null), isNull);
+      expect(await parse('14/12/2000'), isNull);
+    });
+
+    test('updateSetup sends dateOfBirth as YYYY-MM-DD', () async {
+      late http.Request sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return http.Response(jsonEncode({'user': user(dob: '2001-03-05', age: 25)}), 200);
+      });
+
+      await serviceWith(client).updateSetup(token: 't', gender: 'female', dateOfBirth: DateTime(2001, 3, 5));
+
+      final body = jsonDecode(sent.body) as Map<String, dynamic>;
+      expect(body['dateOfBirth'], '2001-03-05');
+      expect(body.containsKey('age'), isFalse);
+    });
+
+    test('updateBirthday PUTs /api/users/birthday and returns the profile', () async {
+      late http.Request sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return http.Response(jsonEncode({'user': user(dob: '1999-07-01', age: 27)}), 200);
+      });
+
+      final saved = await serviceWith(client).updateBirthday(token: 'jwt', dateOfBirth: DateTime(1999, 7, 1));
+
+      expect(sent.method, 'PUT');
+      expect(sent.url.toString(), 'http://localhost:5000/api/users/birthday');
+      expect(sent.headers['Authorization'], 'Bearer jwt');
+      expect(jsonDecode(sent.body), {'dateOfBirth': '1999-07-01'});
+      expect(saved.dateOfBirth, DateTime(1999, 7, 1));
+      expect(saved.age, 27);
+    });
+
+    test('updateBirthday surfaces the validation message on 400', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'message': 'Validation failed',
+            'errors': [
+              {'msg': 'Date of birth cannot be in the future'},
+            ],
+          }),
+          400,
+        ),
+      );
+
+      expect(
+        () => serviceWith(client).updateBirthday(token: 't', dateOfBirth: DateTime(2100, 1, 1)),
+        throwsA(isA<AuthException>().having((e) => e.message, 'message', 'Date of birth cannot be in the future')),
+      );
+    });
+  });
 }

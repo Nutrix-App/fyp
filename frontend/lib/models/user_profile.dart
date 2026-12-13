@@ -6,6 +6,7 @@ class UserProfile {
     required this.weightKg,
     required this.targetWeightKg,
     required this.age,
+    this.dateOfBirth,
     required this.gender,
     required this.activityLevel,
     required this.goal,
@@ -22,6 +23,10 @@ class UserProfile {
 
   // Collected during User Setup — needed for BMI/BMR calorie-goal math.
   final int age;
+
+  /// Null for accounts that only typed an age at setup. Drives the
+  /// birthday notification and Home's birthday card.
+  final DateTime? dateOfBirth;
   final String gender; // 'male' | 'female' | 'other', matches User.js
   final String activityLevel; // 'sedentary' | 'light' | 'moderate' | 'active'
   final String goal; // 'lose_weight' | 'maintain_weight' | 'gain_weight'
@@ -40,6 +45,8 @@ class UserProfile {
     double? weightKg,
     double? targetWeightKg,
     int? age,
+    DateTime? dateOfBirth,
+    bool clearDateOfBirth = false,
     String? gender,
     String? activityLevel,
     String? goal,
@@ -55,6 +62,7 @@ class UserProfile {
       weightKg: weightKg ?? this.weightKg,
       targetWeightKg: targetWeightKg ?? this.targetWeightKg,
       age: age ?? this.age,
+      dateOfBirth: clearDateOfBirth ? null : (dateOfBirth ?? this.dateOfBirth),
       gender: gender ?? this.gender,
       activityLevel: activityLevel ?? this.activityLevel,
       goal: goal ?? this.goal,

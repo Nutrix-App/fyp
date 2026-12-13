@@ -12,6 +12,7 @@ import '../widgets/initials_avatar.dart';
 import '../widgets/settings_row.dart';
 import 'change_email_screen.dart';
 import 'change_password_screen.dart';
+import 'export_report_screen.dart';
 import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
@@ -44,11 +45,6 @@ class AccountSecurityScreen extends StatelessWidget {
     );
   }
 
-  void _comingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature coming soon')),
-    );
-  }
 
   /// Genuinely clears Flutter's in-memory image cache (not a fake
   /// "coming soon" — this is a real, if modest, cache the app builds up
@@ -211,10 +207,10 @@ class AccountSecurityScreen extends StatelessWidget {
                   Divider(height: 1, color: AppColors.borderOf(context)),
                   SettingsRow(
                     icon: Icons.download_rounded,
-                    title: 'Export Personal Data',
-                    subtitle: 'Download a copy of your health logs',
+                    title: 'Export Report',
+                    subtitle: 'PDF of your diet: last 7 days, 30 days or 12 months',
                     trailing: const SettingsChevron(),
-                    onTap: () => _comingSoon(context, 'Exporting your data'),
+                    onTap: () => _push(context, ExportReportScreen(tokenStorage: tokenStorage)),
                   ),
                   Divider(height: 1, color: AppColors.borderOf(context)),
                   SettingsRow(

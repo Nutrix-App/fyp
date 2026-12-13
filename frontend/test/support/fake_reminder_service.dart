@@ -94,9 +94,20 @@ class FakeReminderNotifications implements ReminderNotifications {
     scheduled = reminders.where((r) => r.enabled).toList();
   }
 
+  /// The last [scheduleBirthday] call (null = never called).
+  ({DateTime? dateOfBirth, String name})? birthday;
+  int birthdayCalls = 0;
+
+  @override
+  Future<void> scheduleBirthday({required DateTime? dateOfBirth, required String name}) async {
+    birthdayCalls += 1;
+    birthday = (dateOfBirth: dateOfBirth, name: name);
+  }
+
   @override
   Future<void> cancelAll() async {
     cancelAllCalls += 1;
     scheduled = [];
+    birthday = null;
   }
 }

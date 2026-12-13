@@ -29,4 +29,13 @@ const analyzeLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { loginLimiter, forgotPasswordLimiter, analyzeLimiter };
+// 5 per hour per IP — each one sends a real email with a PDF attached.
+const reportEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: { message: 'Too many report emails. Please try again in an hour, or use Download.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { loginLimiter, forgotPasswordLimiter, analyzeLimiter, reportEmailLimiter };

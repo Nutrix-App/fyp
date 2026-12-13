@@ -51,7 +51,7 @@ void main() {
     // Two-Factor Authentication / Face ID-Biometrics removed 2026-08-22 — out of scope, no backend.
     expect(find.text('Two-Factor Authentication'), findsNothing);
     expect(find.text('Face ID / Biometrics'), findsNothing);
-    expect(find.text('Export Personal Data'), findsOneWidget);
+    expect(find.text('Export Report'), findsOneWidget);
     expect(find.text('Delete Account'), findsOneWidget);
   });
 
@@ -64,12 +64,13 @@ void main() {
     expect(find.text('CURRENT EMAIL'), findsOneWidget);
   });
 
-  testWidgets('Export Data shows a coming-soon snackbar', (tester) async {
+  testWidgets('Export Report opens the export screen', (tester) async {
     await pumpAndOpen(tester);
 
-    await tester.tap(find.text('Export Personal Data'));
-    await tester.pump();
-    expect(find.textContaining('coming soon'), findsOneWidget);
+    await tester.tap(find.text('Export Report'));
+    await tester.pumpAndSettle();
+    expect(find.text('PERIOD'), findsOneWidget);
+    expect(find.text('Download PDF'), findsOneWidget);
   });
 
   testWidgets('tapping Change Password navigates to that screen', (tester) async {

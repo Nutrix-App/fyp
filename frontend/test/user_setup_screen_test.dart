@@ -14,10 +14,26 @@ import 'package:nutrix/services/user_service.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
+import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 
 void main() {
+  // What the fake date-of-birth picker returns next (null = cancelled).
+  DateTime? nextPickedDob;
+  setUp(() => nextPickedDob = null);
+
+  // A date of birth that makes the user exactly [years] old today.
+  DateTime dobForAge(int years) => DateTime(DateTime.now().year - years, 1, 1);
+
+  Future<void> pickDob(WidgetTester tester, DateTime? dob) async {
+    nextPickedDob = dob;
+    await tester.tap(find.byKey(const Key('date-of-birth-field')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pickAge(WidgetTester tester, int years) => pickDob(tester, dobForAge(years));
+
   FakeTokenStorage loggedInTokenStorage() => FakeTokenStorage()..savedToken = 'test-token';
 
   // HomeScreen (navigated to right after a successful "Complete Setup")
@@ -35,6 +51,7 @@ void main() {
     UserService? userService,
     MealService? mealService,
     FakeTokenStorage? tokenStorage,
+    RemindersProvider? reminders,
   }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
@@ -42,7 +59,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       // HomeScreen (reached after completing setup) eager-loads insights.
       ChangeNotifierProvider(create: (_) => ExerciseProvider()),
-      ChangeNotifierProvider(create: (_) => RemindersProvider()),
+      ChangeNotifierProvider(create: (_) => reminders ?? RemindersProvider()),
       ChangeNotifierProvider(
         create: (_) => InsightsProvider(
           service: fakeInsightsService(insights: const []),
@@ -61,6 +78,7 @@ void main() {
                     userService: userService ?? fakeUserService(),
                     mealService: mealService ?? fakeMealService(),
                     tokenStorage: tokenStorage ?? loggedInTokenStorage(),
+                    dateOfBirthPicker: (_, _) async => nextPickedDob,
                   ),
                 ),
               ),
@@ -77,13 +95,14 @@ void main() {
     UserService? userService,
     MealService? mealService,
     FakeTokenStorage? tokenStorage,
+    RemindersProvider? reminders,
   }) async {
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      wrapPushed(userService: userService, mealService: mealService, tokenStorage: tokenStorage),
+      wrapPushed(userService: userService, mealService: mealService, tokenStorage: tokenStorage, reminders: reminders),
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
@@ -92,7 +111,7 @@ void main() {
   Future<void> goToStatsStep(WidgetTester tester) async {
     await tester.tap(find.text('Male'));
     await tester.pump();
-    await tester.enterText(find.byType(TextFormField).first, '25');
+    await pickAge(tester, 25);
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
   }
@@ -107,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('identity step shows gender options, age field, header', (tester) async {
+  testWidgets('identity step shows gender options, date-of-birth field, header', (tester) async {
     await pumpTallAndOpen(tester);
 
     expect(find.text('Step 1 of 3'), findsOneWidget);
@@ -116,27 +135,40 @@ void main() {
     expect(find.text('Female'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
     expect(find.byType(TextFormField), findsOneWidget);
+    expect(find.text('DATE OF BIRTH'), findsOneWidget);
     expect(find.text('Next Step'), findsOneWidget);
   });
 
-  testWidgets('age field strips a typed decimal point, keeping only digits', (tester) async {
+  testWidgets('tapping the date-of-birth field opens the picker and shows the picked date', (
+    tester,
+  ) async {
     await pumpTallAndOpen(tester);
 
-    await tester.enterText(find.byType(TextFormField).first, '2.5');
+    await pickDob(tester, DateTime(2000, 12, 14));
 
     final field = tester.widget<TextFormField>(find.byType(TextFormField).first);
-    expect(field.controller!.text, '25'); // "." filtered out by digitsOnly
+    expect(field.controller!.text, '14 Dec 2000');
   });
 
-  testWidgets('age of 0 is rejected and blocks advancing to the stats step', (tester) async {
+  testWidgets('cancelling the picker leaves the field empty', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    await pickDob(tester, null);
+
+    final field = tester.widget<TextFormField>(find.byType(TextFormField).first);
+    expect(field.controller!.text, isEmpty);
+  });
+
+  testWidgets('a date of birth under 1 year old is rejected and blocks advancing', (tester) async {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Male'));
-    await tester.enterText(find.byType(TextFormField).first, '0');
+    final now = DateTime.now();
+    await pickDob(tester, DateTime(now.year, now.month, now.day).subtract(const Duration(days: 100)));
     await tester.tap(find.text('Next Step'));
     await tester.pump();
 
-    expect(find.text('Enter an age between 1 and 120'), findsOneWidget);
+    expect(find.text('Enter a date of birth for an age between 1 and 120'), findsOneWidget);
     expect(find.text('Step 2 of 3'), findsNothing);
   });
 
@@ -146,7 +178,7 @@ void main() {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Male'));
-    await tester.enterText(find.byType(TextFormField).first, '10');
+    await pickAge(tester, 10);
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
 
@@ -165,7 +197,7 @@ void main() {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Male'));
-    await tester.enterText(find.byType(TextFormField).first, '13');
+    await pickAge(tester, 13);
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
 
@@ -178,7 +210,7 @@ void main() {
   ) async {
     await pumpTallAndOpen(tester);
 
-    // 7 total fields across all steps: gender, age, height, weight,
+    // 7 total fields across all steps: gender, date of birth, height, weight,
     // activityLevel, goal, targetWeight. "Step X of 3" is the step-number
     // label; "% Complete" is separately the overall filled/total fraction
     // and must persist across steps.
@@ -189,8 +221,7 @@ void main() {
     await tester.pump();
     expect(find.text('14% Complete'), findsOneWidget); // 1/7
 
-    await tester.enterText(find.byType(TextFormField).first, '25');
-    await tester.pump();
+    await pickAge(tester, 25);
     expect(find.text('29% Complete'), findsOneWidget); // 2/7
 
     await tester.tap(find.text('Next Step'));
@@ -224,26 +255,26 @@ void main() {
     expect(find.text('100% Complete'), findsOneWidget); // 7/7
   });
 
-  testWidgets('identity step blocks Next without gender or age', (tester) async {
+  testWidgets('identity step blocks Next without gender or date of birth', (tester) async {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Next Step'));
     await tester.pump();
 
     expect(find.text('Please select your gender'), findsOneWidget);
-    expect(find.text('Age is required'), findsOneWidget);
+    expect(find.text('Date of birth is required'), findsOneWidget);
     expect(find.text('Step 1 of 3'), findsOneWidget);
   });
 
-  testWidgets('identity step rejects out-of-range age', (tester) async {
+  testWidgets('identity step rejects a date of birth older than 120 years', (tester) async {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Male'));
-    await tester.enterText(find.byType(TextFormField).first, '150');
+    await pickAge(tester, 150);
     await tester.tap(find.text('Next Step'));
     await tester.pump();
 
-    expect(find.text('Enter an age between 1 and 120'), findsOneWidget);
+    expect(find.text('Enter a date of birth for an age between 1 and 120'), findsOneWidget);
   });
 
   testWidgets('valid identity advances to stats step', (tester) async {
@@ -466,6 +497,7 @@ void main() {
     final profile = context.read<ProfileProvider>().profile;
     expect(profile.gender, 'male');
     expect(profile.age, 25);
+    expect(profile.dateOfBirth, dobForAge(25));
     expect(profile.activityLevel, 'light');
     expect(profile.goal, 'maintain_weight');
     expect(profile.heightCm, 175.0);
@@ -485,6 +517,21 @@ void main() {
     expect(dashboardData.carbsGoalG, 288);
     expect(dashboardData.proteinGoalG, 115);
     expect(dashboardData.fatsGoalG, 77);
+  });
+
+  testWidgets('completing setup saves the date of birth and schedules the birthday wish', (tester) async {
+    final phone = FakeReminderNotifications();
+    await pumpTallAndOpen(tester, reminders: RemindersProvider(notifications: phone));
+    await goToGoalStep(tester);
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '65');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+
+    expect(phone.permissionRequests, 1); // asked once, right after entering the date
+    expect(phone.birthday!.dateOfBirth, dobForAge(25));
+    expect(phone.birthday!.name, 'Jane Doe');
   });
 
   testWidgets('shows a spinner on Complete Setup while the request is in flight', (tester) async {

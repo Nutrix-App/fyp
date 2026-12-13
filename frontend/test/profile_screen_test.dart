@@ -11,24 +11,37 @@ import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/profile_screen.dart';
 import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/utils/birthday.dart';
+import 'package:nutrix/widgets/date_of_birth_picker.dart';
 
+import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 import 'support/tiny_image.dart';
 
 void main() {
-  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage, ProfilePhotoPicker? photoPicker}) =>
-      MultiProvider(
+  Widget wrap({
+    UserService? userService,
+    FakeTokenStorage? tokenStorage,
+    ProfilePhotoPicker? photoPicker,
+    DateOfBirthPicker? dateOfBirthPicker,
+    RemindersProvider? reminders,
+  }) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => ChatProvider()),
       ChangeNotifierProvider(create: (_) => ExerciseProvider()),
-      ChangeNotifierProvider(create: (_) => RemindersProvider()),
+      ChangeNotifierProvider(create: (_) => reminders ?? RemindersProvider()),
     ],
     child: MaterialApp(
-      home: ProfileScreen(userService: userService, tokenStorage: tokenStorage, photoPicker: photoPicker),
+      home: ProfileScreen(
+        userService: userService,
+        tokenStorage: tokenStorage,
+        photoPicker: photoPicker,
+        dateOfBirthPicker: dateOfBirthPicker,
+      ),
     ),
   );
 
@@ -37,12 +50,22 @@ void main() {
     UserService? userService,
     FakeTokenStorage? tokenStorage,
     ProfilePhotoPicker? photoPicker,
+    DateOfBirthPicker? dateOfBirthPicker,
+    RemindersProvider? reminders,
   }) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage, photoPicker: photoPicker));
+    await tester.pumpWidget(
+      wrap(
+        userService: userService,
+        tokenStorage: tokenStorage,
+        photoPicker: photoPicker,
+        dateOfBirthPicker: dateOfBirthPicker,
+        reminders: reminders,
+      ),
+    );
   }
 
   testWidgets('shows profile identity, stats, and settings sections', (tester) async {
@@ -92,6 +115,92 @@ void main() {
 
     expect(find.text('Take Photo'), findsOneWidget);
     expect(find.text('Choose from Gallery'), findsOneWidget);
+  });
+
+  group('birthday', () {
+    ProfileProvider profileOf(WidgetTester tester) =>
+        tester.element(find.byType(ProfileScreen)).read<ProfileProvider>();
+
+    Future<void> tapBirthday(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('birthday-row')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the row invites adding a birthday when none is saved', (tester) async {
+      await pumpTall(tester);
+      expect(find.text('Birthday'), findsOneWidget);
+      expect(find.text('Add your birthday'), findsOneWidget);
+    });
+
+    testWidgets('a picked date is saved, shown, and the yearly wish is scheduled', (tester) async {
+      final phone = FakeReminderNotifications();
+      await pumpTall(
+        tester,
+        userService: fakeUserService(),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        dateOfBirthPicker: (_, _) async => DateTime(2000, 12, 14),
+        reminders: RemindersProvider(notifications: phone),
+      );
+
+      await tapBirthday(tester);
+
+      expect(find.text('14 Dec 2000'), findsOneWidget);
+      expect(find.text('Birthday saved.'), findsOneWidget);
+      final profile = profileOf(tester).profile;
+      expect(profile.dateOfBirth, DateTime(2000, 12, 14));
+      expect(profile.age, ageOn(DateTime(2000, 12, 14), DateTime.now()));
+      expect(phone.permissionRequests, 1);
+      expect(phone.birthday!.dateOfBirth, DateTime(2000, 12, 14));
+      expect(phone.birthday!.name, 'Jane Doe');
+    });
+
+    testWidgets('saved, but blocked notifications are mentioned', (tester) async {
+      await pumpTall(
+        tester,
+        userService: fakeUserService(),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        dateOfBirthPicker: (_, _) async => DateTime(2000, 12, 14),
+        reminders: RemindersProvider(notifications: FakeReminderNotifications()..permissionGranted = false),
+      );
+
+      await tapBirthday(tester);
+
+      expect(find.textContaining('notifications are off for NutriX'), findsOneWidget);
+      expect(find.text('14 Dec 2000'), findsOneWidget);
+    });
+
+    testWidgets('a backend error keeps the old value and shows a message', (tester) async {
+      final phone = FakeReminderNotifications();
+      await pumpTall(
+        tester,
+        userService: failingUserService(statusCode: 400, message: 'Date of birth cannot be in the future'),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        dateOfBirthPicker: (_, _) async => DateTime(2000, 12, 14),
+        reminders: RemindersProvider(notifications: phone),
+      );
+
+      await tapBirthday(tester);
+
+      expect(find.text("Couldn't save your birthday. Date of birth cannot be in the future"), findsOneWidget);
+      expect(find.text('Add your birthday'), findsOneWidget);
+      expect(profileOf(tester).profile.dateOfBirth, isNull);
+      expect(phone.birthdayCalls, 0);
+    });
+
+    testWidgets('cancelling the picker changes nothing', (tester) async {
+      final photos = FakePhotoStore();
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        dateOfBirthPicker: (_, _) async => null,
+      );
+
+      await tapBirthday(tester);
+
+      expect(find.text('Add your birthday'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    });
   });
 
   group('profile photo saved to the account', () {
@@ -191,6 +300,16 @@ void main() {
     await tester.pump();
 
     expect(tester.widget<Switch>(switchFinder).value, isTrue);
+  });
+
+  testWidgets('tapping Export Report opens the export screen', (tester) async {
+    await pumpTall(tester);
+
+    await tester.tap(find.byKey(const Key('export-report-row')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PERIOD'), findsOneWidget);
+    expect(find.text('Email to me'), findsOneWidget);
   });
 
   testWidgets('tapping Reminders navigates to the Reminders screen', (tester) async {

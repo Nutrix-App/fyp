@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/utils/birthday.dart';
 
 /// A [UserService] backed by an in-memory "backend" — PUT /api/users/setup
 /// persists into it, GET /api/users/me reflects whatever was last stored.
@@ -71,7 +72,13 @@ UserService fakeUserService({
 
       if (request.method == 'PUT' && request.url.path == '/api/users/setup') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        stored = {...stored, ...body, 'isSetupComplete': true};
+        stored = {...stored, ...body, ..._ageFromDob(body), 'isSetupComplete': true};
+        return http.Response(jsonEncode({'user': stored}), 200);
+      }
+
+      if (request.method == 'PUT' && request.url.path == '/api/users/birthday') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        stored = {...stored, 'dateOfBirth': body['dateOfBirth'], ..._ageFromDob(body)};
         return http.Response(jsonEncode({'user': stored}), 200);
       }
 
@@ -88,6 +95,12 @@ UserService fakeUserService({
       return http.Response(jsonEncode({'user': stored}), 200);
     }),
   );
+}
+
+/// Like the real backend: a saved date of birth decides the age.
+Map<String, dynamic> _ageFromDob(Map<String, dynamic> body) {
+  final dob = parseDateOnly(body['dateOfBirth']);
+  return dob == null ? const {} : {'age': ageOn(dob, DateTime.now())};
 }
 
 /// A [UserService] whose every call fails with [statusCode]/[message] —

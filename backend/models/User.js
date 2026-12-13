@@ -17,6 +17,10 @@ const userSchema = new mongoose.Schema(
     // Setup — Identity
     gender: { type: String, enum: ['male', 'female', 'other'], default: null },
     age: { type: Number, default: null },
+    // Calendar date (UTC midnight). When set, the age is worked out from it
+    // (utils/age.js) so it stays right every year; also drives the
+    // birthday wish.
+    dateOfBirth: { type: Date, default: null },
 
     // Setup — Stats
     height: { type: Number, default: null }, // cm

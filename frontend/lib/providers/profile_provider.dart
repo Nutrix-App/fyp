@@ -71,6 +71,10 @@ class ProfileProvider extends ChangeNotifier {
       heightCm: data.heightCm,
       weightKg: data.weightKg,
       age: data.age,
+      // Always the account's own value (null too), so a previous user's
+      // birthday on this phone never carries over.
+      dateOfBirth: data.dateOfBirth,
+      clearDateOfBirth: data.dateOfBirth == null,
       gender: data.gender,
       activityLevel: data.activityLevel,
       goal: data.goal,
@@ -93,12 +97,14 @@ class ProfileProvider extends ChangeNotifier {
   void updateSetupInfo({
     required String gender,
     required int age,
+    DateTime? dateOfBirth,
     required String activityLevel,
     required String goal,
   }) {
     _profile = _profile.copyWith(
       gender: gender,
       age: age,
+      dateOfBirth: dateOfBirth,
       activityLevel: activityLevel,
       goal: goal,
     );

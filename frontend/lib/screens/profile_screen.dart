@@ -19,12 +19,15 @@ import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/birthday.dart';
 import '../utils/health_metrics.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/date_of_birth_picker.dart';
 import '../widgets/initials_avatar.dart';
 import '../widgets/settings_row.dart';
 import 'account_security_screen.dart';
+import 'export_report_screen.dart';
 import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
@@ -35,7 +38,14 @@ import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.userService, this.tokenStorage, this.mealService, this.photoPicker});
+  const ProfileScreen({
+    super.key,
+    this.userService,
+    this.tokenStorage,
+    this.mealService,
+    this.photoPicker,
+    this.dateOfBirthPicker,
+  });
 
   /// Injectable for tests — defaults to real [UserService]/
   /// [SecureTokenStorage] in production. Used by Sign Out (clearing the
@@ -49,6 +59,9 @@ class ProfileScreen extends StatelessWidget {
   /// Picks a photo from the camera/gallery; tests pass a fake because
   /// image_picker needs a platform channel.
   final ProfilePhotoPicker? photoPicker;
+
+  /// Date-of-birth picker for the Birthday row; tests pass a fake.
+  final DateOfBirthPicker? dateOfBirthPicker;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -139,6 +152,52 @@ class ProfileScreen extends StatelessWidget {
       if (!context.mounted) return;
       Navigator.of(context, rootNavigator: true).pop(); // close the spinner
       _showSnack(context, "Couldn't save your photo. ${e.message}");
+    }
+  }
+
+  /// Birthday row: pick a date of birth and save it on the account
+  /// (`PUT /api/users/birthday`). The age then follows the date by itself,
+  /// and the yearly birthday wish is scheduled on this phone.
+  Future<void> _editBirthday(BuildContext context) async {
+    final current = context.read<ProfileProvider>().profile.dateOfBirth;
+    final picked = await (dateOfBirthPicker ?? showDateOfBirthPicker)(context, current);
+    if (picked == null || !context.mounted) return;
+    final dob = dateOnly(picked);
+    final error = dateOfBirthError(dob, DateTime.now());
+    if (error != null) {
+      _showSnack(context, error);
+      return;
+    }
+    if (current != null && dateOnly(current) == dob) return; // unchanged
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      final token = await (tokenStorage ?? SecureTokenStorage()).readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      final saved = await (userService ?? UserService()).updateBirthday(token: token, dateOfBirth: dob);
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      context.read<ProfileProvider>().applyBackendProfile(saved);
+      final notificationsAllowed = await context.read<RemindersProvider>().syncBirthday(
+        dateOfBirth: saved.dateOfBirth,
+        name: saved.name,
+        askPermission: true,
+      );
+      if (!context.mounted) return;
+      _showSnack(
+        context,
+        notificationsAllowed
+            ? 'Birthday saved.'
+            : 'Birthday saved, but notifications are off for NutriX, so the birthday wish won\'t show.',
+      );
+    } on AuthException catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      _showSnack(context, "Couldn't save your birthday. ${e.message}");
     }
   }
 
@@ -455,6 +514,26 @@ class ProfileScreen extends StatelessWidget {
                         value: profile.darkTheme,
                         onChanged: (value) => provider.setDarkTheme(value),
                       ),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
+                      key: const Key('birthday-row'),
+                      icon: Icons.cake_outlined,
+                      title: 'Birthday',
+                      subtitle: profile.dateOfBirth == null
+                          ? 'Add your birthday'
+                          : formatDateOfBirth(profile.dateOfBirth!),
+                      trailing: const SettingsChevron(),
+                      onTap: () => _editBirthday(context),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
+                      key: const Key('export-report-row'),
+                      icon: Icons.picture_as_pdf_outlined,
+                      title: 'Export Report',
+                      subtitle: 'Your diet as a PDF',
+                      trailing: const SettingsChevron(),
+                      onTap: () => _push(context, ExportReportScreen(tokenStorage: tokenStorage)),
                     ),
                     Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(

@@ -5,6 +5,8 @@
 // in. Keep this in sync with the Dart version: same formulas, same
 // constants, same rounding, so both surfaces show identical numbers.
 
+const { effectiveAge } = require('./age');
+
 // BMR -> TDEE activity multipliers. User Setup only surfaces the first
 // four; `veryActive` exists for parity with the Dart enum.
 const ACTIVITY_FACTORS = {
@@ -108,7 +110,8 @@ const calculateMacroGoals = (calorieGoal) => ({
  */
 const goalsForUser = (user) => {
   if (!user) return null;
-  const { height, weight, age, gender, goal } = user;
+  const { height, weight, gender, goal } = user;
+  const age = effectiveAge(user);
   if (!height || !weight || !age || !gender || !goal) return null;
 
   const calorieGoal = Math.round(

@@ -6,8 +6,26 @@ const ExerciseProgress = require('../models/ExerciseProgress');
 const ReminderList = require('../models/ReminderList');
 const ProfilePhoto = require('../models/ProfilePhoto');
 const { applyProfileFields } = require('../utils/applyProfileFields');
+const { effectiveAge, parseDateOnly, toDateOnlyString } = require('../utils/age');
 
 const SALT_ROUNDS = 12;
+
+// The user fields the app gets back (never the password hash, OTP, googleId
+// or `_id`). `age` comes from the date of birth when there is one.
+const toUserResponse = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  gender: user.gender,
+  age: effectiveAge(user),
+  dateOfBirth: toDateOnlyString(user.dateOfBirth),
+  height: user.height,
+  weight: user.weight,
+  activityLevel: user.activityLevel,
+  goal: user.goal,
+  targetWeight: user.targetWeight,
+  isSetupComplete: user.isSetupComplete,
+});
 
 // @route GET /api/users/me
 const getMe = async (req, res) => {
@@ -17,49 +35,40 @@ const getMe = async (req, res) => {
   // would leak internals (resetPasswordOTP hash, googleId, __v) and use
   // `_id` instead of `id`, which the Flutter client expects.
   res.status(200).json({
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      gender: user.gender,
-      age: user.age,
-      height: user.height,
-      weight: user.weight,
-      activityLevel: user.activityLevel,
-      goal: user.goal,
-      targetWeight: user.targetWeight,
-      isSetupComplete: user.isSetupComplete,
-    },
+    user: toUserResponse(user),
   });
 };
 
 // @route PUT /api/users/setup
 // Saves the onboarding data collected across Identity -> Stats -> Goal.
 const updateSetup = async (req, res) => {
-  const { gender, age, height, weight, activityLevel, goal, targetWeight } = req.body;
+  const { gender, height, weight, activityLevel, goal, targetWeight } = req.body;
+  // A date of birth (validated in userRoutes.js) wins over a typed age.
+  const dateOfBirth = req.body.dateOfBirth ? parseDateOnly(req.body.dateOfBirth) : undefined;
+  const age = dateOfBirth ? undefined : req.body.age;
 
   const user = await User.findById(req.user._id);
   if (!user) {
     return res.status(404).json({ message: 'User not found' });
   }
 
-  await applyProfileFields(user, { gender, age, height, weight, activityLevel, goal, targetWeight });
+  await applyProfileFields(user, { gender, age, dateOfBirth, height, weight, activityLevel, goal, targetWeight });
 
   res.status(200).json({
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      gender: user.gender,
-      age: user.age,
-      height: user.height,
-      weight: user.weight,
-      activityLevel: user.activityLevel,
-      goal: user.goal,
-      targetWeight: user.targetWeight,
-      isSetupComplete: user.isSetupComplete,
-    },
+    user: toUserResponse(user),
   });
+};
+
+// @route PUT /api/users/birthday
+// Profile -> Birthday: add or change the date of birth (older accounts only
+// typed an age). The age is then worked out from it.
+const updateBirthday = async (req, res) => {
+  const user = await User.findById(req.user._id);
+  if (!user) {
+    return res.status(404).json({ message: 'User not found' });
+  }
+  await applyProfileFields(user, { dateOfBirth: parseDateOnly(req.body.dateOfBirth) });
+  res.status(200).json({ user: toUserResponse(user) });
 };
 
 // @route DELETE /api/users/me
@@ -122,19 +131,7 @@ const changeEmail = async (req, res) => {
   await user.save();
 
   res.status(200).json({
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      gender: user.gender,
-      age: user.age,
-      height: user.height,
-      weight: user.weight,
-      activityLevel: user.activityLevel,
-      goal: user.goal,
-      targetWeight: user.targetWeight,
-      isSetupComplete: user.isSetupComplete,
-    },
+    user: toUserResponse(user),
   });
 };
 
@@ -165,4 +162,4 @@ const changePassword = async (req, res) => {
   res.status(200).json({ message: 'Password changed successfully' });
 };
 
-module.exports = { getMe, updateSetup, deleteMe, changeEmail, changePassword };
+module.exports = { getMe, updateSetup, updateBirthday, deleteMe, changeEmail, changePassword };

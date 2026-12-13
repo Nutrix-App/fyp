@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/reminders_provider.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
+import '../utils/birthday.dart';
+import '../widgets/date_of_birth_picker.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -26,7 +30,7 @@ import 'home_screen.dart';
 /// progress header here reflects the real 3-step flow instead of Figma's
 /// "Step X of 4".
 class UserSetupScreen extends StatefulWidget {
-  const UserSetupScreen({super.key, this.userService, this.tokenStorage, this.mealService});
+  const UserSetupScreen({super.key, this.userService, this.tokenStorage, this.mealService, this.dateOfBirthPicker});
 
   /// Injectable for tests — defaults to real [UserService]/
   /// [SecureTokenStorage]/[MealService] in production. Also forwarded to
@@ -36,6 +40,9 @@ class UserSetupScreen extends StatefulWidget {
   final UserService? userService;
   final TokenStorage? tokenStorage;
   final MealService? mealService;
+
+  /// Date-of-birth picker; tests pass a fake (defaults to the calendar).
+  final DateOfBirthPicker? dateOfBirthPicker;
 
   @override
   State<UserSetupScreen> createState() => _UserSetupScreenState();
@@ -50,7 +57,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   final _statsFormKey = GlobalKey<FormState>();
   final _goalFormKey = GlobalKey<FormState>();
 
-  final _ageController = TextEditingController();
+  // Shows the picked date of birth ("14 Dec 2000"); [_dateOfBirth] holds it.
+  final _dobController = TextEditingController();
+  DateTime? _dateOfBirth;
   final _heightCmController = TextEditingController();
   final _feetController = TextEditingController();
   final _inchesController = TextEditingController();
@@ -116,7 +125,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     return _useImperialWeight ? raw * _kgPerLb : raw;
   }
 
-  static const _identityFieldCount = 2; // gender, age
+  static const _identityFieldCount = 2; // gender, date of birth
   static const _statsFieldCount = 3; // height, weight, activityLevel
   static const _goalFieldCount = 2; // goal, targetWeight
   static const _totalFieldCount =
@@ -130,7 +139,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     // setState calls the rest of the screen already triggers on selection
     // taps.
     for (final controller in [
-      _ageController,
+      _dobController,
       _heightCmController,
       _feetController,
       _inchesController,
@@ -148,7 +157,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   int get _identityFilledCount {
     var filled = 0;
     if (_gender != null) filled++;
-    if (_ageController.text.trim().isNotEmpty) filled++;
+    if (_dobController.text.trim().isNotEmpty) filled++;
     return filled;
   }
 
@@ -180,7 +189,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   @override
   void dispose() {
     for (final controller in [
-      _ageController,
+      _dobController,
       _heightCmController,
       _feetController,
       _inchesController,
@@ -189,7 +198,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     ]) {
       controller.removeListener(_onFieldChanged);
     }
-    _ageController.dispose();
+    _dobController.dispose();
     _heightCmController.dispose();
     _feetController.dispose();
     _inchesController.dispose();
@@ -198,12 +207,17 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     super.dispose();
   }
 
-  String? _validateAge(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Age is required';
-    final age = int.tryParse(value.trim());
-    if (age == null) return 'Enter a valid number';
-    if (age < 1 || age > 120) return 'Enter an age between 1 and 120';
-    return null;
+  String? _validateDateOfBirth(String? _) => dateOfBirthError(_dateOfBirth, DateTime.now());
+
+  int get _age => ageOn(_dateOfBirth!, DateTime.now());
+
+  Future<void> _pickDateOfBirth() async {
+    final picked = await (widget.dateOfBirthPicker ?? showDateOfBirthPicker)(context, _dateOfBirth);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _dateOfBirth = dateOnly(picked);
+      _dobController.text = formatDateOfBirth(_dateOfBirth!);
+    });
   }
 
   /// Range-checks the combined height (via [_heightCm], which already knows
@@ -334,8 +348,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     setState(() => _showGenderError = _gender == null);
     if (!formValid || _gender == null) return;
 
-    final age = int.tryParse(_ageController.text.trim());
-    if (age != null && age < 13) {
+    if (_age < 13) {
       await _showMinorAgeNotice();
     }
 
@@ -377,7 +390,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     setState(() => _showGoalError = _goal == null);
     if (!formValid || _goal == null) return;
 
-    final age = int.parse(_ageController.text.trim());
+    final age = _age;
+    final dateOfBirth = _dateOfBirth!;
     final gender = _gender!;
     final activityLevel = _activityLevel!;
     final goal = _goal!;
@@ -393,10 +407,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         throw const AuthException('Please log in again.');
       }
 
-      await _userService.updateSetup(
+      final saved = await _userService.updateSetup(
         token: token,
         gender: gender,
-        age: age,
+        dateOfBirth: dateOfBirth,
         height: _heightCm,
         weight: _weightKg,
         activityLevel: activityLevel.storageValue,
@@ -417,6 +431,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         ..updateSetupInfo(
           gender: gender,
           age: age,
+          dateOfBirth: dateOfBirth,
           activityLevel: activityLevel.storageValue,
           goal: goal,
         );
@@ -431,6 +446,16 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         activityLevel: activityLevel,
       );
       context.read<DashboardProvider>().setCalorieGoal(calorieGoal.round());
+
+      // The user just gave their date of birth: ask once for notification
+      // permission and schedule the yearly birthday wish.
+      unawaited(
+        context.read<RemindersProvider>().syncBirthday(
+          dateOfBirth: dateOfBirth,
+          name: saved.name,
+          askPermission: true,
+        ),
+      );
 
       // Home is about to become the navigator root — the floating NutriBot
       // bubble is post-auth only.
@@ -586,13 +611,16 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           ],
           const SizedBox(height: 24),
           AppTextField(
-            label: 'AGE',
-            hint: 'e.g. 25',
-            controller: _ageController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            key: const Key('date-of-birth-field'),
+            label: 'DATE OF BIRTH',
+            hint: 'Select your date of birth',
+            controller: _dobController,
+            readOnly: true,
+            onTap: _pickDateOfBirth,
+            suffixIcon: Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.textMutedOf(context)),
             textInputAction: TextInputAction.done,
-            validator: _validateAge,
+            autovalidateMode: AutovalidateMode.disabled,
+            validator: _validateDateOfBirth,
           ),
           const SizedBox(height: 28),
           ElevatedButton(
