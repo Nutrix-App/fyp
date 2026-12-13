@@ -140,6 +140,45 @@ fail ho jaye, ya network error aaye).
 
 ---
 
+## Model Upgrade — 47 Classes + U-Net v2 + Portion Confirm (Dec 2026)
+
+**Status:**
+- [x] U-Net non-food fine-tune (v2, efficientnet-b0) — **2026-12-04**
+- [x] 47-class classifier + U-Net v2 app mein integrate — **2026-12-12**: Parts A-G
+      done (classifier, U-Net, analyze rules, portion logic, Flutter + Node, tests, docs).
+- [x] Part H — Manual Log `final_consolidated_dataset.xlsx` ke 2,488 foods se, meal
+      asli mein save hoti hai — **2026-12-13**. Commit abhi nahi hua.
+
+**Kaam (jo hua):**
+- Classifier: 47 classes (46 dishes + other), T 0.685, threshold 0.82 — checkpoint se
+  runtime pe. sajji class nahi, mantu `others` mein, mutton_chop sirf purane logs ke liye.
+- U-Net v2: efficientnet-b0, 512 input, threshold 0.45, not-food gate 0.03, Rule A 0.95,
+  Rule B drop. 2,594 photos pe measure: 46 dishes ki 1,746 photos mein se 3 reject,
+  not-food jinhe dish ka naam mila: 0 / 45.
+- Portion: "photo suggests, user confirms" — per-dish coverage cut-offs, 3 portion types
+  (pieces / katori-ya-plate / chamach), `PLATE_IN_KATORI = 2` (andaza). Data
+  `NutriX_Dish_Data_Final.csv` se (Pakistani lab studies, USDA, UK CoFID, labels).
+- Tests: ml_service 120, Flutter 590, Node 213 — sab pass.
+- Manual Log (Part H): 2,488 foods MongoDB Atlas mein (`ManualFood`, per 100 g, 1,322
+  ka source khaali), `GET /api/foods/search` (English + Roman Urdu), har item
+  `POST /api/meals` (`entryMethod: 'manual'`). 46 photo dishes pe wahi portion sawal,
+  katori/plate ki pichli choice dono raston mein yaad. Tests: Node 237, Flutter 602
+  (sab pass; 3 History tests date pe depend karte hain). Detail: CLAUDE.md ka "Manual Log — Real Food
+  List" section.
+- Detail: CLAUDE.md ka "47-Class Classifier + U-Net v2 + Photo-Suggests-User-Confirms
+  Portions" section.
+
+**Future work:**
+- U-Net ke liye noise augmentation
+- `PLATE_IN_KATORI` asli plates pe paani ke test se measure karna
+- Tole hue Pakistani khane ki photos se cut-offs check karna
+- Asli scale ke liye reference object (card) ya depth
+- Ek asli "not food" class
+- xlsx ki 37 rows (calories macros se kaafi kam) aur 2 zero-kcal rows check karna
+- NutriBot ki `foodDatabase.js` ko `ManualFood` pe point karna
+
+---
+
 ## Notes
 
 - Har phase complete hone pe CLAUDE.md ka "Status Tracker" update karo

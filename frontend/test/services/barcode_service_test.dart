@@ -9,7 +9,7 @@ import 'package:nutrix/services/barcode_service.dart';
 void main() {
   BarcodeService serviceWith(MockClient client) => BarcodeService(client: client);
 
-  test('maps a found product onto DummyFood, defaulting missing macros to 0', () async {
+  test('maps a found product onto ManualFood, defaulting missing macros to 0', () async {
     final client = MockClient((request) async {
       expect(
         request.url.toString(),
@@ -35,11 +35,15 @@ void main() {
     final food = await serviceWith(client).lookup('1234567890123');
 
     expect(food, isNotNull);
-    expect(food!.name, 'Test Cereal Bar');
-    expect(food.caloriesPer100g, 420);
-    expect(food.proteinPer100g, 6.5);
-    expect(food.carbsPer100g, 60);
-    expect(food.fatsPer100g, 0); // missing field, defaulted, no crash
+    expect(food!.dishName, 'Test Cereal Bar');
+    expect(food.urduName, 'Test Cereal Bar');
+    expect(food.id, isNull); // not in the food list
+    expect(food.nutrixKey, isNull);
+    expect(food.source, 'Open Food Facts');
+    expect(food.calories, 420);
+    expect(food.protein, 6.5);
+    expect(food.carbs, 60);
+    expect(food.fats, 0); // missing field, defaulted, no crash
   });
 
   test('status == 0 (not found) returns null', () async {

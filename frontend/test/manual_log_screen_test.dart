@@ -1,314 +1,43 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
-import 'package:nutrix/data/dummy_food_data.dart';
+import 'package:nutrix/models/analysis_result.dart' show PortionUnit;
+import 'package:nutrix/models/manual_food.dart';
 import 'package:nutrix/screens/manual_log_screen.dart';
+import 'package:nutrix/services/food_service.dart';
+import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
+import 'package:nutrix/utils/meal_slot.dart';
 import 'package:nutrix/widgets/added_item_card.dart';
 import 'package:nutrix/widgets/meal_type_chip.dart';
 
+import 'support/fake_food_service.dart';
+import 'support/fake_meal_service.dart';
+import 'support/fake_portion_preferences.dart';
+import 'support/fake_token_storage.dart';
+
+const _searchHint = 'Search food (English or Roman Urdu)...';
+
 void main() {
-  final alooMutter = foodByName('Aloo Mutter'); // 110/100g, medium 150g katori
-  // sizes: small 90 / medium 150 / large 240 ; largeMax 330
-  final rasgulla = foodByName('Rasgulla'); // 190/100g, medium 45g
-
-  Future<void> pump(WidgetTester tester, {String? mealType}) async {
+  /// Opens ManualLogScreen on top of a root "Open" page (so "Log This
+  /// Meal" can pop back to it).
+  Future<void> pump(
+    WidgetTester tester, {
+    String? mealType,
+    ManualFood? initialFood,
+    FoodService? foodService,
+    MealService? mealService,
+    List<String>? queries,
+    FakePortionPreferences? portionPreferences,
+  }) async {
     tester.view.physicalSize = const Size(500, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(home: ManualLogScreen(mealType: mealType)));
-    await tester.pumpAndSettle();
-  }
-
-  /// Narrow the grid to a single dish, then tap its grid card into the cart.
-  Future<void> addDish(WidgetTester tester, String name) async {
-    if (find.text('Add Another Item').evaluate().isNotEmpty) {
-      await tester.tap(find.text('Add Another Item'));
-      await tester.pumpAndSettle();
-    }
-    await tester.enterText(find.byType(TextFormField).first, name);
-    await tester.pumpAndSettle();
-    final card = find.descendant(of: find.byType(GridView), matching: find.text(name));
-    expect(card, findsOneWidget, reason: 'grid card for "$name"');
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-  }
-
-  Color chipColor(WidgetTester tester, String label) {
-    final container = tester.widget<Container>(
-      find.ancestor(of: find.text(label), matching: find.byType(Container)).first,
-    );
-    return (container.decoration as BoxDecoration).color!;
-  }
-
-  String gramsFieldText(WidgetTester tester) =>
-      tester.widget<TextField>(find.byType(TextField).first).controller!.text;
-
-  String totalKcalText(WidgetTester tester) {
-    final totalColumn =
-        find.ancestor(of: find.text('Meal Total'), matching: find.byType(Column)).first;
-    final kcal = find.descendant(
-      of: totalColumn,
-      matching: find.textContaining(RegExp(r'\d+ kcal')),
-    );
-    return tester.widget<Text>(kcal.first).data!;
-  }
-
-  group('browse state', () {
-    testWidgets('renders search, quick-add rows, time suggestion, categories and a grid', (
-      tester,
-    ) async {
-      await pump(tester);
-
-      expect(find.text('Search food...'), findsOneWidget);
-      expect(find.text('RECENTLY LOGGED'), findsOneWidget);
-      expect(find.text('FREQUENTLY USED'), findsOneWidget);
-      expect(find.textContaining('SUGGESTED FOR '), findsOneWidget);
-      expect(find.text('CATEGORIES'), findsOneWidget);
-      expect(find.text('Curries'), findsOneWidget);
-      expect(find.text('Sweets'), findsWidgets);
-      expect(
-        find.descendant(of: find.byType(GridView), matching: find.text('Aloo Mutter')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('typing filters the grid and hides the discovery rows', (tester) async {
-      await pump(tester);
-      await tester.enterText(find.byType(TextFormField).first, 'gulab');
-      await tester.pumpAndSettle();
-
-      expect(find.text('Gulab Jamun'), findsOneWidget);
-      expect(find.text('Aloo Mutter'), findsNothing);
-      expect(find.text('RECENTLY LOGGED'), findsNothing);
-    });
-
-    testWidgets('a category chip filters the grid to that category (and toggles off)', (
-      tester,
-    ) async {
-      await pump(tester);
-
-      await tester.tap(find.text('Sweets').first);
-      await tester.pumpAndSettle();
-      expect(find.text('SWEETS'), findsOneWidget);
-      expect(find.text('Gulab Jamun'), findsOneWidget);
-      expect(find.text('Rasgulla'), findsOneWidget);
-      expect(find.text('Chicken Biryani'), findsNothing);
-      expect(find.text('RECENTLY LOGGED'), findsNothing);
-
-      await tester.tap(find.text('Sweets').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Chicken Biryani'), findsWidgets);
-    });
-
-    testWidgets('"Suggested for <meal>" follows the mealType argument', (tester) async {
-      await pump(tester, mealType: 'breakfast');
-      expect(find.text('SUGGESTED FOR BREAKFAST'), findsOneWidget);
-    });
-  });
-
-  group('cart — plate size + grams', () {
-    testWidgets('picking a dish opens Confirm Your Meal at Medium with that weight', (
-      tester,
-    ) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-
-      expect(find.text('Confirm Your Meal'), findsOneWidget);
-      expect(find.text('1 item'), findsOneWidget);
-      expect(find.byType(AddedItemCard), findsOneWidget);
-      expect(chipColor(tester, 'Medium'), AppColors.primary);
-      expect(gramsFieldText(tester), '${alooMutter.mediumG}'); // 150
-      expect(totalKcalText(tester), '${alooMutter.caloriesForGrams(alooMutter.mediumG)} kcal'); // 165
-    });
-
-    testWidgets('a Small/Large chip snaps the grams and the total', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-
-      await tester.tap(find.text('Small'));
-      await tester.pumpAndSettle();
-      expect(chipColor(tester, 'Small'), AppColors.primary);
-      expect(gramsFieldText(tester), '${alooMutter.smallG}'); // 90
-      expect(totalKcalText(tester), '${alooMutter.caloriesForGrams(alooMutter.smallG)} kcal'); // 99
-
-      await tester.tap(find.text('Large'));
-      await tester.pumpAndSettle();
-      expect(gramsFieldText(tester), '${alooMutter.largeG}'); // 240
-      expect(totalKcalText(tester), '${alooMutter.caloriesForGrams(alooMutter.largeG)} kcal'); // 264
-    });
-
-    testWidgets('editing grams into the Large range auto-switches the size + hints', (
-      tester,
-    ) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter'); // Medium 150
-
-      await tester.enterText(find.byType(TextField).first, '250'); // Large band
-      await tester.pump();
-
-      expect(find.text('This looks like a Large portion'), findsOneWidget);
-      expect(chipColor(tester, 'Large'), AppColors.primary);
-      expect(chipColor(tester, 'Medium'), AppColors.surface);
-      expect(gramsFieldText(tester), '250'); // user's number kept
-      expect(totalKcalText(tester), '${alooMutter.caloriesForGrams(250)} kcal'); // 275
-    });
-
-    testWidgets('editing grams into the Small range auto-switches to Small + hints', (
-      tester,
-    ) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter'); // Medium 150
-
-      await tester.enterText(find.byType(TextField).first, '80'); // < sMid (120)
-      await tester.pump();
-
-      expect(find.text('This looks like a Small portion'), findsOneWidget);
-      expect(chipColor(tester, 'Small'), AppColors.primary);
-    });
-
-    testWidgets('grams past our Large max: warns, clamps size to Large, keeps the grams', (
-      tester,
-    ) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter'); // largeMax 330
-
-      await tester.enterText(find.byType(TextField).first, '450');
-      await tester.pump();
-
-      expect(find.text('This exceeds our Large portion size'), findsOneWidget);
-      expect(chipColor(tester, 'Large'), AppColors.primary);
-      expect(gramsFieldText(tester), '450'); // override honoured
-      expect(totalKcalText(tester), '${alooMutter.caloriesForGrams(450)} kcal'); // 495
-    });
-
-    testWidgets('an in-range edit (still Medium) does not pop a hint', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter'); // Medium band ~120..195
-
-      await tester.enterText(find.byType(TextField).first, '160');
-      await tester.pump();
-
-      expect(find.textContaining('looks like'), findsNothing);
-      expect(find.textContaining('exceeds'), findsNothing);
-      expect(chipColor(tester, 'Medium'), AppColors.primary);
-      expect(totalKcalText(tester), '${alooMutter.caloriesForGrams(160)} kcal');
-    });
-  });
-
-  group('cart — items', () {
-    testWidgets('multiple items sum into the total; removing one updates it', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter'); // Medium -> 165
-      await addDish(tester, 'Rasgulla'); // Medium -> 86
-
-      expect(find.byType(AddedItemCard), findsNWidgets(2));
-      expect(find.text('2 items'), findsOneWidget);
-      final expected = alooMutter.caloriesForGrams(alooMutter.mediumG) +
-          rasgulla.caloriesForGrams(rasgulla.mediumG);
-      expect(totalKcalText(tester), '$expected kcal');
-
-      await tester.tap(find.byIcon(Icons.close_rounded).first);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AddedItemCard), findsOneWidget);
-    });
-
-    testWidgets('removing the last item returns to browse', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-
-      await tester.tap(find.byIcon(Icons.close_rounded).first);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AddedItemCard), findsNothing);
-      expect(find.text('Search food...'), findsOneWidget);
-    });
-
-    testWidgets('picking the same dish again does not add a duplicate row', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-      await addDish(tester, 'Aloo Mutter');
-
-      expect(find.byType(AddedItemCard), findsOneWidget);
-      expect(find.text('1 item'), findsOneWidget);
-    });
-
-    testWidgets('"Add Another Item" returns to browse without losing the cart', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-      expect(find.text('Confirm Your Meal'), findsOneWidget);
-
-      await tester.tap(find.text('Add Another Item'));
-      await tester.pumpAndSettle();
-      expect(find.text('Search food...'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextFormField).first, 'rasgulla');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rasgulla'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AddedItemCard), findsNWidgets(2));
-    });
-  });
-
-  group('cart — meal type & submit', () {
-    testWidgets('meal type is pre-selected from the mealType argument', (tester) async {
-      await pump(tester, mealType: 'lunch');
-      await addDish(tester, 'Aloo Mutter');
-
-      expect(chipColor(tester, 'Lunch'), AppColors.primary);
-      expect(chipColor(tester, 'Dinner'), AppColors.surface);
-    });
-
-    testWidgets('with no argument the meal type follows the clock', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-
-      final expected = kMealTypeLabels[suggestedMealSlot(DateTime.now())]!;
-      expect(chipColor(tester, expected), AppColors.primary);
-    });
-
-    testWidgets('tapping a different meal-type chip changes the selection', (tester) async {
-      await pump(tester, mealType: 'lunch');
-      await addDish(tester, 'Aloo Mutter');
-
-      await tester.tap(find.text('Breakfast'));
-      await tester.pumpAndSettle();
-      expect(chipColor(tester, 'Breakfast'), AppColors.primary);
-      expect(chipColor(tester, 'Lunch'), AppColors.surface);
-    });
-
-    testWidgets('"Log This Meal" shows the not-yet-wired snackbar and stays put', (tester) async {
-      await pump(tester);
-      await addDish(tester, 'Aloo Mutter');
-
-      await tester.ensureVisible(find.text('Log This Meal'));
-      await tester.tap(find.text('Log This Meal'));
-      await tester.pump();
-
-      expect(find.textContaining("isn't connected to the backend"), findsOneWidget);
-      expect(find.text('Confirm Your Meal'), findsOneWidget);
-    });
-  });
-
-  testWidgets('quick-add chip ("Recently Logged") adds straight to the cart', (tester) async {
-    await pump(tester);
-
-    await tester.tap(find.text('Samosa').first); // chip renders before the grid card
-    await tester.pumpAndSettle();
-
-    expect(find.text('Confirm Your Meal'), findsOneWidget);
-    expect(find.byType(AddedItemCard), findsOneWidget);
-  });
-
-  testWidgets('the Back arrow pops the screen', (tester) async {
-    tester.view.physicalSize = const Size(500, 2600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -316,7 +45,16 @@ void main() {
             body: Center(
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ManualLogScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => ManualLogScreen(
+                      mealType: mealType,
+                      initialFood: initialFood,
+                      foodService: foodService ?? fakeFoodService(queries: queries),
+                      mealService: mealService ?? fakeMealService(),
+                      tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+                      portionPreferences: portionPreferences ?? FakePortionPreferences(),
+                    ),
+                  ),
                 ),
                 child: const Text('Open'),
               ),
@@ -327,42 +65,440 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('Search food...'), findsOneWidget);
+  }
 
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+  /// Types [query] and waits out the search debounce.
+  Future<void> search(WidgetTester tester, String query) async {
+    await tester.enterText(find.byType(TextFormField).first, query);
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(find.text('Open'), findsOneWidget);
-  });
+  }
 
-  group('initialFood (barcode-scanned product)', () {
-    const scannedFood = DummyFood(
-      name: 'Test Cereal Bar',
-      category: 'Scanned',
-      emoji: '📦',
-      caloriesPer100g: 420,
-      carbsPer100g: 60,
-      proteinPer100g: 6.5,
-      fatsPer100g: 0,
-      portionUnit: 'serving',
-      gramsPerPortion: 100,
+  /// Searches [query] and taps the result titled [title] into the cart.
+  Future<void> addFood(WidgetTester tester, String query, String title) async {
+    if (find.text('Add Another Item').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Add Another Item'));
+      await tester.pumpAndSettle();
+    }
+    await search(tester, query);
+    await tester.tap(find.text(title).first);
+    await tester.pumpAndSettle();
+  }
+
+  Color chipColor(WidgetTester tester, String label) {
+    final container = tester.widget<Container>(
+      find.ancestor(of: find.text(label), matching: find.byType(Container)).first,
     );
+    return (container.decoration as BoxDecoration).color!;
+  }
 
-    testWidgets('lands directly on the cart state with the food pre-added', (tester) async {
-      tester.view.physicalSize = const Size(500, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(MaterialApp(home: ManualLogScreen(initialFood: scannedFood)));
+  group('search state', () {
+    testWidgets('an empty box lists the photo dishes, each with a "Photo dish" badge', (
+      tester,
+    ) async {
+      final queries = <String>[];
+      await pump(tester, queries: queries);
+
+      expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text(_searchHint), findsOneWidget);
+      expect(find.text('PHOTO DISHES'), findsOneWidget);
+      expect(find.text('Biryani'), findsOneWidget);
+      expect(find.text('Gulab Jamun'), findsOneWidget);
+      expect(find.text('Aloo Mutter'), findsOneWidget);
+      expect(find.text('Photo dish'), findsNWidgets(3));
+      expect(find.text('165 kcal / 100 g'), findsOneWidget); // biryani
+      expect(find.text('Meethi Lassi'), findsNothing); // plain foods need a search
+      expect(queries, ['']);
+    });
+
+    testWidgets('searching by Roman Urdu name shows both names and kcal per 100 g', (tester) async {
+      await pump(tester);
+      await search(tester, 'meethi');
+
+      expect(find.text('RESULTS'), findsOneWidget);
+      expect(find.text('Meethi Lassi'), findsOneWidget);
+      expect(find.text('Sweet Lassi'), findsOneWidget);
+      expect(find.text('65 kcal / 100 g'), findsOneWidget);
+      expect(find.text('Photo dish'), findsNothing);
+      expect(find.text('Biryani'), findsNothing);
+    });
+
+    testWidgets('searching by English name finds the same food', (tester) async {
+      await pump(tester);
+      await search(tester, 'TEA');
+
+      expect(find.text('Doodh Patti Chai'), findsOneWidget);
+      expect(find.text('Tea with Milk'), findsOneWidget);
+    });
+
+    testWidgets('typing waits for a pause before searching (debounce)', (tester) async {
+      final queries = <String>[];
+      await pump(tester, queries: queries);
+
+      await tester.enterText(find.byType(TextFormField).first, 'l');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextFormField).first, 'la');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextFormField).first, 'lassi');
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
 
+      expect(queries, ['', 'lassi']);
+    });
+
+    testWidgets('no matches shows a clear message', (tester) async {
+      await pump(tester);
+      await search(tester, 'pizza');
+
+      expect(find.text('No foods match "pizza".'), findsOneWidget);
+    });
+
+    testWidgets('a failed search shows the error and a Retry button', (tester) async {
+      await pump(tester, foodService: failingFoodService(message: 'Server error'));
+
+      expect(find.text('Server error'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
+    testWidgets('Back-arrow pops the screen', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.byType(ManualLogScreen), findsNothing);
+    });
+  });
+
+  group('a plain food is measured in grams', () {
+    testWidgets('adding it opens the cart at 100 g', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
       expect(find.text('Confirm Your Meal'), findsOneWidget);
-      expect(find.text('Test Cereal Bar'), findsOneWidget);
+      expect(find.text('1 item'), findsOneWidget);
+      expect(find.byType(AddedItemCard), findsOneWidget);
+      expect(find.text('Kitne grams?'), findsOneWidget);
+      expect(find.text('100 g · 65 kcal'), findsOneWidget);
+      expect(find.text('65 kcal'), findsOneWidget); // Meal Total
+      final field = tester.widget<TextField>(find.byKey(const ValueKey('manual-grams-field')));
+      expect(field.controller!.text, '100');
+    });
+
+    testWidgets('a quick grams chip updates the item and the total', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      await tester.tap(find.text('250 g'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('250 g · 162.5 kcal'), findsOneWidget);
+      expect(find.text('163 kcal'), findsOneWidget);
+      expect(chipColor(tester, '250 g'), isNot(AppColors.surface));
+      final field = tester.widget<TextField>(find.byKey(const ValueKey('manual-grams-field')));
+      expect(field.controller!.text, '250');
+    });
+
+    testWidgets('typed grams update the item and the total', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      await tester.enterText(find.byKey(const ValueKey('manual-grams-field')), '300');
+      await tester.pumpAndSettle();
+
+      expect(find.text('300 g · 195 kcal'), findsOneWidget);
+      expect(find.text('195 kcal'), findsOneWidget);
+    });
+  });
+
+  group('a photo dish asks its portion question', () {
+    testWidgets('biryani: "Katori ya Plate?" with its medium answer (½ plate = 196 g)', (
+      tester,
+    ) async {
+      await pump(tester);
+      await addFood(tester, '', 'Biryani');
+
+      expect(find.text('Katori ya Plate?'), findsOneWidget);
+      expect(find.text('Kitne grams?'), findsNothing);
+      expect(find.text('½ plate ≈ 196g · 323 kcal'), findsOneWidget);
+      expect(find.text('323 kcal'), findsOneWidget); // Meal Total
+    });
+
+    testWidgets('changing the answer updates grams and calories', (tester) async {
+      await pump(tester);
+      await addFood(tester, '', 'Biryani');
+
+      await tester.tap(find.byKey(const ValueKey('portion-amount-0.75')));
+      await tester.pumpAndSettle();
+
+      // ¾ plate = 0.75 × 392 g = 294 g → 165 × 2.94 = 485.1 kcal.
+      expect(find.text('¾ plate ≈ 294g · 485 kcal'), findsOneWidget);
+      expect(find.text('485 kcal'), findsOneWidget);
+    });
+
+    testWidgets('Katori <-> Plate re-applies the medium answer in that container', (tester) async {
+      await pump(tester);
+      await addFood(tester, '', 'Biryani');
+
+      await tester.tap(find.byKey(const ValueKey('container-katori')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 katori ≈ 196g · 323 kcal'), findsOneWidget);
+    });
+
+    testWidgets('"Katori ya Plate?" starts on the last choice for that dish', (tester) async {
+      await pump(
+        tester,
+        portionPreferences: FakePortionPreferences({'biryani': PortionUnit.katori}),
+      );
+      await addFood(tester, '', 'Biryani');
+
+      // Default would be ½ plate; the remembered katori wins (medium = 1).
+      expect(find.text('1 katori ≈ 196g · 323 kcal'), findsOneWidget);
+    });
+
+    testWidgets('logging remembers katori/plate per dish (not for plain foods)', (tester) async {
+      final prefs = FakePortionPreferences();
+      await pump(tester, portionPreferences: prefs);
+      await addFood(tester, '', 'Biryani');
+      await tester.tap(find.byKey(const ValueKey('container-katori')));
+      await tester.pumpAndSettle();
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      expect(prefs.saved, isEmpty); // only saved once the meal is logged
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      expect(prefs.saved.map((e) => '${e.key}:${e.value.name}'), ['biryani:katori']);
+    });
+
+    testWidgets('gulab jamun: "Kitne pieces?" stepper', (tester) async {
+      await pump(tester);
+      await addFood(tester, '', 'Gulab Jamun');
+
+      expect(find.text('Kitne pieces?'), findsOneWidget);
+      expect(find.text('1 piece ≈ 45g · 144 kcal'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('pieces-plus')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1½ pieces ≈ 68g · 216 kcal'), findsOneWidget);
+    });
+  });
+
+  group('cart', () {
+    testWidgets('several foods add up in the Meal Total', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi'); // 65
+      await addFood(tester, '', 'Gulab Jamun'); // 144
+
+      expect(find.text('2 items'), findsOneWidget);
+      expect(find.byType(AddedItemCard), findsNWidgets(2));
+      expect(find.text('209 kcal'), findsOneWidget);
+    });
+
+    testWidgets('adding the same food again does not add a second row', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      expect(find.text('1 item'), findsOneWidget);
       expect(find.byType(AddedItemCard), findsOneWidget);
     });
 
-    testWidgets('with no initialFood the screen still opens on browse', (tester) async {
+    testWidgets('"Add Another Item" goes back to search and keeps the cart', (tester) async {
       await pump(tester);
-      expect(find.text('Search food...'), findsOneWidget);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      await tester.tap(find.text('Add Another Item'));
+      await tester.pumpAndSettle();
+      expect(find.text(_searchHint), findsOneWidget);
+
+      await tester.tap(find.text('Biryani'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 items'), findsOneWidget);
+    });
+
+    testWidgets('removing the last item goes back to search', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      await tester.tap(find.byTooltip('Remove'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text(_searchHint), findsOneWidget);
+    });
+
+    testWidgets('meal type comes from the argument, and a chip changes it', (tester) async {
+      await pump(tester, mealType: 'breakfast');
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      expect(chipColor(tester, 'Breakfast'), isNot(AppColors.surface));
+      expect(chipColor(tester, 'Lunch'), AppColors.surface);
+
+      await tester.tap(find.text('Lunch'));
+      await tester.pumpAndSettle();
+      expect(chipColor(tester, 'Lunch'), isNot(AppColors.surface));
+      expect(chipColor(tester, 'Breakfast'), AppColors.surface);
+    });
+
+    testWidgets('without a meal type it follows the clock', (tester) async {
+      await pump(tester);
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      final expected = kMealTypeLabels[suggestedMealSlot(DateTime.now())]!;
+      expect(chipColor(tester, expected), isNot(AppColors.surface));
+    });
+
+    testWidgets('initialFood (a barcode product) opens straight on the cart', (tester) async {
+      const scanned = ManualFood(
+        dishName: 'Test Cereal Bar',
+        urduName: 'Test Cereal Bar',
+        calories: 420,
+        carbs: 60,
+        protein: 6.5,
+        fats: 2,
+        source: 'Open Food Facts',
+      );
+      await pump(tester, initialFood: scanned);
+
+      expect(find.text('Confirm Your Meal'), findsOneWidget);
+      expect(find.text('Test Cereal Bar'), findsOneWidget);
+      expect(find.text('100 g · 420 kcal'), findsOneWidget);
+    });
+  });
+
+  group('"Log This Meal" saves every food', () {
+    MealService recordingMealService(List<Map<String, dynamic>> bodies) => MealService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        bodies.add(body);
+        return http.Response(
+          jsonEncode({
+            'meal': {
+              'id': '${bodies.length}',
+              'dishName': body['dishName'],
+              'portionSize': body['portionSize'],
+              'estimatedGrams': body['estimatedGrams'],
+              'calories': body['calories'],
+              'protein': body['protein'],
+              'carbs': body['carbs'],
+              'fats': body['fats'],
+              'mealType': body['mealType'],
+              'isManuallyAdjusted': false,
+              'loggedAt': '2026-12-12T12:00:00.000Z',
+            },
+          }),
+          201,
+        );
+      }),
+    );
+
+    testWidgets('one manual meal log per food, then back to the root', (tester) async {
+      final bodies = <Map<String, dynamic>>[];
+      await pump(tester, mealType: 'lunch', mealService: recordingMealService(bodies));
+      await addFood(tester, '', 'Biryani');
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+      await tester.tap(find.text('250 g'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget); // popped back to root
+      expect(bodies, hasLength(2));
+
+      final biryani = bodies[0];
+      expect(biryani['dishName'], 'Biryani');
+      expect(biryani['entryMethod'], 'manual');
+      expect(biryani['foodId'], '64b000000000000000000001');
+      expect(biryani['mealType'], 'lunch');
+      expect(biryani['estimatedGrams'], 196);
+      expect(biryani['calories'], 323.4);
+      expect(biryani['protein'], 17.6);
+      expect(biryani['carbs'], 39.2);
+      expect(biryani['fats'], 11.8);
+      expect(biryani['portionType'], 'katori');
+      expect(biryani['confirmedPortion'], {'unit': 'plate', 'amount': 0.5, 'grams': 196});
+      expect(biryani.containsKey('suggestedPortion'), isFalse); // no photo suggestion
+      expect(biryani.containsKey('portionSize'), isFalse); // photo-only field
+
+      final lassi = bodies[1];
+      expect(lassi['dishName'], 'Sweet Lassi');
+      expect(lassi['entryMethod'], 'manual');
+      expect(lassi['foodId'], '64b000000000000000000004');
+      expect(lassi['estimatedGrams'], 250);
+      expect(lassi['calories'], 162.5);
+      expect(lassi.containsKey('portionType'), isFalse);
+      expect(lassi.containsKey('confirmedPortion'), isFalse);
+      expect(lassi.containsKey('portionSize'), isFalse);
+    });
+
+    testWidgets('a barcode product is logged without a foodId', (tester) async {
+      final bodies = <Map<String, dynamic>>[];
+      const scanned = ManualFood(
+        dishName: 'Test Cereal Bar',
+        urduName: 'Test Cereal Bar',
+        calories: 420,
+        carbs: 60,
+        protein: 6.5,
+        fats: 2,
+        source: 'Open Food Facts',
+      );
+      await pump(tester, initialFood: scanned, mealService: recordingMealService(bodies));
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      expect(bodies, hasLength(1));
+      expect(bodies.single['dishName'], 'Test Cereal Bar');
+      expect(bodies.single['entryMethod'], 'manual');
+      expect(bodies.single.containsKey('foodId'), isFalse);
+      expect(bodies.single['calories'], 420);
+    });
+
+    testWidgets('a backend error shows a banner and keeps the cart', (tester) async {
+      await pump(tester, mealService: failingMealService(message: 'Could not save meal'));
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Could not save meal'), findsOneWidget);
+      expect(find.text('Confirm Your Meal'), findsOneWidget);
+      expect(find.byType(AddedItemCard), findsOneWidget);
+    });
+
+    testWidgets('a retry after one food failed saves only the rest (no duplicates)', (
+      tester,
+    ) async {
+      final bodies = <Map<String, dynamic>>[];
+      // 1st save (biryani) works, 2nd (lassi) fails, then the retry works.
+      await pump(tester, mealService: flakyMealService(bodies, failCalls: {2}));
+      await addFood(tester, '', 'Biryani');
+      await addFood(tester, 'lassi', 'Meethi Lassi');
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      // Biryani is saved and leaves the cart; only the lassi is left.
+      expect(
+        find.text('Server error 1 of 2 items saved — tap Log This Meal to save the rest.'),
+        findsOneWidget,
+      );
+      expect(find.byType(AddedItemCard), findsOneWidget);
+      expect(find.text('Meethi Lassi'), findsOneWidget);
+      expect(find.text('Biryani'), findsNothing);
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget); // popped back to root
+      expect(bodies.map((b) => b['dishName']), ['Biryani', 'Sweet Lassi', 'Sweet Lassi']);
+      expect(bodies.where((b) => b['dishName'] == 'Biryani'), hasLength(1));
     });
   });
 }

@@ -1,50 +1,82 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../data/dummy_food_data.dart';
+import '../models/analysis_result.dart' show PortionUnit;
+import '../models/manual_food.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/food_service.dart';
+import '../services/meal_service.dart';
+import '../services/portion_preferences.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/meal_slot.dart';
 import '../widgets/added_item_card.dart';
-import '../widgets/app_text_field.dart';
+import '../widgets/auth_error_banner.dart';
+import '../widgets/food_search_panel.dart';
+import '../widgets/loading_button_child.dart';
 import '../widgets/meal_type_chip.dart';
 
 /// Manual meal entry — reached from the bottom-nav "+" choice sheet
-/// ("Log Manually") and from the Analyzing screen's error / low-confidence
-/// "Log Manually" buttons.
-///
-/// DUMMY DATA for now ([dummyFoods]); "Log This Meal" only shows a
-/// snackbar — no backend call yet.
+/// ("Log Manually"), from a barcode scan, and from the Analyzing screen's
+/// error / low-confidence "Log Manually" buttons.
 ///
 /// Two states:
-///  * **browse** — search, quick-add chips ("Recently Logged" /
-///    "Frequently Used"), category filter, a "Suggested for `<meal>`"
-///    section (from the clock), and a 2-column results grid.
-///  * **cart** ("Confirm Your Meal") — the picked items with per-item
-///    steppers + remove, a running total, meal-type chips, and "Log This
-///    Meal". "+ Add Another Item" flips back to browse without losing the
-///    cart.
+///  * **search** — the food list (2,488 foods from
+///    final_consolidated_dataset.xlsx, `GET /api/foods/search`), searched
+///    by English or Roman Urdu name. An empty box lists the 46 photo
+///    dishes.
+///  * **cart** ("Confirm Your Meal") — the picked foods. A photo dish asks
+///    its portion question (same grams and calories as the photo path);
+///    any other food takes grams. Meal type, meal total, and "Log This
+///    Meal", which saves one meal log per food (`POST /api/meals`,
+///    `entryMethod: manual`). "+ Add Another Item" goes back to search
+///    without losing the cart.
 class ManualLogScreen extends StatefulWidget {
-  const ManualLogScreen({super.key, this.mealType, this.initialFood});
+  const ManualLogScreen({
+    super.key,
+    this.mealType,
+    this.initialFood,
+    this.foodService,
+    this.mealService,
+    this.tokenStorage,
+    this.portionPreferences,
+  });
 
   /// Pre-selects the meal-type chips. Unknown / null -> falls back to the
   /// time-of-day suggestion ([suggestedMealSlot]).
   final String? mealType;
 
-  /// A food to pre-add to the cart on open (e.g. a barcode-scanned
-  /// product) — lands the screen directly on the "Confirm Your Meal" cart
-  /// state instead of browse, so the user just reviews/confirms it.
-  final DummyFood? initialFood;
+  /// A food to pre-add on open (a barcode-scanned product): the screen
+  /// opens on the cart.
+  final ManualFood? initialFood;
+
+  /// Injectable for tests.
+  final FoodService? foodService;
+  final MealService? mealService;
+  final TokenStorage? tokenStorage;
+
+  /// Per-dish "last katori/plate choice" — the same memory the photo path
+  /// uses. Injectable for tests.
+  final PortionPreferences? portionPreferences;
 
   @override
   State<ManualLogScreen> createState() => _ManualLogScreenState();
 }
 
 class _ManualLogScreenState extends State<ManualLogScreen> {
-  final _searchController = TextEditingController();
-
-  final List<CartLine> _cart = [];
-  String? _category;
-  late bool _addingItem; // start on the browse state, unless pre-filled
+  final List<ManualLogLine> _cart = [];
+  late bool _addingItem; // search state, unless pre-filled
   late String _mealType;
+  bool _isLogging = false;
+  String? _errorMessage;
+
+  late final FoodService _foodService = widget.foodService ?? FoodService();
+  late final MealService _mealService = widget.mealService ?? MealService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+  late final PortionPreferences _portionPrefs =
+      widget.portionPreferences ?? const SharedPrefsPortionPreferences();
 
   @override
   void initState() {
@@ -54,93 +86,88 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
         : suggestedMealSlot(DateTime.now());
     final initialFood = widget.initialFood;
     if (initialFood != null) {
-      _cart.add(CartLine(initialFood));
+      final line = ManualLogLine(initialFood);
+      _cart.add(line);
+      _applyLastContainer(line);
       _addingItem = false;
     } else {
       _addingItem = true;
     }
-    _searchController.addListener(() => setState(() {}));
   }
 
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  bool get _showSearch => _addingItem || _cart.isEmpty;
 
-  bool get _showBrowse => _addingItem || _cart.isEmpty;
+  static bool _sameFood(ManualFood a, ManualFood b) =>
+      a.id != null && b.id != null ? a.id == b.id : a.dishName == b.dishName;
 
-  List<DummyFood> get _filtered {
-    final q = _searchController.text.trim().toLowerCase();
-    return dummyFoods.where((f) {
-      final matchesText = q.isEmpty || f.name.toLowerCase().contains(q);
-      final matchesCat = _category == null || f.category == _category;
-      return matchesText && matchesCat;
-    }).toList();
-  }
-
-  bool get _showDiscovery => _searchController.text.trim().isEmpty && _category == null;
-
-  void _addToCart(DummyFood food) {
+  void _addToCart(ManualFood food) {
     FocusScope.of(context).unfocus();
     setState(() {
-      // Already in the cart? Just show it — its size/grams are edited on
-      // the card, not by re-adding.
-      if (!_cart.any((l) => l.food.name == food.name)) {
-        _cart.add(CartLine(food));
+      // Already in the cart? Just show it — its portion is edited on the
+      // card, not by adding it again.
+      if (!_cart.any((l) => _sameFood(l.food, food))) {
+        final line = ManualLogLine(food);
+        _cart.add(line);
+        _applyLastContainer(line);
       }
       _addingItem = false;
-      _searchController.clear();
-      _category = null;
+      _errorMessage = null;
     });
   }
 
-  void _removeLine(CartLine line) => setState(() {
-        _cart.remove(line);
-        if (_cart.isEmpty) _addingItem = true;
-      });
+  /// "Katori ya Plate?" starts on the user's last choice for this dish
+  /// (stored on the device, shared with the photo path), once it loads —
+  /// unless the user has already changed the answer.
+  Future<void> _applyLastContainer(ManualLogLine line) async {
+    final key = line.food.nutrixKey;
+    if (key == null || !(line.food.photoDish?.asksContainer ?? false)) return;
+    final last = await _portionPrefs.lastContainer(key);
+    if (!mounted || last == null || !_cart.contains(line)) return;
+    if (line.applyLastContainer(last)) setState(() {});
+  }
 
-  /// A Small/Medium/Large chip was tapped — snap grams to that size.
-  void _selectSize(CartLine line, String size) => setState(() {
-        line.size = size;
-        line.grams = line.food.gramsForSize(size);
-      });
+  void _removeLine(ManualLogLine line) => setState(() {
+    _cart.remove(line);
+    if (_cart.isEmpty) _addingItem = true;
+  });
 
-  /// The grams field was edited. Keep the number, but re-classify the
-  /// plate size — auto-switching the selector and flashing a hint when the
-  /// typed weight matches a different size (or blows past Large).
-  void _editGrams(CartLine line, int grams) {
-    final fit = portionFitForGrams(line.food, grams);
+  Future<void> _logMeal() async {
     setState(() {
-      line.grams = grams;
-      if (fit == PortionFit.exceedsLarge) {
-        line.size = 'large'; // clamp the selector, but honour the grams
-        _showPortionHint('This exceeds our Large portion size');
-      } else if (fit.name != line.size) {
-        line.size = fit.name;
-        _showPortionHint('This looks like a ${portionSizeLabels[fit.name]} portion');
-      }
+      _isLogging = true;
+      _errorMessage = null;
     });
-  }
+    var saved = 0;
+    final total = _cart.length;
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) throw const AuthException('Please log in again.');
 
-  void _showPortionHint(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
-        ),
-      );
-  }
-
-  void _logMeal() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Manual logging isn\'t connected to the backend yet.'),
-      ),
-    );
+      // One meal log per food, all with the same meal type (MealLog holds
+      // one dish per document — same as Confirm & Log's extra items).
+      for (final line in List.of(_cart)) {
+        await _mealService.logManualLine(token: token, line: line, mealType: _mealType);
+        // Remember katori vs plate per dish (next meal's default, photo or
+        // manual).
+        rememberContainer(_portionPrefs, line);
+        saved++;
+      }
+      if (!mounted) return;
+      // Back to Home — its didPopNext() refetches today's meals.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        // Foods already saved leave the cart, so "Log This Meal" again
+        // sends only the rest (no duplicates).
+        _cart.removeRange(0, saved);
+        _errorMessage = saved == 0
+            ? e.message
+            : '${e.message} $saved of $total items saved — tap Log This Meal '
+                  'to save the rest.';
+      });
+    } finally {
+      if (mounted) setState(() => _isLogging = false);
+    }
   }
 
   @override
@@ -165,14 +192,14 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      _showBrowse ? 'Log Manually' : 'Confirm Your Meal',
+                      _showSearch ? 'Log Manually' : 'Confirm Your Meal',
                       style: AppTextStyles.heading.copyWith(
                         color: AppColors.textPrimaryOf(context),
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (!_showBrowse)
+                  if (!_showSearch)
                     Text(
                       '${_cart.length} item${_cart.length == 1 ? '' : 's'}',
                       style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
@@ -180,150 +207,49 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                 ],
               ),
             ),
-            Expanded(child: _showBrowse ? _buildBrowse(context) : _buildCart(context)),
+            Expanded(
+              child: _showSearch
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                      child: FoodSearchPanel(
+                        foodService: _foodService,
+                        tokenStorage: _tokenStorage,
+                        onPick: _addToCart,
+                      ),
+                    )
+                  : _buildCart(context),
+            ),
           ],
         ),
       ),
     );
   }
-
-  // ---------------------------------------------------------------- browse ---
-
-  Widget _buildBrowse(BuildContext context) {
-    final results = _filtered;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppTextField(
-            controller: _searchController,
-            hint: 'Search food...',
-            textInputAction: TextInputAction.search,
-            suffixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
-          ),
-          const SizedBox(height: 16),
-          if (_showDiscovery) ...[
-            _quickAddRow(context, 'Recently Logged', recentlyLoggedNames),
-            const SizedBox(height: 14),
-            _quickAddRow(context, 'Frequently Used', frequentlyUsedNames),
-            const SizedBox(height: 18),
-            _suggestedSection(context),
-            const SizedBox(height: 18),
-          ],
-          _label(context, 'CATEGORIES'),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 38,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: foodCategories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final cat = foodCategories[i];
-                return MealTypeChip(
-                  label: cat,
-                  selected: _category == cat,
-                  onTap: () => setState(() => _category = _category == cat ? null : cat),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 18),
-          _label(context, _category == null ? 'ALL DISHES' : _category!.toUpperCase()),
-          const SizedBox(height: 10),
-          if (results.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text('No dishes match your search.', style: AppTextStyles.body),
-            )
-          else
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 1.45,
-              children: [for (final f in results) _FoodCard(food: f, onTap: () => _addToCart(f))],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _quickAddRow(BuildContext context, String title, List<String> names) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _label(context, title.toUpperCase()),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: names.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final food = foodByName(names[i]);
-              return _QuickChip(food: food, onTap: () => _addToCart(food));
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _suggestedSection(BuildContext context) {
-    final slot = kMealTypeLabels.containsKey(widget.mealType)
-        ? widget.mealType!
-        : suggestedMealSlot(DateTime.now());
-    final items = suggestionsForSlot(slot);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _label(context, 'SUGGESTED FOR ${kMealTypeLabels[slot]!.toUpperCase()}'),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 130,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => SizedBox(
-              width: 150,
-              child: _FoodCard(food: items[i], onTap: () => _addToCart(items[i])),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ------------------------------------------------------------------ cart ---
 
   Widget _buildCart(BuildContext context) {
-    final totals = mealTotalsFor(_cart);
+    final totals = manualTotals(_cart);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _label(context, 'ADDED ITEMS'),
           const SizedBox(height: 10),
           for (final line in _cart) ...[
             AddedItemCard(
-              key: ValueKey(line.food.name),
+              key: ObjectKey(line),
               line: line,
-              onSizeSelected: (s) => _selectSize(line, s),
-              onGramsEdited: (g) => _editGrams(line, g),
+              onAnswerChanged: (a) => setState(() {
+                line.answer = a;
+                line.portionTouched = true;
+              }),
+              onGramsChanged: (g) => setState(() => line.grams = g),
               onRemove: () => _removeLine(line),
             ),
             const SizedBox(height: 10),
           ],
           const SizedBox(height: 2),
           OutlinedButton.icon(
-            onPressed: () => setState(() => _addingItem = true),
+            onPressed: _isLogging ? null : () => setState(() => _addingItem = true),
             icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('Add Another Item'),
           ),
@@ -344,7 +270,6 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
           ),
           const SizedBox(height: 24),
           Container(
-            width: double.infinity,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: AppColors.primaryLight,
@@ -358,7 +283,7 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${totals.calories} kcal',
+                  '${totals.calories.round()} kcal',
                   style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
@@ -369,24 +294,28 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _MacroLabel(label: 'PROTEIN', value: '${totals.proteinG}g'),
-                    _MacroLabel(label: 'CARBS', value: '${totals.carbsG}g'),
-                    _MacroLabel(label: 'FATS', value: '${totals.fatsG}g'),
+                    _MacroLabel(label: 'PROTEIN', value: '${totals.protein.round()}g'),
+                    _MacroLabel(label: 'CARBS', value: '${totals.carbs.round()}g'),
+                    _MacroLabel(label: 'FATS', value: '${totals.fats.round()}g'),
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
+          AuthErrorBanner(message: _errorMessage),
           ElevatedButton(
-            onPressed: _logMeal,
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.check_circle_outline_rounded, size: 20),
-                SizedBox(width: 8),
-                Text('Log This Meal'),
-              ],
+            onPressed: _isLogging ? null : _logMeal,
+            child: LoadingButtonChild(
+              isLoading: _isLogging,
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle_outline_rounded, size: 20),
+                  SizedBox(width: 8),
+                  Text('Log This Meal'),
+                ],
+              ),
             ),
           ),
         ],
@@ -395,101 +324,23 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
   }
 
   Widget _label(BuildContext context, String text) => Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textSecondaryOf(context),
-          letterSpacing: 0.5,
-        ),
-      );
+    text,
+    style: TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: AppColors.textSecondaryOf(context),
+      letterSpacing: 0.5,
+    ),
+  );
 }
 
-/// 2-column grid card in the browse state — emoji + name + per-portion kcal.
-class _FoodCard extends StatelessWidget {
-  const _FoodCard({required this.food, required this.onTap});
-
-  final DummyFood food;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-          color: AppColors.cardOf(context),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.borderOf(context)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(food.emoji, style: const TextStyle(fontSize: 20)),
-            Text(
-              food.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimaryOf(context),
-              ),
-            ),
-            Text(
-              '${food.caloriesPerPortion} kcal / ${food.portionUnit}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Small pill for the "Recently Logged" / "Frequently Used" rows — tap to
-/// add straight to the cart.
-class _QuickChip extends StatelessWidget {
-  const _QuickChip({required this.food, required this.onTap});
-
-  final DummyFood food;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.cardOf(context),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.borderOf(context)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(food.emoji, style: const TextStyle(fontSize: 15)),
-            const SizedBox(width: 6),
-            Text(
-              food.name,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimaryOf(context),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+/// Saves [line]'s katori/plate answer as its dish's last choice. Shared
+/// with Confirm & Log's manually added extras.
+void rememberContainer(PortionPreferences prefs, ManualLogLine line) {
+  final key = line.food.nutrixKey;
+  final unit = line.answer?.unit;
+  if (key == null || (unit != PortionUnit.katori && unit != PortionUnit.plate)) return;
+  unawaited(prefs.saveContainer(key, unit!));
 }
 
 class _MacroLabel extends StatelessWidget {

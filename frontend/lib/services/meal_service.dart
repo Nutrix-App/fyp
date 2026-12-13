@@ -7,6 +7,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import '../models/analysis_result.dart';
+import '../models/manual_food.dart';
 import 'auth_service.dart' show AuthException;
 
 /// Mirrors the `meal` object `backend/controllers/mealController.js`
@@ -122,7 +123,7 @@ class MealService {
   Future<MealLogEntry> logMeal({
     required String token,
     required String dishName,
-    required String portionSize,
+    String? portionSize,
     required double estimatedGrams,
     required double calories,
     double? protein,
@@ -134,6 +135,11 @@ class MealService {
     required String mealType,
     String? imageUrl,
     bool? isManuallyAdjusted,
+    String? portionType,
+    Map<String, dynamic>? suggestedPortion,
+    Map<String, dynamic>? confirmedPortion,
+    String? entryMethod,
+    String? foodId,
   }) async {
     final json = await _send(
       'POST',
@@ -141,7 +147,8 @@ class MealService {
       token: token,
       body: {
         'dishName': dishName,
-        'portionSize': portionSize,
+        // Photo meals: small / medium / large. Manual entries have none.
+        if (portionSize != null) 'portionSize': portionSize,
         'estimatedGrams': estimatedGrams,
         'calories': calories,
         if (protein != null) 'protein': protein,
@@ -153,9 +160,47 @@ class MealService {
         'mealType': mealType,
         if (imageUrl != null) 'imageUrl': imageUrl,
         if (isManuallyAdjusted != null) 'isManuallyAdjusted': isManuallyAdjusted,
+        // Portion question (pieces / katori / chamach): what the photo
+        // suggested and what the user confirmed, each {unit, amount, grams}
+        // — kept so the report can compare them.
+        if (portionType != null) 'portionType': portionType,
+        if (suggestedPortion != null) 'suggestedPortion': suggestedPortion,
+        if (confirmedPortion != null) 'confirmedPortion': confirmedPortion,
+        // 'photo' (default) or 'manual'; foodId = the manual food's id in
+        // the food list (null for a barcode product).
+        if (entryMethod != null) 'entryMethod': entryMethod,
+        if (foodId != null) 'foodId': foodId,
       },
     );
     return MealLogEntry.fromJson(json['meal'] as Map<String, dynamic>);
+  }
+
+  /// Saves one manually entered food ([line]) as a meal log
+  /// (`entryMethod: manual`, with its food-list id). A photo dish also
+  /// sends its portion type and the user's answer; there is no photo
+  /// suggestion, so no `suggestedPortion`. Used by Manual Log and by
+  /// Confirm & Log's manually added extras.
+  Future<MealLogEntry> logManualLine({
+    required String token,
+    required ManualLogLine line,
+    required String mealType,
+  }) {
+    final n = line.nutrition;
+    final answer = line.answer;
+    return logMeal(
+      token: token,
+      dishName: line.food.logName,
+      estimatedGrams: line.grams,
+      calories: n.calories,
+      protein: n.protein,
+      carbs: n.carbs,
+      fats: n.fats,
+      mealType: mealType,
+      entryMethod: 'manual',
+      foodId: line.food.id,
+      portionType: answer == null ? null : line.food.photoDish!.portionType,
+      confirmedPortion: answer?.toLogJson(line.grams),
+    );
   }
 
   /// [date] is a YYYY-MM-DD string (PKT calendar day) — omit for today.
@@ -217,10 +262,9 @@ class MealService {
   }
 
   /// Sends a captured photo to the Node-proxied `POST /api/meals/analyze`
-  /// (multipart/form-data, field "photo") — behind JWT auth + rate-limiting,
-  /// unlike [AnalyzeService]'s direct-to-ml_service call (see CLAUDE.md's
-  /// "Camera/Log Flow -> ml_service Connect" section for why both paths
-  /// exist). ml_service's response is forwarded verbatim by the backend, so
+  /// (multipart/form-data, field "photo") — behind JWT auth + rate-limiting
+  /// (ml_service itself has no auth). ml_service's response is forwarded
+  /// verbatim by the backend, so
   /// this parses the exact same JSON shape [AnalysisResult.fromJson] does.
   Future<AnalysisResult> analyzePhoto({
     required String token,

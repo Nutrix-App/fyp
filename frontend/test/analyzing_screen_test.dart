@@ -69,8 +69,10 @@ void main() {
     expect(find.textContaining('AI ANALYZING'), findsNothing);
     expect(find.text('Aloo Mutter'), findsOneWidget);
     expect(find.text('92% Match'), findsOneWidget); // 92.4 rounds to 92
-    expect(find.text('250'), findsOneWidget); // grams field
-    expect(find.text('275 kcal'), findsOneWidget);
+    // The photo's suggestion is pre-selected: large -> 1½ katori = 360 g.
+    expect(find.text('Katori ya Plate?'), findsOneWidget);
+    expect(find.textContaining('1½ katori ≈ 360g'), findsOneWidget);
+    expect(find.text('396 kcal'), findsOneWidget);
   });
 
   testWidgets('mealType carried from the Home card lands pre-selected on Confirm & Log', (
@@ -172,6 +174,52 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('no suggestions -> no "Is it one of these?" buttons', (tester) async {
+      await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Is it one of these?'), findsNothing);
+      expect(find.byIcon(Icons.restaurant_menu_rounded), findsNothing);
+    });
+
+    testWidgets('suggestions show as buttons with a dish icon', (tester) async {
+      await pumpAndOpen(
+        tester,
+        mealService: unrecognizedAnalyzeMealService(suggestions: ['biryani', 'pulao']),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Is it one of these?'), findsOneWidget);
+      expect(find.text('Biryani'), findsOneWidget);
+      expect(find.text('Pulao'), findsOneWidget);
+      expect(find.byIcon(Icons.restaurant_menu_rounded), findsNWidgets(2));
+      expect(find.text('Retry'), findsOneWidget); // actions still there
+      expect(find.text('Log Manually'), findsOneWidget);
+    });
+
+    testWidgets('tapping a suggestion opens Confirm & Log for that dish', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await pumpAndOpen(
+        tester,
+        mealService: unrecognizedAnalyzeMealService(suggestions: ['biryani', 'pulao']),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pulao'));
+      await tester.pumpAndSettle();
+
+      // pulao: medium = ½ plate of 2 x 206 g = 206 g, 180.98 kcal / 100 g.
+      expect(find.text('Pulao'), findsOneWidget);
+      expect(find.text('Manually selected'), findsOneWidget);
+      expect(find.textContaining('½ plate ≈ 206g'), findsOneWidget);
+      expect(find.text('373 kcal'), findsOneWidget);
+      expect(find.text('Confirm & Log'), findsOneWidget);
+    });
+
     testWidgets('"Log Manually" opens the manual-log screen', (tester) async {
       await pumpAndOpen(tester, mealService: unrecognizedAnalyzeMealService());
       await tester.pumpAndSettle();
@@ -179,7 +227,7 @@ void main() {
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen
+      expect(find.text('Search food (English or Roman Urdu)...'), findsOneWidget); // ManualLogScreen
     });
 
     testWidgets('the dismiss-X pops the whole capture flow back to the launcher', (tester) async {
@@ -216,70 +264,65 @@ void main() {
     });
   });
 
-  group('low-confidence -> uncertain-result decision card', () {
-    testWidgets('a backend low_confidence flag stops on the uncertain card, not Confirm & Log', (
-      tester,
-    ) async {
-      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService()); // gulab_jamun @ 44%
+  group('look-alike (low_confidence + alternative_dish) -> Confirm & Log', () {
+    testWidgets('goes on to Confirm & Log, which offers the alternative dish', (tester) async {
+      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService());
       await tester.pumpAndSettle();
 
-      // The model's guess + its confidence, spelled out.
-      expect(find.textContaining('Gulab Jamun'), findsOneWidget);
-      expect(find.textContaining('44%'), findsOneWidget);
-      expect(find.textContaining("isn't confident enough"), findsOneWidget);
-
-      // Decision screen, not a result screen.
-      expect(find.text('Retry'), findsOneWidget);
-      expect(find.text('Log Manually'), findsOneWidget);
-      expect(find.text('Confirm & Log'), findsNothing);
-      expect(find.textContaining('AI ANALYZING'), findsNothing);
-      expect(tester.takeException(), isNull);
+      expect(find.text('Gulab Jamun'), findsOneWidget);
+      expect(find.text('This could also be Rasgulla.'), findsOneWidget);
+      expect(find.text('Switch to Rasgulla'), findsOneWidget);
+      expect(find.text('Confirm & Log'), findsOneWidget);
+      expect(find.textContaining("isn't confident enough"), findsNothing);
     });
 
-    testWidgets('a below-floor confidence (no flag) also stops on the uncertain card', (
-      tester,
-    ) async {
-      await pumpAndOpen(
-        tester,
-        mealService: analyzeMealService(
-          response: {
-            'dish': 'bhindi',
-            'is_recognized': true,
-            'weight_grams': 100,
-            'calories': 130.0,
-            'carbs': 10.0,
-            'protein': 3.0,
-            'fats': 8.0,
-            'method_used': 'estimated',
-            'source': 'secondary_estimate',
-            'confidence': 22.0, // below minConfidenceForResult (40), no explicit flag
-            'portion_size': 'small',
-            'food_ratio': 0.1,
-            'plate_detected': false,
-          },
-        ),
-      );
+    testWidgets('"Switch to" changes the dish and recomputes its portion', (tester) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Switch to Rasgulla'));
+      await tester.pumpAndSettle();
+
+      // rasgulla: 1 piece of 50 g, 273 kcal / 100 g.
+      expect(find.text('Rasgulla'), findsOneWidget);
+      expect(find.text('Manually selected'), findsOneWidget);
+      expect(find.textContaining('1 piece ≈ 50g'), findsOneWidget);
+      expect(find.text('137 kcal'), findsOneWidget);
+      expect(find.text('Switch to Rasgulla'), findsNothing);
+    });
+  });
+
+  group('below-floor confidence -> uncertain-result decision card', () {
+    testWidgets('stops on the uncertain card, not Confirm & Log', (tester) async {
+      await pumpAndOpen(tester, mealService: uncertainAnalyzeMealService());
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Bhindi'), findsOneWidget);
       expect(find.textContaining('22%'), findsOneWidget);
+      expect(find.textContaining("isn't confident enough"), findsOneWidget);
       expect(find.text('Confirm & Log'), findsNothing);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.text('Log Manually'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('"Log Manually" from the uncertain card opens the manual-log screen', (tester) async {
-      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService());
+      await pumpAndOpen(tester, mealService: uncertainAnalyzeMealService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen search
+      expect(find.text('Search food (English or Roman Urdu)...'), findsOneWidget); // ManualLogScreen search
     });
 
     testWidgets('the top-right X leaves the whole capture flow', (tester) async {
-      await pumpAndOpen(tester, mealService: lowConfidenceAnalyzeMealService());
+      await pumpAndOpen(tester, mealService: uncertainAnalyzeMealService());
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.close_rounded));
@@ -341,7 +384,7 @@ void main() {
 
     await tester.tap(find.text('Log Manually'));
     await tester.pumpAndSettle();
-    expect(find.text('Search food...'), findsOneWidget); // ManualLogScreen search
+    expect(find.text('Search food (English or Roman Urdu)...'), findsOneWidget); // ManualLogScreen search
   });
 
   testWidgets('an unreadable-image 400 shows the backend\'s specific detail message', (
@@ -397,7 +440,7 @@ void main() {
     });
 
     testWidgets('low-confidence: "Retry" also goes back to the camera screen', (tester) async {
-      await pumpFromCamera(tester, lowConfidenceAnalyzeMealService());
+      await pumpFromCamera(tester, uncertainAnalyzeMealService());
       expect(find.textContaining("isn't confident enough"), findsOneWidget);
 
       await tester.tap(find.text('Retry'));

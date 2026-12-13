@@ -1,5 +1,16 @@
 const mongoose = require('mongoose');
 
+// One answer to a dish's portion question (Confirm & Log): `amount` of
+// `unit`, and the grams it came to.
+const portionAnswerSchema = new mongoose.Schema(
+  {
+    unit: { type: String, enum: ['piece', 'katori', 'plate', 'chamach'], required: true },
+    amount: { type: Number, required: true, min: 0 },
+    grams: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
 // A logged meal — created from ml_service's /analyze result (real pipeline,
 // once wired) or a dummy/local AnalysisResult (current Confirm & Log
 // behavior, pre-/analyze-wiring). Nutrition values (calories/protein/
@@ -15,7 +26,14 @@ const mealLogSchema = new mongoose.Schema(
     // internals — kept for accuracy analysis in the FYP report, not used
     // in any calculation here.
     confidence: { type: Number, default: null },
-    portionSize: { type: String, enum: ['small', 'medium', 'large'], required: true },
+    // The photo's portion tier. Manual logs have none.
+    portionSize: {
+      type: String,
+      enum: ['small', 'medium', 'large'],
+      required: function () {
+        return this.entryMethod !== 'manual';
+      },
+    },
     foodRatio: { type: Number, default: null },
     plateDetected: { type: Boolean, default: null },
 
@@ -41,6 +59,22 @@ const mealLogSchema = new mongoose.Schema(
     // /api/meals/:id) — distinguishes "as the model predicted" logs from
     // manually-corrected ones.
     isManuallyAdjusted: { type: Boolean, default: false },
+
+    // The portion question asked for the dish (pieces / katori-or-plate /
+    // chamach): what the photo suggested and what the user confirmed — kept
+    // so the FYP report can compare them. Optional: meals logged before
+    // this existed (and manual / barcode logs) don't have them.
+    portionType: { type: String, enum: ['pieces', 'katori', 'chamach'] },
+    suggestedPortion: { type: portionAnswerSchema },
+    confirmedPortion: { type: portionAnswerSchema },
+
+    // How the meal was logged: from a photo (Log -> Analyzing -> Confirm &
+    // Log) or by hand (Manual Log search). Meals logged before this field
+    // existed are photo meals.
+    entryMethod: { type: String, enum: ['photo', 'manual'], default: 'photo' },
+    // The ManualFood the user picked (manual logs only; null for photo
+    // meals and for barcode foods, which are not in the food list).
+    foodId: { type: mongoose.Schema.Types.ObjectId, ref: 'ManualFood', default: null },
 
     loggedAt: { type: Date, default: Date.now, index: true },
   },

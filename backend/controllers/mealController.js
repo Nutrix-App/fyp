@@ -3,6 +3,9 @@ const MealLog = require('../models/MealLog');
 const { todayInPkt, pktDayRange, pktLastNDaysRange } = require('../utils/pktDate');
 const { forwardToMlService } = require('../services/mlServiceClient');
 
+const portionAnswerResponse = (answer) =>
+  answer ? { unit: answer.unit, amount: answer.amount, grams: answer.grams } : null;
+
 // Explicit field list (same pattern as userController.js's getMe/
 // updateSetup) — `id` not `_id`, no `__v`, no internal fields.
 const toResponse = (meal) => ({
@@ -20,6 +23,13 @@ const toResponse = (meal) => ({
   mealType: meal.mealType,
   imageUrl: meal.imageUrl,
   isManuallyAdjusted: meal.isManuallyAdjusted,
+  // null for meals logged before the portion question existed.
+  portionType: meal.portionType ?? null,
+  suggestedPortion: portionAnswerResponse(meal.suggestedPortion),
+  confirmedPortion: portionAnswerResponse(meal.confirmedPortion),
+  // 'photo' for meals logged before entryMethod existed.
+  entryMethod: meal.entryMethod ?? 'photo',
+  foodId: meal.foodId ?? null,
   loggedAt: meal.loggedAt,
 });
 
@@ -39,6 +49,11 @@ const logMeal = async (req, res) => {
     mealType,
     imageUrl,
     isManuallyAdjusted,
+    portionType,
+    suggestedPortion,
+    confirmedPortion,
+    entryMethod,
+    foodId,
   } = req.body;
 
   const meal = await MealLog.create({
@@ -56,6 +71,11 @@ const logMeal = async (req, res) => {
     mealType,
     imageUrl,
     isManuallyAdjusted,
+    portionType,
+    suggestedPortion,
+    confirmedPortion,
+    entryMethod,
+    foodId,
   });
 
   res.status(201).json({ meal: toResponse(meal) });

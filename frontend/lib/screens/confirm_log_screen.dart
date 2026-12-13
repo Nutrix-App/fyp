@@ -1,27 +1,29 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../data/dummy_food_data.dart';
 import '../models/analysis_result.dart';
+import '../models/manual_food.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/food_service.dart';
 import '../services/meal_service.dart';
+import '../services/portion_preferences.dart';
 import '../services/token_storage.dart';
+import 'manual_log_screen.dart' show rememberContainer;
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../utils/plate_size.dart';
+import '../widgets/added_item_card.dart';
 import '../widgets/auth_error_banner.dart';
+import '../widgets/food_search_panel.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/meal_type_chip.dart';
-import '../widgets/plate_size_editor.dart';
+import '../widgets/portion_question.dart';
 
-/// One extra food item added via "+ Add More Food" — either scanned
-/// (camera → [MealService.analyzePhoto]) or picked manually from
-/// [dummyFoods]. Kept as a small, uniform local shape (rather than reusing
-/// [AnalysisResult]/[CartLine] directly) so the "Additional Items" list and
-/// the log-loop in [_ConfirmLogScreenState._confirmAndLog] don't need to
-/// branch on where an item came from.
+/// One extra food item scanned via "+ Add More Food" (camera →
+/// [MealService.analyzePhoto]). Manually added extras are
+/// [ManualLogLine]s instead (`_manualExtras`), editable like on Manual Log.
 class _ExtraFoodItem {
   const _ExtraFoodItem({
     required this.dishName,
@@ -35,21 +37,12 @@ class _ExtraFoodItem {
     this.confidence,
     this.foodRatio,
     this.plateDetected,
+    this.portionType,
+    this.suggestedPortion,
   });
 
-  factory _ExtraFoodItem.fromCartLine(CartLine line) => _ExtraFoodItem(
-    dishName: line.food.name,
-    portionSize: line.size,
-    grams: line.grams.toDouble(),
-    calories: line.calories.toDouble(),
-    protein: line.proteinG,
-    carbs: line.carbsG,
-    fats: line.fatsG,
-    isManuallyAdjusted: true,
-  );
-
   factory _ExtraFoodItem.fromAnalysisResult(AnalysisResult result) => _ExtraFoodItem(
-    dishName: dishDisplayNames[result.dish] ?? result.dish,
+    dishName: dishDisplayName(result.dish),
     portionSize: result.portionSize,
     grams: result.weightGrams,
     calories: result.calories,
@@ -60,6 +53,10 @@ class _ExtraFoodItem {
     foodRatio: result.foodRatio,
     plateDetected: result.plateDetected,
     isManuallyAdjusted: false,
+    portionType: result.portionType,
+    // Not confirmed by the user (no portion question for extras), so only
+    // the photo's suggestion is stored.
+    suggestedPortion: result.portionSuggestion?.toLogJson(result.weightGrams),
   );
 
   final String dishName;
@@ -73,15 +70,16 @@ class _ExtraFoodItem {
   final double? foodRatio;
   final bool? plateDetected;
   final bool isManuallyAdjusted;
+  final String? portionType;
+  final Map<String, dynamic>? suggestedPortion;
 }
 
 /// Post-analysis confirm/edit screen — design/confirm and log.png.
-/// Loaded with a dummy AnalysisResult shaped exactly like ml_service's
-/// POST /analyze response — the real /analyze call still isn't wired
-/// into the app (that's separate, not-yet-started work; see CLAUDE.md).
-/// "Confirm & Log" itself IS wired to the real backend (POST
-/// /api/meals), so whatever AnalysisResult this screen currently holds
-/// (dummy or, once /analyze is wired, real) gets persisted.
+/// Shows the dish from POST /analyze and asks its portion question
+/// (pieces / katori-or-plate / chamach) with the photo's suggestion
+/// pre-selected; grams and calories update live. "Confirm & Log" saves the
+/// meal (POST /api/meals) with both the suggested and the confirmed
+/// portion.
 class ConfirmLogScreen extends StatefulWidget {
   const ConfirmLogScreen({
     super.key,
@@ -90,9 +88,21 @@ class ConfirmLogScreen extends StatefulWidget {
     this.initialMealType,
     this.mealService,
     this.tokenStorage,
+    this.portionPreferences,
+    this.foodService,
+    this.initiallyManuallySelected = false,
   });
 
-  /// Defaults to the dummy Chicken Biryani result if not provided (e.g.
+  /// Food-list search for "+ Add More Food → Log Manually" — injectable
+  /// for tests.
+  final FoodService? foodService;
+
+  /// The dish in [initialResult] was picked by the user (a suggestion
+  /// button on Analyzing's out-of-scope card), not predicted — shown as
+  /// "Manually selected" and logged as manually adjusted.
+  final bool initiallyManuallySelected;
+
+  /// Defaults to the dummy Biryani result if not provided (e.g.
   /// when opened directly for preview/testing purposes).
   final AnalysisResult? initialResult;
 
@@ -112,6 +122,9 @@ class ConfirmLogScreen extends StatefulWidget {
   final MealService? mealService;
   final TokenStorage? tokenStorage;
 
+  /// Per-dish "last katori/plate choice" memory — injectable for tests.
+  final PortionPreferences? portionPreferences;
+
   @override
   State<ConfirmLogScreen> createState() => _ConfirmLogScreenState();
 }
@@ -124,9 +137,23 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   late AnalysisResult _result;
   late String _mealType;
   bool _isManuallyCorrected = false;
-  bool _isWeightManuallyAdjusted = false;
+
+  /// The user changed the pre-selected portion answer.
+  bool _isPortionAdjusted = false;
+
+  /// The current answer to the portion question, and the answer the screen
+  /// pre-selected for it (the photo's suggestion, in the user's last
+  /// container for this dish). Null when there is no question to ask
+  /// (unrecognized result, or a dish without reference data).
+  PortionAnswer? _answer;
+  PortionAnswer? _suggestedAnswer;
   bool _isLoading = false;
   String? _errorMessage;
+
+  /// True once the main dish is saved but a later item failed. A retry
+  /// then sends only the items not saved yet (no duplicates), and the main
+  /// dish can no longer be edited (a change would not be saved).
+  bool _mainLogged = false;
 
   /// Extra items added via "+ Add More Food" (Section: multi-item logging
   /// from the same Confirm & Log screen) — logged as their own
@@ -134,10 +161,17 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   /// `MealLog` is a single-dish-per-document schema (no backend change
   /// needed to support this).
   final List<_ExtraFoodItem> _extraItems = [];
+
+  /// Extras picked from the food list ("Log Manually") — each one a meal
+  /// log with `entryMethod: manual`, its portion editable on its card.
+  final List<ManualLogLine> _manualExtras = [];
   bool _isAddingFood = false;
 
   late final MealService _mealService = widget.mealService ?? MealService();
   late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+  late final FoodService _foodService = widget.foodService ?? FoodService();
+  late final PortionPreferences _portionPrefs =
+      widget.portionPreferences ?? const SharedPrefsPortionPreferences();
 
   @override
   void initState() {
@@ -148,10 +182,83 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     _mealType = kMealTypeLabels.containsKey(widget.initialMealType)
         ? widget.initialMealType!
         : _defaultMealType;
+    _isManuallyCorrected = widget.initiallyManuallySelected;
+    _resetPortion();
+    _applyLastContainer();
   }
 
+  /// Pre-selects the photo's suggestion for the current dish.
+  void _resetPortion() {
+    final ref = dishReferenceData[_result.dish];
+    if (!_result.isRecognized || ref == null) {
+      _answer = null;
+      _suggestedAnswer = null;
+      return;
+    }
+    _answer = _result.portionSuggestion ?? ref.suggest(_result.portionSize);
+    _suggestedAnswer = _answer;
+    _isPortionAdjusted = false;
+  }
+
+  /// "Katori ya Plate?" defaults to the user's last choice for this dish
+  /// (stored on the device). Only applied while the user hasn't touched
+  /// the question yet.
+  Future<void> _applyLastContainer() async {
+    final dish = _result.dish;
+    final ref = dishReferenceData[dish];
+    if (_answer == null || ref == null || !ref.asksContainer) return;
+    final last = await _portionPrefs.lastContainer(dish);
+    if (!mounted || last == null || _isPortionAdjusted || _result.dish != dish) return;
+    if (last == _answer!.unit) return;
+    final answer = ref.suggest(_result.portionSize, container: last);
+    setState(() {
+      _answer = answer;
+      _suggestedAnswer = answer;
+      _result = recalculateForPortion(current: _result, answer: answer);
+    });
+  }
+
+  void _onAnswerChanged(PortionAnswer answer) {
+    if (_mainLogged) return;
+    setState(() {
+      _answer = answer;
+      _result = recalculateForPortion(current: _result, answer: answer);
+      _isPortionAdjusted = true;
+    });
+  }
+
+  /// Katori <-> plate: the photo's tier is re-applied in the new container
+  /// (e.g. medium = 1 katori or ½ plate).
+  void _onContainerChanged(PortionUnit container) {
+    final ref = dishReferenceData[_result.dish];
+    if (ref == null || _answer?.unit == container) return;
+    _onAnswerChanged(ref.suggest(_result.portionSize, container: container));
+  }
+
+  /// Switches to a hand-picked dish: its own portion suggestion, with grams
+  /// and calories recomputed — then, like on open, the user's last
+  /// katori/plate choice for that dish is applied once it has loaded.
+  void _switchDish(String dish) {
+    if (_mainLogged || dish == _result.dish) return;
+    setState(() {
+      _result = recalculateForDish(current: _result, newDish: dish);
+      _isManuallyCorrected = true;
+      _resetPortion();
+    });
+    _applyLastContainer();
+  }
+
+  /// The alternative / suggested dish keys ml_service sent, in order, that
+  /// the picker should offer first.
+  List<String> get _priorityDishes => [
+    if (_result.alternativeDish != null) _result.alternativeDish!,
+    ..._result.suggestions,
+  ].where((key) => dishDisplayNames.containsKey(key) && key != _result.dish).toSet().toList();
+
   Future<void> _pickDish() async {
+    if (_mainLogged) return;
     final searchController = TextEditingController();
+    final priority = _priorityDishes;
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -161,9 +268,13 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) {
           final query = searchController.text.trim().toLowerCase();
-          final matches = dishDisplayNames.entries
-              .where((entry) => entry.value.toLowerCase().contains(query))
-              .toList();
+          bool matchesQuery(String key) => dishDisplayNames[key]!.toLowerCase().contains(query);
+          // ml_service's alternative / suggested dishes first, then all 46
+          // supported dishes A-Z.
+          final matches = [
+            ...priority.where(matchesQuery),
+            ...dishDisplayNames.keys.where((key) => !priority.contains(key) && matchesQuery(key)),
+          ];
 
           return Padding(
             padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -213,13 +324,22 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         : ListView(
                             shrinkWrap: true,
                             children: [
-                              for (final entry in matches)
+                              for (final key in matches)
                                 ListTile(
-                                  title: Text(entry.value),
-                                  trailing: entry.key == _result.dish
+                                  leading: priority.contains(key)
+                                      ? const Icon(
+                                          Icons.auto_awesome_rounded,
+                                          color: AppColors.primary,
+                                        )
+                                      : null,
+                                  title: Text(dishDisplayNames[key]!),
+                                  subtitle: priority.contains(key)
+                                      ? const Text('Likely match')
+                                      : null,
+                                  trailing: key == _result.dish
                                       ? const Icon(Icons.check_rounded, color: AppColors.primary)
                                       : null,
-                                  onTap: () => Navigator.of(context).pop(entry.key),
+                                  onTap: () => Navigator.of(context).pop(key),
                                 ),
                             ],
                           ),
@@ -236,80 +356,8 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     // For an unrecognized ("other") result, _result.dish is "other" — any
     // real pick is a change worth applying.
     if (selected != null && selected != _result.dish) {
-      setState(() {
-        _result = recalculateForDish(current: _result, newDish: selected);
-        _isManuallyCorrected = true;
-        // The new dish comes with its own AI-determined weight (or the
-        // medium-serving fallback for an unrecognized-photo pick) — any
-        // earlier weight edit no longer applies.
-        _isWeightManuallyAdjusted = false;
-      });
+      _switchDish(selected);
     }
-  }
-
-  /// A Small/Medium/Large chip was tapped — snap the weight to that tier's
-  /// grams for the current dish. Mirrors Manual Log's `_selectSize()`.
-  void _onPlateSizeSelected(String size) {
-    final tiers = dishReferenceData[_result.dish];
-    if (tiers == null) return;
-    final grams = gramsForPlateSize(
-      size: size,
-      smallG: tiers.smallPortionG.round(),
-      mediumG: tiers.mediumPortionG.round(),
-      largeG: tiers.largePortionG.round(),
-    );
-    setState(() {
-      _result = recalculateForWeight(
-        current: _result,
-        newWeightGrams: grams.toDouble(),
-        newPortionSize: size,
-      );
-      _isWeightManuallyAdjusted = true;
-    });
-  }
-
-  /// The grams field (or a +/- stepper tap) produced a new value. Keeps the
-  /// number, but re-classifies the plate size against this dish's real
-  /// small/medium/large tiers — auto-switching the selector and flashing a
-  /// hint when the typed weight matches a different size (or blows past
-  /// Large). Mirrors Manual Log's `_editGrams()`.
-  void _onGramsEdited(int grams) {
-    final tiers = dishReferenceData[_result.dish];
-    if (tiers == null) return;
-    final fit = plateFitForGrams(
-      smallG: tiers.smallPortionG.round(),
-      mediumG: tiers.mediumPortionG.round(),
-      largeG: tiers.largePortionG.round(),
-      grams: grams,
-    );
-    setState(() {
-      var newSize = _result.portionSize;
-      if (fit == PlateFit.exceedsLarge) {
-        newSize = 'large'; // clamp the selector, but honour the grams
-        _showPortionHint('This exceeds our Large portion size');
-      } else if (fit.name != _result.portionSize) {
-        newSize = fit.name;
-        _showPortionHint('This looks like a ${plateSizeLabels[fit.name]} portion');
-      }
-      _result = recalculateForWeight(
-        current: _result,
-        newWeightGrams: grams.toDouble(),
-        newPortionSize: newSize,
-      );
-      _isWeightManuallyAdjusted = true;
-    });
-  }
-
-  void _showPortionHint(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
-        ),
-      );
   }
 
   /// "+ Add More Food" — opens a choice sheet (Scan Food / Log Manually),
@@ -397,91 +445,51 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   }
 
   Future<void> _manualAddFood() async {
-    final searchController = TextEditingController();
-    final selected = await showModalBottomSheet<DummyFood>(
+    final selected = await showModalBottomSheet<ManualFood>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final query = searchController.text.trim().toLowerCase();
-          final matches = dummyFoods
-              .where((food) => food.name.toLowerCase().contains(query))
-              .toList();
-
-          return Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-            child: SafeArea(
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.7,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('Add Food Manually', style: AppTextStyles.heading),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: TextField(
-                      controller: searchController,
+                  const Text('Add Food Manually', style: AppTextStyles.heading),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: FoodSearchPanel(
+                      foodService: _foodService,
+                      tokenStorage: _tokenStorage,
                       autofocus: true,
-                      onChanged: (_) => setSheetState(() {}),
-                      decoration: InputDecoration(
-                        hintText: 'Search food...',
-                        prefixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
-                        filled: true,
-                        fillColor: AppColors.surfaceOf(context),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
+                      onPick: (food) => Navigator.of(sheetContext).pop(food),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(context).size.height * 0.45,
-                    ),
-                    child: matches.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              'No dishes match "${searchController.text}"',
-                              style: AppTextStyles.body,
-                            ),
-                          )
-                        : ListView(
-                            shrinkWrap: true,
-                            children: [
-                              for (final food in matches)
-                                ListTile(
-                                  leading: Text(food.emoji, style: const TextStyle(fontSize: 22)),
-                                  title: Text(food.name),
-                                  subtitle: Text(
-                                    '${food.caloriesForGrams(food.mediumG)} kcal / ${food.portionUnit}',
-                                  ),
-                                  onTap: () => Navigator.of(context).pop(food),
-                                ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(height: 8),
                 ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
 
     if (selected != null && mounted) {
-      setState(() => _extraItems.add(_ExtraFoodItem.fromCartLine(CartLine(selected))));
+      final line = ManualLogLine(selected);
+      setState(() => _manualExtras.add(line));
+      // Same katori/plate memory as the main dish.
+      final key = selected.nutrixKey;
+      if (key != null && (selected.photoDish?.asksContainer ?? false)) {
+        final last = await _portionPrefs.lastContainer(key);
+        if (mounted && last != null && _manualExtras.contains(line) && line.applyLastContainer(last)) {
+          setState(() {});
+        }
+      }
     }
   }
 
@@ -498,29 +506,53 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       _isLoading = true;
       _errorMessage = null;
     });
+    // Items saved in this attempt. Anything saved leaves the list (or, for
+    // the main dish, sets _mainLogged), so a retry after a failure sends
+    // only what is not saved yet — no duplicates.
+    final toSave = (_mainLogged ? 0 : 1) + _extraItems.length + _manualExtras.length;
+    var savedMain = false;
+    var savedExtras = 0;
+    var savedManual = 0;
     try {
       final token = await _tokenStorage.readToken();
       if (token == null) {
         throw const AuthException('Please log in again.');
       }
 
-      final displayName = dishDisplayNames[_result.dish] ?? _result.dish;
+      final displayName = dishDisplayName(_result.dish);
+      final answer = _answer;
+      final suggested = _suggestedAnswer;
 
-      await _mealService.logMeal(
-        token: token,
-        dishName: displayName,
-        portionSize: _result.portionSize,
-        estimatedGrams: _result.weightGrams,
-        calories: _result.calories,
-        protein: _result.protein,
-        carbs: _result.carbs,
-        fats: _result.fats,
-        confidence: _result.confidence,
-        foodRatio: _result.foodRatio,
-        plateDetected: _result.plateDetected,
-        mealType: _mealType,
-        isManuallyAdjusted: _isManuallyCorrected || _isWeightManuallyAdjusted,
-      );
+      if (!_mainLogged) {
+        await _mealService.logMeal(
+          token: token,
+          dishName: displayName,
+          portionSize: _result.portionSize,
+          estimatedGrams: _result.weightGrams,
+          calories: _result.calories,
+          protein: _result.protein,
+          carbs: _result.carbs,
+          fats: _result.fats,
+          confidence: _result.confidence,
+          foodRatio: _result.foodRatio,
+          plateDetected: _result.plateDetected,
+          mealType: _mealType,
+          isManuallyAdjusted: _isManuallyCorrected || _isPortionAdjusted,
+          portionType: answer == null ? null : _result.portionType,
+          suggestedPortion: suggested?.toLogJson(
+            gramsForPortion(suggested, dishReferenceData[_result.dish]!.unitsG),
+          ),
+          confirmedPortion: answer?.toLogJson(_result.weightGrams),
+        );
+
+        savedMain = true;
+
+        // Remember katori vs plate for this dish (next meal's default).
+        if (answer != null &&
+            (answer.unit == PortionUnit.katori || answer.unit == PortionUnit.plate)) {
+          unawaited(_portionPrefs.saveContainer(_result.dish, answer.unit));
+        }
+      }
 
       // Each extra item is its own MealLog document (same mealType) —
       // MealLog is single-dish-per-document, so a multi-item meal is
@@ -540,7 +572,15 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
           plateDetected: item.plateDetected,
           mealType: _mealType,
           isManuallyAdjusted: item.isManuallyAdjusted,
+          portionType: item.portionType,
+          suggestedPortion: item.suggestedPortion,
         );
+        savedExtras++;
+      }
+      for (final line in _manualExtras) {
+        await _mealService.logManualLine(token: token, line: line, mealType: _mealType);
+        rememberContainer(_portionPrefs, line);
+        savedManual++;
       }
       if (!mounted) return;
 
@@ -551,7 +591,16 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on AuthException catch (e) {
       if (!mounted) return;
-      setState(() => _errorMessage = e.message);
+      final saved = (savedMain ? 1 : 0) + savedExtras + savedManual;
+      setState(() {
+        if (savedMain) _mainLogged = true;
+        _extraItems.removeRange(0, savedExtras);
+        _manualExtras.removeRange(0, savedManual);
+        _errorMessage = saved == 0
+            ? e.message
+            : '${e.message} $saved of $toSave items saved — tap Confirm & Log '
+                  'to save the rest.';
+      });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -560,13 +609,15 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   @override
   Widget build(BuildContext context) {
     final recognized = _result.isRecognized;
-    final displayName = recognized
-        ? (dishDisplayNames[_result.dish] ?? _result.dish)
-        : "We couldn't recognize this dish";
+    final displayName = recognized ? dishDisplayName(_result.dish) : "We couldn't recognize this dish";
+    final alternative = recognized && !_isManuallyCorrected ? _result.alternativeDish : null;
+    final showAlternative = alternative != null && dishDisplayNames.containsKey(alternative);
     final showLowConfidenceWarning =
         recognized &&
         !_isManuallyCorrected &&
+        !showAlternative &&
         (_result.lowConfidence || _result.confidence < lowConfidenceThreshold);
+    final ref = dishReferenceData[_result.dish];
     // Once the AI is confident enough (>= lowConfidenceThreshold), manual
     // dish-correction is no longer offered — a high-confidence prediction
     // shouldn't invite second-guessing. Still shown for genuinely
@@ -574,13 +625,17 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
     // low-confidence result, and stays available after a manual correction
     // in case the user wants to correct it again.
     final showEditDish =
-        !recognized || _isManuallyCorrected || _result.confidence < lowConfidenceThreshold;
+        !recognized ||
+        _isManuallyCorrected ||
+        _result.lowConfidence ||
+        _result.confidence < lowConfidenceThreshold;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       body: Column(
         children: [
           SizedBox(
+            width: double.infinity, // full-width photo, not button-wide
             height: 200,
             child: Stack(
               children: [
@@ -654,7 +709,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               ],
                             ),
                           ),
-                          if (showEditDish)
+                          if (showEditDish && !_mainLogged)
                             _RoundIconButton(
                               icon: Icons.edit_rounded,
                               small: true,
@@ -679,7 +734,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               Expanded(
                                 child: Text(
                                   _result.message ??
-                                      "This isn't one of our 10 supported dishes. Weight and "
+                                      "This isn't one of our 46 supported dishes. Weight and "
                                           "calories can't be estimated. If it's similar to a "
                                           "supported dish, select it manually below.",
                                   style: TextStyle(
@@ -711,6 +766,13 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         const SizedBox(height: 8),
                       ],
                       if (recognized) ...[
+                      if (showAlternative && !_mainLogged) ...[
+                        const SizedBox(height: 12),
+                        _AlternativeDishBanner(
+                          dishName: dishDisplayNames[alternative]!,
+                          onSwitch: () => _switchDish(alternative),
+                        ),
+                      ],
                       if (showLowConfidenceWarning) ...[
                         const SizedBox(height: 12),
                         Container(
@@ -760,26 +822,36 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             MealTypeChip(
                               label: entry.value,
                               selected: _mealType == entry.key,
-                              onTap: () => setState(() => _mealType = entry.key),
+                              // Fixed once the main dish is saved — the rest
+                              // of the meal is saved with the same type.
+                              onTap: _mainLogged
+                                  ? () {}
+                                  : () => setState(() => _mealType = entry.key),
                             ),
                         ],
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        'Estimated Weight',
+                        'Portion',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppColors.textPrimaryOf(context),
                         ),
                       ),
+                      if (_result.maskUncertain) ...[
+                        const SizedBox(height: 8),
+                        const _MaskUncertainNote(),
+                      ],
                       const SizedBox(height: 10),
-                      if (dishReferenceData[_result.dish] != null)
-                        PlateSizeEditor(
-                          grams: _result.weightGrams.round(),
-                          selectedSize: _result.portionSize,
-                          onSizeSelected: _onPlateSizeSelected,
-                          onGramsEdited: _onGramsEdited,
+                      if (ref != null && _answer != null)
+                        PortionQuestion(
+                          dish: ref,
+                          answer: _answer!,
+                          grams: _result.weightGrams,
+                          calories: _result.calories,
+                          onAnswerChanged: _onAnswerChanged,
+                          onContainerChanged: _onContainerChanged,
                         )
                       else
                         Text(
@@ -806,7 +878,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             ),
                             const SizedBox(height: 4),
                             // Read-only — calories are always derived from
-                            // grams (Estimated Weight above), never
+                            // grams (the Portion answer above), never
                             // directly editable, so this number can never
                             // drift out of sync with the weight/macros.
                             Text(
@@ -829,7 +901,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                           ],
                         ),
                       ),
-                      if (_extraItems.isNotEmpty) ...[
+                      if (_extraItems.isNotEmpty || _manualExtras.isNotEmpty) ...[
                         const SizedBox(height: 20),
                         Text(
                           'ADDITIONAL ITEMS',
@@ -846,6 +918,19 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             item: _extraItems[i],
                             onRemove: () => _removeExtraItem(i),
                           ),
+                        for (final line in _manualExtras) ...[
+                          AddedItemCard(
+                            key: ObjectKey(line),
+                            line: line,
+                            onAnswerChanged: (a) => setState(() {
+                              line.answer = a;
+                              line.portionTouched = true;
+                            }),
+                            onGramsChanged: (g) => setState(() => line.grams = g),
+                            onRemove: () => setState(() => _manualExtras.remove(line)),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                       ],
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
@@ -859,11 +944,11 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             : const Icon(Icons.add_rounded, size: 20),
                         label: Text(_isAddingFood ? 'Analyzing...' : '+ Add More Food'),
                       ),
-                      if (_extraItems.isNotEmpty) ...[
+                      if (_extraItems.isNotEmpty || _manualExtras.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Logging ${_extraItems.length + 1} items · '
-                          '${(_result.calories + _extraItems.fold<double>(0, (sum, e) => sum + e.calories)).round()} kcal total',
+                          'Logging ${_extraItems.length + _manualExtras.length + 1} items · '
+                          '${(_result.calories + _extraItems.fold<double>(0, (sum, e) => sum + e.calories) + manualTotals(_manualExtras).calories).round()} kcal total',
                           style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context)),
                         ),
                       ],
@@ -980,6 +1065,82 @@ class _ExtraItemTile extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Icon(Icons.close_rounded, size: 18, color: AppColors.textMutedOf(context)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ml_service flagged a look-alike runner-up (`alternative_dish`): offer a
+/// one-tap switch to it.
+class _AlternativeDishBanner extends StatelessWidget {
+  const _AlternativeDishBanner({required this.dishName, required this.onSwitch});
+
+  final String dishName;
+  final VoidCallback onSwitch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.compare_arrows_rounded, color: AppColors.warning, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'This could also be $dishName.',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimaryOf(context),
+                height: 1.3,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onSwitch,
+            child: Text('Switch to $dishName'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rule A result (`mask_uncertain`): the portion is only the dish's medium
+/// default, so ask the user to check it.
+class _MaskUncertainNote extends StatelessWidget {
+  const _MaskUncertainNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.info.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: AppColors.info, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Mask theek nahi bana, portion confirm karein',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimaryOf(context),
+              ),
             ),
           ),
         ],

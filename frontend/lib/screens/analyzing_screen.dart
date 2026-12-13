@@ -14,9 +14,7 @@ import 'manual_log_screen.dart';
 /// Node-proxied `POST /api/meals/analyze` (JWT-protected + rate-limited)
 /// while showing this UI, which forwards to ml_service's real
 /// `POST /analyze` (see CLAUDE.md's "Camera/Log Flow -> ml_service
-/// Connect" and "Node -> ml_service Proxy" sections). [AnalyzeService]
-/// (the earlier direct-to-ml_service call) still exists but is no longer
-/// used by this screen — kept dormant per that section's decision.
+/// Connect" and "Node -> ml_service Proxy" sections).
 ///
 /// Four end states, all handled on this screen (no navigation away except
 /// on a usable result):
@@ -66,6 +64,10 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
   AnalysisResult? _uncertainResult;
   bool _outOfScope = false;
 
+  /// The "other" result, kept so a tapped suggestion can be turned into a
+  /// dish result for Confirm & Log.
+  AnalysisResult? _outOfScopeResult;
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +79,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
       _errorMessage = null;
       _uncertainResult = null;
       _outOfScope = false;
+      _outOfScopeResult = null;
     });
 
     try {
@@ -88,17 +91,20 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
       if (!mounted) return;
 
       // "other" (is_recognized: false): the model says this isn't one of
-      // the supported dishes. Stop here on the out-of-scope card — no
-      // Confirm & Log.
+      // the supported dishes. Stop here on the out-of-scope card (with
+      // ml_service's likely dishes as one-tap buttons, when it sent any).
       if (!result.isRecognized) {
-        setState(() => _outOfScope = true);
+        setState(() {
+          _outOfScope = true;
+          _outOfScopeResult = result;
+        });
         return;
       }
 
-      if (result.lowConfidence || result.confidence < minConfidenceForResult) {
-        // The classifier did pick a dish, but not confidently enough to
-        // present as a result. Stop here on an "uncertain" decision card
-        // instead of navigating to Confirm & Log.
+      // A `low_confidence` look-alike result (with `alternative_dish`) goes
+      // on to Confirm & Log, which offers the alternative. Only a result
+      // below the defensive floor stops on the "uncertain" card.
+      if (result.confidence < minConfidenceForResult) {
         setState(() => _uncertainResult = result);
         return;
       }
@@ -110,7 +116,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     }
   }
 
-  void _goToConfirmLog(AnalysisResult result) {
+  void _goToConfirmLog(AnalysisResult result, {bool manuallySelected = false}) {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
@@ -118,6 +124,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
           imageBytes: widget.imageBytes,
           initialResult: result,
           initialMealType: widget.mealType,
+          initiallyManuallySelected: manuallySelected,
         ),
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),
@@ -125,11 +132,25 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     );
   }
 
+  /// A suggestion button on the out-of-scope card: continue to Confirm &
+  /// Log with that dish (its medium portion, as for any manual pick).
+  void _pickSuggestedDish(String dish) {
+    final other = _outOfScopeResult;
+    if (other == null) return;
+    _goToConfirmLog(recalculateForDish(current: other, newDish: dish), manuallySelected: true);
+  }
+
   /// Opens the manual meal-entry screen, carrying the meal-type context
   /// forward (same [ManualLogScreen] the bottom-nav "+" menu reaches).
   void _goToLogManually() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => ManualLogScreen(mealType: widget.mealType)),
+      MaterialPageRoute(
+        builder: (_) => ManualLogScreen(
+          mealType: widget.mealType,
+          mealService: _mealService,
+          tokenStorage: _tokenStorage,
+        ),
+      ),
     );
   }
 
@@ -160,6 +181,10 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
           Center(
             child: _outOfScope
                 ? _OutOfScopeCard(
+                    suggestions: (_outOfScopeResult?.suggestions ?? const <String>[])
+                        .where(dishDisplayNames.containsKey)
+                        .toList(),
+                    onSuggestionTap: _pickSuggestedDish,
                     onLogManually: _goToLogManually,
                     onRetry: _backToCamera,
                   )
@@ -338,10 +363,18 @@ class _AnalysisErrorCard extends StatelessWidget {
 /// Shown when the model returned `is_recognized: false` ("other"). Same
 /// card shell/actions as [_AnalysisErrorCard] (Log Manually + Retry, plus
 /// the shared top-right dismiss X) — just its own red-cross icon and
-/// message.
+/// message. When ml_service sent `suggestions` (the model was only unsure),
+/// each likely dish is a one-tap button above the actions.
 class _OutOfScopeCard extends StatelessWidget {
-  const _OutOfScopeCard({required this.onLogManually, required this.onRetry});
+  const _OutOfScopeCard({
+    required this.suggestions,
+    required this.onSuggestionTap,
+    required this.onLogManually,
+    required this.onRetry,
+  });
 
+  final List<String> suggestions;
+  final ValueChanged<String> onSuggestionTap;
   final VoidCallback onLogManually;
   final VoidCallback onRetry;
 
@@ -356,9 +389,78 @@ class _OutOfScopeCard extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
         ),
+        if (suggestions.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text(
+            'Is it one of these?',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          for (final dish in suggestions)
+            _SuggestionButton(
+              label: dishDisplayNames[dish]!,
+              onTap: () => onSuggestionTap(dish),
+            ),
+        ],
         const SizedBox(height: 20),
         _OverlayActions(onLogManually: onLogManually, onRetry: onRetry),
       ],
+    );
+  }
+}
+
+/// A likely-dish button on the out-of-scope card — the same outlined look
+/// as "Log Manually", with a dish icon and an arrow.
+class _SuggestionButton extends StatelessWidget {
+  const _SuggestionButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Colors.white38),
+            minimumSize: const Size(64, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryOnDark.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.restaurant_menu_rounded,
+                  size: 16,
+                  color: AppColors.primaryOnDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white70),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -379,7 +481,7 @@ class _UncertainResultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dishName = dishDisplayNames[result.dish] ?? result.dish;
+    final dishName = dishDisplayName(result.dish);
     final confidence = result.confidence.round();
 
     return _OverlayCard(

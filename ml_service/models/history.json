@@ -1,0 +1,574 @@
+[
+  {
+    "epoch": 1,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.06352372451921127,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9660983681678772,
+        "food_iou": 0.9391475915908813,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.11764705882352941
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9437772035598755,
+        "food_iou": 0.9029920697212219,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.959871768951416,
+        "food_iou": 0.930419921875,
+        "food_rejected_rate": 0.003293084522502744,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9748145482869885,
+      "penalty": 0.0,
+      "selection_score": 0.9343434333951368
+    },
+    "minutes": 8.15
+  },
+  {
+    "epoch": 2,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.040496857488903505,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9673104882240295,
+        "food_iou": 0.9408120512962341,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.12418300653594772
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9498202204704285,
+        "food_iou": 0.9116244912147522,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9647361636161804,
+        "food_iou": 0.937508225440979,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9780902486012351,
+      "penalty": 0.0,
+      "selection_score": 0.9328690423954799
+    },
+    "minutes": 7.55
+  },
+  {
+    "epoch": 3,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.03536647220178426,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9671021699905396,
+        "food_iou": 0.940647304058075,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.058823529411764705
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9513328075408936,
+        "food_iou": 0.9138678312301636,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9644089937210083,
+        "food_iou": 0.9373270273208618,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9781121791848497,
+      "penalty": 0.0,
+      "selection_score": 0.9589338920684799
+    },
+    "minutes": 7.54
+  },
+  {
+    "epoch": 4,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.032381035723663174,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9664236903190613,
+        "food_iou": 0.9392779469490051,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.05228758169934641
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9514463543891907,
+        "food_iou": 0.9139457941055298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9649238586425781,
+        "food_iou": 0.9375451803207397,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9782692821273165,
+      "penalty": 0.0,
+      "selection_score": 0.9613082998733493
+    },
+    "minutes": 7.56
+  },
+  {
+    "epoch": 5,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.030404946734012304,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9671448469161987,
+        "food_iou": 0.9405352473258972,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.06535947712418301
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9518643617630005,
+        "food_iou": 0.9146153926849365,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9659556746482849,
+        "food_iou": 0.9392757415771484,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9786317379721956,
+      "penalty": 0.0,
+      "selection_score": 0.9564404955112453
+    },
+    "minutes": 7.54
+  },
+  {
+    "epoch": 6,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.0286305938936431,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9675697088241577,
+        "food_iou": 0.9412130117416382,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.032679738562091505
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9533351063728333,
+        "food_iou": 0.9168080687522888,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9651428461074829,
+        "food_iou": 0.9381182789802551,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790706406996619,
+      "penalty": 0.0,
+      "selection_score": 0.969770116244759
+    },
+    "minutes": 7.53
+  },
+  {
+    "epoch": 7,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.028023958426920726,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9676446914672852,
+        "food_iou": 0.9413900971412659,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.032679738562091505
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9543371796607971,
+        "food_iou": 0.9185543060302734,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9665207862854004,
+        "food_iou": 0.9398446679115295,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9796656440661322,
+      "penalty": 0.0,
+      "selection_score": 0.969919109975304
+    },
+    "minutes": 7.49
+  },
+  {
+    "epoch": 8,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.026682237909218927,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9671177864074707,
+        "food_iou": 0.9405359625816345,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.032679738562091505
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9549083709716797,
+        "food_iou": 0.9195607304573059,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9664359092712402,
+        "food_iou": 0.9397584795951843,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9795127989301042,
+      "penalty": 0.0,
+      "selection_score": 0.9696777789241726
+    },
+    "minutes": 8.18
+  },
+  {
+    "epoch": 9,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.02583304447777311,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674480557441711,
+        "food_iou": 0.9410549402236938,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548451900482178,
+        "food_iou": 0.9194455146789551,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9646098613739014,
+        "food_iou": 0.9376497268676758,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.979040491724904,
+      "penalty": 0.0,
+      "selection_score": 0.9775585624727147
+    },
+    "minutes": 7.52
+  },
+  {
+    "epoch": 10,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.02615331280468697,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9671319723129272,
+        "food_iou": 0.9406031966209412,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9553952813148499,
+        "food_iou": 0.9204566478729248,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9654328227043152,
+        "food_iou": 0.9389768838882446,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9793837548741655,
+      "penalty": 0.0,
+      "selection_score": 0.9775007817300695
+    },
+    "minutes": 7.45
+  },
+  {
+    "epoch": 11,
+    "lr": [
+      1e-05,
+      5e-05
+    ],
+    "train_loss": 0.024894126438813804,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9672077298164368,
+        "food_iou": 0.9407323598861694,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9555034041404724,
+        "food_iou": 0.920640230178833,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9656468629837036,
+        "food_iou": 0.9391728043556213,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9794642956504183,
+      "penalty": 0.0,
+      "selection_score": 0.9775471928867239
+    },
+    "minutes": 7.62
+  },
+  {
+    "epoch": 12,
+    "lr": [
+      5e-06,
+      2.5e-05
+    ],
+    "train_loss": 0.02406408094101436,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9671689867973328,
+        "food_iou": 0.9406573176383972,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9557042121887207,
+        "food_iou": 0.9208782315254211,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9653421640396118,
+        "food_iou": 0.9389577507972717,
+        "food_rejected_rate": 0.003293084522502744,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9791638992162488,
+      "penalty": 0.0,
+      "selection_score": 0.9774716163922483
+    },
+    "minutes": 7.55
+  },
+  {
+    "epoch": 13,
+    "lr": [
+      5e-06,
+      2.5e-05
+    ],
+    "train_loss": 0.024995404506540704,
+    "valid": {
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.967004120349884,
+        "food_iou": 0.9404646754264832,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9560683965682983,
+        "food_iou": 0.9214683175086975,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9651377201080322,
+        "food_iou": 0.9388453960418701,
+        "food_rejected_rate": 0.0043907793633369925,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9789294106180398,
+      "penalty": 0.0,
+      "selection_score": 0.977358772093627
+    },
+    "minutes": 7.55
+  }
+]

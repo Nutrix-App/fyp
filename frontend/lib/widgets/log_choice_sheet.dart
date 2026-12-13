@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../data/dummy_food_data.dart';
+import '../models/manual_food.dart';
 import '../screens/barcode_scanner_screen.dart';
 import '../screens/log_screen.dart';
 import '../screens/manual_log_screen.dart';
 import '../services/barcode_service.dart';
+import '../services/food_service.dart';
+import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
@@ -13,7 +15,7 @@ import '../theme/app_text_styles.dart';
 /// the camera. [mealType] — set when this was launched from a Home
 /// "Today's Meals" card's "+" — is carried into whichever path is picked.
 class LogChoiceFab extends StatelessWidget {
-  const LogChoiceFab({super.key, this.mealType, this.barcodeService});
+  const LogChoiceFab({super.key, this.mealType, this.barcodeService, this.tokenStorage});
 
   final String? mealType;
 
@@ -21,11 +23,18 @@ class LogChoiceFab extends StatelessWidget {
   /// production.
   final BarcodeService? barcodeService;
 
+  /// Forwarded to Manual Log (its food search needs the login token).
+  final TokenStorage? tokenStorage;
+
   @override
   Widget build(BuildContext context) {
     return FloatingActionButton(
-      onPressed: () =>
-          showLogChoiceSheet(context, mealType: mealType, barcodeService: barcodeService),
+      onPressed: () => showLogChoiceSheet(
+        context,
+        mealType: mealType,
+        barcodeService: barcodeService,
+        tokenStorage: tokenStorage,
+      ),
       backgroundColor: AppColors.primary,
       shape: const CircleBorder(),
       child: const Icon(Icons.add_rounded, color: Colors.white),
@@ -42,6 +51,7 @@ Future<void> showLogChoiceSheet(
   BuildContext context, {
   String? mealType,
   BarcodeService? barcodeService,
+  TokenStorage? tokenStorage,
 }) async {
   final choice = await showModalBottomSheet<_LogChoice>(
     context: context,
@@ -89,11 +99,18 @@ Future<void> showLogChoiceSheet(
     case _LogChoice.scan:
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogScreen(mealType: mealType)));
     case _LogChoice.manual:
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => ManualLogScreen(mealType: mealType)));
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ManualLogScreen(mealType: mealType, tokenStorage: tokenStorage),
+        ),
+      );
     case _LogChoice.barcode:
-      await _runBarcodeFlow(context, mealType: mealType, barcodeService: barcodeService);
+      await _runBarcodeFlow(
+        context,
+        mealType: mealType,
+        barcodeService: barcodeService,
+        tokenStorage: tokenStorage,
+      );
   }
 }
 
@@ -105,6 +122,7 @@ Future<void> _runBarcodeFlow(
   BuildContext context, {
   String? mealType,
   BarcodeService? barcodeService,
+  TokenStorage? tokenStorage,
 }) async {
   final barcode = await Navigator.of(
     context,
@@ -116,6 +134,7 @@ Future<void> _runBarcodeFlow(
     barcode: barcode,
     mealType: mealType,
     barcodeService: barcodeService,
+    tokenStorage: tokenStorage,
   );
 }
 
@@ -130,6 +149,9 @@ Future<void> runBarcodeLookupFlow(
   required String barcode,
   String? mealType,
   BarcodeService? barcodeService,
+  // Forwarded to Manual Log — injectable for tests.
+  FoodService? foodService,
+  TokenStorage? tokenStorage,
 }) async {
   showDialog<void>(
     context: context,
@@ -137,7 +159,7 @@ Future<void> runBarcodeLookupFlow(
     builder: (_) => const Center(child: CircularProgressIndicator()),
   );
 
-  DummyFood? food;
+  ManualFood? food;
   String? errorMessage;
   try {
     food = await (barcodeService ?? BarcodeService()).lookup(barcode);
@@ -159,14 +181,27 @@ Future<void> runBarcodeLookupFlow(
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Product not found. Please enter details manually.')),
     );
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => ManualLogScreen(mealType: mealType)));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ManualLogScreen(
+          mealType: mealType,
+          foodService: foodService,
+          tokenStorage: tokenStorage,
+        ),
+      ),
+    );
     return;
   }
 
   Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => ManualLogScreen(mealType: mealType, initialFood: food)),
+    MaterialPageRoute(
+      builder: (_) => ManualLogScreen(
+        mealType: mealType,
+        initialFood: food,
+        foodService: foodService,
+        tokenStorage: tokenStorage,
+      ),
+    ),
   );
 }
 

@@ -179,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: const LogChoiceFab(),
+      floatingActionButton: LogChoiceFab(tokenStorage: _tokenStorage),
       bottomNavigationBar: AppBottomNav(
         current: AppTab.home,
         onHomeTap: () {},
@@ -550,7 +550,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               meal: meal,
               // Same "+" choice sheet as the bottom-nav FAB, but with this
               // card's meal type carried through whichever path is picked.
-              onAddPressed: () => showLogChoiceSheet(context, mealType: meal.mealType),
+              onAddPressed: () => showLogChoiceSheet(
+                context,
+                mealType: meal.mealType,
+                tokenStorage: _tokenStorage,
+              ),
             ),
             const SizedBox(height: 12),
           ],

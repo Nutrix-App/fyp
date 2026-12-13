@@ -46,12 +46,12 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
 | Frontend | Flutter |
 | State Management | **Provider** |
 | Backend (main API) | **Node.js / Express** — auth, MongoDB, business logic, routing |
-| ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **UPDATE (2026-09-12)**: Flutter app ab **Node-proxied** `POST /api/meals/analyze` call karta hai (JWT auth + rate-limit ke peeche, kyunke ml_service ka apna auth nahi hai), jo internally ml_service ke real `POST /analyze` ko forward karta hai — dekho "Node → ml_service Proxy" section neeche. (Purana direct Flutter→ml_service path, `AnalyzeService`, ab dormant hai — file abhi bhi maujood hai lekin koi screen isay call nahi karti.) |
+| ML Inference | **Python (FastAPI)** — separate microservice, PyTorch models yahan load hote hain. (Yeh split isliye hai kyunke trained models .pth/PyTorch mein hain — Python mein load karna sabse reliable hai). **UPDATE (2026-09-12)**: Flutter app ab **Node-proxied** `POST /api/meals/analyze` call karta hai (JWT auth + rate-limit ke peeche, kyunke ml_service ka apna auth nahi hai), jo internally ml_service ke real `POST /analyze` ko forward karta hai — dekho "Node → ml_service Proxy" section neeche. (Purana direct Flutter→ml_service path, `AnalyzeService`, **2026-12-12 ko delete** ho gaya — backup zip mein hai, dekho "47-Class Classifier + U-Net v2..." section.) |
 | Database | MongoDB Atlas |
 | NutriBot chat (RAG) | **Google Gemini** (`@google/genai` SDK, **`gemini-3.6-flash`** — `gemini-2.5-flash` retired mid-session, dekho live-verification note below) — called server-side from `backend/services/geminiClient.js`, two calls per message (intent-classify + reply-generate). `GEMINI_API_KEY` in `backend/.env`. Dekho "NutriBot Becomes a Real Gemini-RAG Chatbot + Global Floating Chat Bubble" section. |
-| Classification Model | EfficientNet-B0 (timm), **11 classes** (10 dishes + `other` catch-all), **90.12% test accuracy** — RETRAINED (2026-09-03, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section). Purana 10-class model (94.86%) replace ho chuka. Accuracy thodi kam hai kyunke `other` class add hone se task harder hai — expected trade-off. |
-| Segmentation Model | SMP UNet + ResNet34 encoder, binary mask, **91.85% IoU** — TRAINED |
-| Weight Estimation | Hybrid: Plate-detection (contour + ellipse-fit, handles angled photos) + Standard-table fallback (area-ratio based) |
+| Classification Model | EfficientNet-B0 (timm), **47 classes** (46 dishes + `other` catch-all), temperature **T 0.685**, threshold **0.82** (dono checkpoint se runtime pe). Checkpoint ke recorded test metrics: accuracy **92.1%**, macro-F1 0.930. **2026-12-12 se** — dekho "47-Class Classifier + U-Net v2 + Photo-Suggests-User-Confirms Portions" section. (Purana 11-class model, 90.12%, backup ho kar replace hua.) |
+| Segmentation Model | SMP UNet **v2** — **efficientnet-b0** encoder, input **512**, threshold **0.45**, non-food fine-tune (2026-12-04), test food IoU **0.944**. Not-food gate 0.03 + Rule A 0.95. (Purana ResNet34, 91.85% IoU, backup ho kar replace hua.) |
+| Weight Estimation | **"Photo suggests, user confirms"** — whole-image mask coverage vs dish ke apne cut-offs → small/medium/large → dish ke portion-sawal ka suggested jawab (pieces / katori-ya-plate / chamach), user Confirm & Log pe ek tap mein confirm karta hai. Plate-ellipse ab portion decide nahi karta (sirf report ke liye `plate_detected`/`food_ratio`). |
 | Auth | JWT + bcrypt |
 | Image hosting | Cloudinary (TBD — confirm in Phase 1) |
 | Camera/Image Capture | `image_picker` package — single-shot capture/gallery-pick, cross-platform incl. web. NOT the `camera` package (no live preview needed, see rejected-approaches note) |
@@ -67,16 +67,29 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
   `analyzing_screen.dart` (simulated 2.5s delay) → `confirm_log_screen.dart` (captured photo asli hoti hai,
   analysis data abhi bhi dummy). Camera access `image_picker` package se hai (single-shot capture/pick,
   `camera` package ka live-preview jaanbojh kar avoid kiya — hamari pipeline ko uski zaroorat nahi).
+- ❌ Plate-ellipse area-ratio se portion — plate detector 97% photos pe "plate found" bolta hai (close-ups
+  bhi, jahan plate dikhti hi nahi), isliye ellipse portion ke liye trust nahi (2026-12-12).
+- ❌ "Rule B" (weak mask + low confidence → reject) — har tested value (0.05/0.07/0.10) pe real dish
+  photos reject hui (1/3/4) aur zyada se zyada 1 not-food pakdi; U-Net README ka apna acceptance-rule
+  kehta hai aise mein drop karo (2026-12-12).
 
 ## Weight/Calorie Estimation — Kaise Kaam Karta Hai
 
+**UPDATE (2026-12-12) — yeh flow ab current hai.** Neeche "Phase 2 mein confirm hui
+implementation details" purane 10/11-class + plate-ratio pipeline ki history hai; poori
+nayi detail "47-Class Classifier + U-Net v2 + Photo-Suggests-User-Confirms Portions"
+section mein hai.
+
 ```
-Image → EfficientNet (dish label) → UNet (food segmentation mask)
-      → Plate detected (contour + ellipse-fit)?
-            YES → area_ratio = food_pixels / plate_pixels  ("plate_calibrated")
-            NO  → area_ratio = food_pixels / total_image_pixels  ("estimated")
-      → get_portion_grams(dish, area_ratio) → small/medium/large → standard-table lookup
-      → grams × calories_per_100g (from researched reference table) → result
+Image → EfficientNet-B0, 47 classes (T 0.685; top-1 "others" ya conf < 0.82 → "other")
+      → U-Net v2 (512, threshold 0.45) → 256×256 food mask
+      → coverage = mask.sum() / mask.size  (poori image)
+            coverage < 0.03 → 422 "no food"  (Rule A: supported dish + conf ≥ 0.95 → medium, mask_uncertain)
+      → dish ke apne cut-offs (25th / 75th percentile) → small / medium / large
+      → portion_type ka suggested jawab: pieces | katori-ya-plate | chamach
+      → grams (CSV ke gram units, 1 plate = PLATE_IN_KATORI × katori) × per_100g → result
+      → app mein user portion confirm/badal sakta hai (grams + kcal live update)
+(detect_plate abhi bhi chalta hai, lekin sirf plate_detected/food_ratio report ke liye.)
 ```
 
 **Phase 2 mein confirm hui implementation details (ml_service/):**
@@ -220,6 +233,10 @@ Total Nutrients Estimated: XXX kcal [edit]
       hai** — `dummy_food_data.dart` ki 0.6/1.6 ratios ko replace karo,
       taake dono jagah (analyze pipeline + manual log) consistent
       research-backed tiers rahein.
+      **UPDATE (2026-12-13):** `dummy_food_data.dart` delete ho gaya. Manual Log
+      ab 2,488 asli foods (per 100 g, grams) use karta hai, aur 46 photo dishes
+      ke liye wahi CSV portion sawal — 0.6/1.6 tiers ab kahin nahi. Dekho
+      "Manual Log — Real Food List" section.
 - [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
 - [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
 - [x] Profile & Settings screens abhi bhi zyadatar Provider-backed dummy
@@ -2013,6 +2030,12 @@ low-priority chhoda gaya time-budget ke andar.
 
 ## 11-Class Retrained Classifier + Out-of-Scope `other` Handling
 
+> **⚠️ SUPERSEDED (2026-12-12).** Yeh 11-class model ab 47-class model se replace ho
+> chuka hai (purani file backup ke tor par `models/` mein rakhi hai). `LOW_CONFIDENCE_THRESHOLD
+> = 0.65` bhi hat gaya. Current behaviour ke liye "47-Class Classifier + U-Net v2 +
+> Photo-Suggests-User-Confirms Portions" section dekho. Neeche ke numbers history/report ke
+> liye rakhe hain.
+
 **Add ho gaya (2026-09-03.)** Classification model purane 10-class se naye
 **retrained 11-class** model se replace ho gaya — 10 original dishes +
 ek **`other`** catch-all class jo out-of-scope food (haleem, pulao,
@@ -3129,6 +3152,11 @@ teeno independent/hardcoded hain.
 
 ## Confirm & Log — Smart-Editable "Estimated Weight" (Plate-Size + Grams, Manual-Log-Pattern Reuse)
 
+> **⚠️ SUPERSEDED (2026-12-12).** Small/Medium/Large chips + grams editor ki jagah ab
+> `PortionQuestion` widget hai (pieces / katori-ya-plate / chamach). `plate_size.dart`,
+> `plate_size_editor.dart` aur `plate_size_test.dart` delete ho gaye (backup zip mein hain).
+> Dekho "47-Class Classifier + U-Net v2 + Photo-Suggests-User-Confirms Portions" section.
+
 **Add ho gaya (2026-09-11).** Confirm & Log screen ka "Estimated Weight" row
 pehle sirf static text tha (`'${weightGrams}g'`) — ab Manual Log jaisa hi
 smart-editable hai: Small/Medium/Large chips + editable-grams field + +/-
@@ -3347,6 +3375,10 @@ in exact widget-trees/interactions ko directly exercise karte hain.
 untouched — is task mein koi backend-change nahi lagi).
 
 ## Node → ml_service Proxy (`POST /api/meals/analyze`) — Auth + Rate-Limit In Front of ml_service
+
+> **UPDATE (2026-12-12):** neeche jis "dormant" direct path (`AnalyzeService`,
+> `fake_analyze_service.dart`, `analyze_service_test.dart`, `ApiConfig.mlServiceBaseUrl`)
+> ka zikr hai, woh ab **delete** ho chuka hai (backup zip mein). Sirf Node-proxied path bacha hai.
 
 **Add ho gaya (2026-09-12).** Task-brief ka CURRENT STATE claim ("AnalyzingScreen
 mein dummyAnalysisResult hardcoded hai, real API call nahi ho rahi") **factually
@@ -3901,8 +3933,10 @@ Backend **201/201 pass**.
 > abhi adhoori/dummy hain. Jab koi item ho jaye, `[x]` karo aur relevant section
 > mein detail likho.
 
-- [ ] **Manual Log meal save nahi karta — HIGHEST PRIORITY.**
-      `manual_log_screen.dart`'s `_logMeal()` abhi sirf snackbar dikhata hai
+- [x] **Manual Log meal save nahi karta — HIGHEST PRIORITY.** **Ho gaya
+      (2026-12-13)** — har item ke liye `POST /api/meals` (`entryMethod:
+      'manual'`), Barcode bhi isi se save hota hai. Dekho "Manual Log — Real
+      Food List" section. (Purani detail:) `_logMeal()` sirf snackbar dikhata tha
       ("Manual logging isn't connected to the backend yet."). Isay
       `MealService.logMeal()` (`POST /api/meals`) se wire karna hai — har
       `CartLine` ke liye ek MealLog (Confirm & Log ke "+ Add More Food" jaisa
@@ -3910,14 +3944,17 @@ Backend **201/201 pass**.
       **Barcode Scan flow bhi isi pe khatam hota hai**, isliye woh bhi abhi
       kuch save nahi karta — yeh fix dono ko solve karega.
 - [ ] **Teen alag food databases, unsynced** — `ml_service/config/
-      reference_data.py` (analyze pipeline, Swedish 0.5x/1.5x tiers),
-      `frontend/lib/data/dummy_food_data.dart` (Manual Log, 24 dishes,
-      0.6x/1.6x tiers) aur `backend/utils/foodDatabase.js` (NutriBot, 20
-      dishes). Phase 5: ek single real Food-Database source banana, teeno
-      ko us pe point karna, aur `dummy_food_data.dart` ko 0.5/1.0/1.5
-      formula pe laana (dekho Open Items upar).
-- [ ] **Unused `FoodNutrition` model/collection** — Atlas mein 0 docs, kahin
-      `require` nahi hota. Ya to real Food-Database ke liye use karo ya delete.
+      reference_data.py` (analyze pipeline — **2026-12-12 se
+      `NutriX_Dish_Data_Final.csv` se, 46 dishes**; Dart ka `dishReferenceData`
+      isi ka mirror hai, test CSV se check karta hai),
+      Manual Log ka `ManualFood` collection (**2026-12-13 se**
+      `final_consolidated_dataset.xlsx` se, 2,488 foods; 46 photo dishes CSV
+      se match karti hain — `dummy_food_data.dart` delete ho gaya) aur
+      `backend/utils/foodDatabase.js` (NutriBot, 20 dishes). Baaki:
+      NutriBot ko bhi `ManualFood` pe point karna.
+- [x] **Unused `FoodNutrition` model/collection** — `backend/models/FoodNutrition.js`
+      **delete** (2026-12-12, backup zip mein). Atlas ki khaali collection ko
+      chheda nahi gaya.
 - [ ] **Reminders sirf local UI-state hain** — koi backend persistence nahi,
       koi real push-notification scheduling nahi.
 - [ ] **Profile photo local-only** — `ProfileProvider._photoBytes` in-memory,
@@ -3936,12 +3973,15 @@ Backend **201/201 pass**.
 - [ ] **Dark theme incomplete** — kuch chhote accents (password eye-icon
       waghera) abhi bhi light-only `AppColors.textMuted` use karte hain;
       Exercise ki naye screens ka bhi dark-mode audit karna hai.
-- [ ] **Heuristic thresholds real photos se tune nahi hue** — portion
-      thresholds (0.15/0.30, `get_portion_grams()`), plate-detection filters,
-      `NOT_FOOD_MASK_COVERAGE_THRESHOLD` (3%), `LOW_CONFIDENCE_THRESHOLD`
-      (65%), frontend `minConfidenceForResult` (40%) / `lowConfidenceThreshold`
-      (75%).
-- [ ] **Classifier weaknesses** — pulao → biryani silent-miss (75.9%), aur
+- [~] **Heuristic thresholds** — 2026-12-12 ko gate 0.03 + Rule A 0.95
+      2,594 photos pe measure hue, aur fixed 0.15/0.30 ki jagah per-dish
+      coverage cut-offs (~38 photos/dish) aa gaye; `LOW_CONFIDENCE_THRESHOLD`
+      hat gaya. Baaki: cut-offs weighed Pakistani photos se check karne hain,
+      `PLATE_IN_KATORI = 2` andaza hai, frontend `minConfidenceForResult` (40%)
+      / `lowConfidenceThreshold` (75%) abhi purane hain.
+- [ ] **Classifier weaknesses** — (11-class model ke numbers; 47-class model
+      mein pulao apni class hai aur biryani/pulao look-alike pair
+      `alternative_dish` deta hai) pulao → biryani silent-miss (75.9%), aur
       in-scope `other` false-positive ~14% (4/28). Retrain-set mein aur
       pulao negatives + in-scope variety chahiye. Gulab jamun ki real
       test-image bhi repo mein nahi hai.
@@ -3957,9 +3997,10 @@ Backend **201/201 pass**.
 - [ ] **Exercise data local-only** — challenge progress / custom plans
       `ExerciseProvider` in-memory hain, restart pe reset ho jate hain
       (backend persistence nahi).
-- [ ] **Dormant code cleanup** — `AnalyzeService` + `fake_analyze_service.dart`
-      (direct Flutter→ml_service path, ab unused), `dummyAnalysisResult`
-      fallback.
+- [x] **Dormant code cleanup** — `AnalyzeService` + test/fake, `plate_size*`,
+      `ApiConfig.mlServiceBaseUrl`, `FoodNutrition.js` delete (2026-12-12),
+      backup: `Desktop/NutriX_unused_code_backup_2026-12-12.zip`.
+      `dummyAnalysisResult` preview-fallback abhi bhi hai (jaan-boojh kar).
 - [ ] **Uncommitted local changes** — `api_config.dart` (LAN IP
       `192.168.1.107` → `.104`), `backend/package-lock.json`,
       `frontend/pubspec.lock`. IP machine-specific hai — commit se pehle
@@ -3969,9 +4010,9 @@ Backend **201/201 pass**.
 
 ## Status Tracker
 
-- [x] Classification model trained — **retrained 11-class (10 dishes + `other`), 90.12% acc (2026-09-03)**, dekho "11-Class Retrained Classifier + Out-of-Scope `other` Handling" section
-- [x] UNet trained
-- [x] Weight-estimation approach finalized (hybrid)
+- [x] Classification model trained — **47-class (46 dishes + `other`), integrate 2026-12-12** (pehle 11-class, 90.12%, 2026-09-03), dekho "47-Class Classifier + U-Net v2..." section
+- [x] UNet trained — **v2 (efficientnet-b0, non-food fine-tune 2026-12-04), integrate 2026-12-12**
+- [x] Weight-estimation approach finalized — **ab "photo suggests, user confirms"** (2026-12-12; pehle hybrid plate-ratio)
 - [x] Phase 0 — Project scaffolding (Flutter frontend/ + Provider, Node backend/, Python ml_service/, git + GitHub remote, folder structure)
 - [x] Phase 1 — Backend foundation (User/MealLog/FoodNutrition schemas, JWT+bcrypt auth API with signup/login/forgot-password/reset-password, input validation, rate-limiting)
 - [x] Phase 2 — ML inference API (`POST /analyze` in ml_service/: EfficientNet-B0 classify -> UNet segment -> ellipse-fit plate detect -> portion lookup -> nutrition calc)
@@ -4081,3 +4122,290 @@ kiya hai, kuch replace nahi.
 - **Known (pre-existing, not touched)**: `app_bottom_nav.dart` aur `body_part_card.dart`
   test-font (Ahem) ke saath 360px se kam width pe overflow report karte hain — har screen pe,
   is feature se pehle bhi. Real fonts ke saath 400px pe visually check kiya, theek hai.
+
+## 47-Class Classifier + U-Net v2 + Photo-Suggests-User-Confirms Portions
+
+**Integrate ho gaya (2026-12-12), abhi commit nahi hua.** Spec: root ki
+`NutriX_App_47_Classes_Prompt.md`. Woh file, aur root ki `.pth`, U-Net zip,
+`NutriX_Dish_Data_Final.csv` aur `final_consolidated_dataset.xlsx` **git mein
+commit nahi karni** (untracked hi rehni hain). Kuch bhi retrain nahi hua; CSV aur
+xlsx kabhi edit nahi hote.
+
+### Classifier — 47 classes (Part A)
+
+- File: `ml_service/models/NutriX_EfficientNetB0_47_last_20261209_1542_CHECK.pth`
+  (SHA-256 check kiya). Purana 11-class model `Nutrix_EfficientNetB0_final_old_11class.pth`
+  ke naam se backup rakha, delete nahi kiya.
+- timm `efficientnet_b0`, **47 classes = 46 dishes + `others`** (key `other`).
+  `model_kwargs` (drop 0.3, drop_path 0.2), `strict=True`. `torch.load(weights_only=False)`
+  zaroori hai (checkpoint mein numpy values hain) — safe sirf isliye ke file hamari
+  apni hai aur SHA check hoti hai.
+- **Temperature T = 0.685** (`softmax(logits / T)`), **threshold 0.82**: top-1
+  `others` **ya** confidence < 0.82 → `"other"`. T, threshold, class list aur
+  `show_two_names_pairs` checkpoint se runtime pe parhe jaate hain, hardcode nahi.
+  Loader startup pe check karta hai ke checkpoint ki class list = `CLASS_NAMES`
+  (`config/class_mapping.py`, raw name → key, jaise `"gajar_ka_ halwa"` →
+  `gajar_ka_halwa`, `"kaju_katliii"` → `kaju_katli`).
+- Preprocessing training jaisi: EXIF transpose → transparent background white pe →
+  RGB → `Resize(256)` (short side) → `CenterCrop(224)` → ImageNet mean/std. Purana
+  `Resize((224, 224))` stretch is model ke liye galat tha.
+- **sajji** class nahi hai (dropped). **Mantu** photos `others` mein sikhaye gaye.
+  **mutton_chop** naye model mein nahi — `reference_data.py` mein `mutton_chops`
+  legacy entry sirf purane logged meals dikhane ke liye rakhi hai. Eval mein: mantu
+  38/38 → `other`; sajji 37 → chicken_roast 18, other 16, champain 2, chicken_tikka 1.
+- Checkpoint ke apne recorded metrics (test): accuracy **92.1%**, macro-F1 0.930;
+  app-rule ke saath (0.82 threshold): 89.0% sahi naam, 9.0% "other", 2.0% galat naam.
+  cut.rar holdout: accuracy 83.1%.
+- `inference.py` mein naya `predict_dish_with_top3()` → `(key, confidence, top3)`;
+  `predict_dish()` wahi `(key, confidence)` deta hai.
+
+### U-Net v2 (Part B)
+
+- `ml_service/models/unet_v2_best_model.pth` — non-food fine-tune (2026-12-04).
+  Purana ResNet34 model `best_unet_model_old_resnet34_pre_v2.pth` backup.
+  `inference_config.json`, `metrics.json`, `history.json`, `before.json` saath rakhe.
+- `smp.Unet("efficientnet-b0", encoder_weights=None, classes=1)`, `weights_only=True`,
+  `strict=True`. Input **512×512** stretch, ImageNet norm, sigmoid threshold **0.45**,
+  phir mask NEAREST se **256×256** (analyze.py / plate_detection.py yehi expect karte hain).
+- `metrics.json` (test): food IoU **0.944** normal, 0.919 gray, 0.939 dark.
+
+### analyze.py rules (Part C) — dono naye models saath, 2,594 photos
+
+| Photo set | Photos | Result |
+|---|---|---|
+| v2 test split | 1,434 food, 15 not-food | Gate ne 10 food reject kiye. Saare 15 not-food reject. |
+| `eval_only` | 551 food look-alikes | Gate ne 1 reject kiya. |
+| `cut.rar` | 528 food, 20 not-food | Gate ne 3 food reject kiye. 1 not-food gate paar (cutlery, 5.1% mask), lekin classifier ne `other` kaha. |
+| Synthetic (white/black/grey/noise/2 khaali plates/menu text/flat colours) | 10 | Sab reject. |
+
+Headline: 46 dishes ki **1,746** real photos mein gate ne sirf **3** reject kiye
+(fried_egg, kulfi, boiled_Egg — sab safed khane); not-food photos jinhe dish ka
+naam aur calories mili: **0 / 45**. Part D (`ml_service/scripts/eval_47_unet_v2.py`,
+runtime ka asli `predict_dish`/`predict_mask`) ne bilkul yehi numbers dobara diye.
+
+- `NOT_FOOD_MASK_COVERAGE_THRESHOLD = 0.03` — unchanged, comment mein naye numbers.
+- **Rule A (0.95)**: coverage < 0.03, lekin supported dish aur confidence ≥ 0.95 →
+  422 nahi; medium portion, `method_used: "classifier_only"`, `mask_uncertain: true`,
+  `plate_detected: false`. 0.95 kyun: 2 real dishes bachin, 0 not-food guzra; 0.80-0.90
+  pe ek khaali plate `gulab_jamun` (0.949) ban gayi.
+- **Rule B nahi lagaya** (dekho Rejected Approaches).
+- `LOW_CONFIDENCE_THRESHOLD = 0.65` **hata diya** (0.82 se neeche sab already `other`
+  hai). Ab: named dish ka runner-up agar `show_two_names_pairs` ka pair ho (biryani/pulao,
+  nihari/paye, ...) aur uski prob ≥ 0.10 → `low_confidence: true` + `alternative_dish`.
+- `other` message ab "supported 46 dishes". Low confidence se aaya `other` (top-1 asal
+  dish thi) → `suggestions`: ≥ 0.10 prob wali zyada se zyada 3 dishes.
+- Naye optional keys: `mask_uncertain`, `alternative_dish`, `suggestions`; naye
+  `method_used`: `"classifier_only"`, `"photo_suggested"`. Purane keys sab wahi.
+
+### Portion logic — "photo suggests, user confirms" (Part C2)
+
+**Kyun badla:** dataset photos pe whole-image coverage ka median 34% hai aur dish se
+dish bohot farq hai (kulfi 12%, mutanjan 56%). Purane fixed 0.15/0.30 cut-offs ne
+**59%** photos "large" bana di thin. Plate detector 97% photos pe "plate found" kehta
+hai (close-ups bhi), isliye ellipse trust nahi. Ek photo mein scale/depth nahi hota —
+isliye app portion **suggest** karti hai aur user **ek tap mein confirm** karta hai.
+
+- `coverage = mask.sum() / mask.size` (poora 256×256 mask). Dish ke apne cut-offs
+  (`coverage_small_below` / `coverage_large_above` = us dish ke 25th / 75th percentile,
+  v2 U-Net se ~38 photos per dish) → small / medium / large (`get_portion_tier()`).
+- 3 portion types:
+
+  | portion_type | Dishes | App ka sawal | Suggested (small/medium/large) |
+  |---|---|---|---|
+  | `pieces` | 19 | "Kitne pieces?" (½ steps, 0.5–10) | 1 / 1 / 2 |
+  | `katori` | 26 | "Katori ya Plate?" phir amount | katori ½ / 1 / 1½ — plate ¼ / ½ / ¾ |
+  | `chamach` | 1 (hari chutney) | "Kitne chamach?" (1–6) | 1 / 1 / 2 |
+
+- **`PLATE_IN_KATORI = 2`** — ek **andaza** hai, measurement nahi: 26 cm plate pe
+  1.5–2 cm teh ≈ 470–630 ml, 1 katori = 1 cup = 240 ml. Ek hi named constant hai
+  (`reference_data.py`, Dart mein `kPlateInKatori`) taake baad mein ek jagah badle.
+- Container har meal pe poocha jaata hai; default = **usi dish ke liye user ki pichli
+  choice** (device pe, `PortionPreferences`, key `portion_container_v1_<dish>`), warna
+  CSV ka `default_container` (biryani, pulao, fried rice, mutanjan → plate; baaki katori).
+- Response ke naye keys: `portion_type`, `portion_suggestion` (`{"pieces": 2}`,
+  `{"chamach": 1}`, `{"container": "katori", "amount": 1}`), `portion_units` (dish ke
+  gram units). `weight_grams`/calories/macros suggestion se; `portion_size` = tier.
+  `detect_plate` abhi bhi chalta hai — `plate_detected`/`food_ratio` sirf report ke liye.
+- Misaal: nihari 1 katori = 240 g, ½ plate = 240 g, poori plate = 480 g; boiled egg
+  2 = 100 g; hari chutney 2 chamach = 30 g.
+
+**Data:** `reference_data.py` ab `NutriX_Dish_Data_Final.csv` se bana hai (46 dishes
++ legacy `mutton_chops`), har number bilkul copy (round nahi kiya);
+`tests/test_reference_data.py` har number CSV se check karta hai. Sources (har dish
+ka `source`/`source_link` mein): Pakistani lab studies (Khan et al. 2019, Progress in
+Nutrition; Bibi et al. 2024, Sarhad J. Agriculture), USDA FoodData Central, UK CoFID
+(McCance & Widdowson), brand pack labels, aur secondary sites (FatSecret, Clearcals).
+Purani 9 dishes ki nutrition wahi hai. Proxy values (CSV ka `verify_note` batata hai):
+aloo keema (kachalo qeema), chicken white karahi (Arise app, unverified), mutanjan
+(zarda), gajar halwa ki katori weight (generic halwa), champain (lamb loin chop),
+chicken tikka (tandoori chicken). FYP report mein yeh limitation disclose karni hai.
+**Aloo shimla mirch aur phirni ki values verified hain** — proxy nahi, asli dish ki
+value `final_consolidated_dataset.xlsx` se (aloo shimla mirch: row 37, "Potato capsicum
+(Shimla mirch aloo)", 125.53 kcal / 8.72 C / 1.41 P / 9.33 F per 100g). Dono jagah —
+`ml_service/config/reference_data.py` aur Flutter ka `dishReferenceData` — yehi value hai.
+
+### Flutter + Node (Part E)
+
+- **Confirm & Log**: "Portion" section mein naya `PortionQuestion` widget
+  (`lib/widgets/portion_question.dart`) — dish ke `portion_type` ka sawal, suggestion
+  pre-selected, grams + kcal live (`'1½ katori ≈ 360g · 396 kcal'`). Purana
+  Small/Medium/Large + grams editor hata diya.
+- `alternative_dish` → "This could also be X." banner + "Switch to X";
+  `mask_uncertain` → "Mask theek nahi bana, portion confirm karein" note. Dish picker
+  mein alternative/suggestions pehle ("Likely match"), phir saari 46.
+- **Analyzing**: sirf `confidence < minConfidenceForResult` (40) uncertain card pe;
+  look-alike result Confirm & Log pe jaata hai (banner ke saath). `other` card pe
+  `suggestions` buttons ("Is it one of these?") — tap → Confirm & Log, "Manually selected".
+- `models/analysis_result.dart`: `dishReferenceData` 46 entries (CSV ka mirror,
+  `test/analysis_result_test.dart` CSV se check karta hai), `PortionAnswer`,
+  `gramsForPortion()`, `recalculateForPortion()`, `dishDisplayName()`.
+- **Node** `MealLog`: optional `portionType` + `suggestedPortion` / `confirmedPortion`
+  (`{unit: piece|katori|plate|chamach, amount, grams}`), validators; purane logs ke
+  liye GET mein `null`. Extra items ("+ Add More Food") bhi portionType + suggestion
+  bhejte hain. NutriBot `APP_FEATURES_KNOWLEDGE` ab "47 classes" aur portion sawal batata hai.
+
+### Cleanup (2026-12-12)
+
+Unused code delete kiya, pehle backup zip banaya:
+`Desktop/NutriX_unused_code_backup_2026-12-12.zip` — `plate_size.dart`,
+`plate_size_editor.dart`, `plate_size_test.dart`, `analyze_service.dart` +
+test + fake, `ApiConfig.mlServiceBaseUrl`, `backend/models/FoodNutrition.js`.
+Atlas ki `foodnutritions` collection aur purane `.pth` backups ko chheda nahi.
+
+### Tests (Part F)
+
+- **ml_service pytest — 120 pass**: `test_reference_data.py` (CSV match),
+  `test_analyze.py` (models mocked: gate 422, Rule A, 0.94 → 422, `others` message,
+  low confidence → `suggestions`, pair → `alternative_dish`, normal dish keys),
+  `test_portions.py` (per-dish tiers, grams, `PLATE_IN_KATORI`), `test_real_models.py`
+  (checkpoint class list = spec ka section 3, har key ka REFERENCE_DATA, dono asli
+  models ka smoke test `Gulab_Jamun_2.jpg` pe — file na ho to skip).
+- **Flutter — 590 pass**, `flutter analyze` clean.
+- **Node jest — 213 pass** (naya `tests/mealPortions.routes.test.js`, 12 tests).
+  Jest ke liye `mongoose` **9.9.3** aur `mongodb-memory-server` **11.2.0** exact pin
+  kiye — `e788c8d` ke update ke baad 9.13.1 + 11.4.0 saath mein in-memory DB start
+  nahi karte the ("Missing required sub-document 'driver'"), 151 tests gir rahe the.
+
+### Future work
+
+- U-Net ke liye noise augmentation.
+- `PLATE_IN_KATORI` asli plates pe paani ke test se measure karna.
+- Weighed (tole hue) Pakistani khane ki photos se per-dish cut-offs check karna.
+- Asli scale ke liye reference object (card) ya depth.
+- Ek asli "not food" class (abhi not-food sirf mask gate + `others` se pakda jaata hai).
+- Manual Log (Part H): ho gaya — dekho "Manual Log — Real Food List" section neeche.
+
+## Manual Log — Real Food List (2,488 Foods, Part H)
+
+**Add ho gaya (2026-12-13), abhi commit nahi hua.** Manual Log ab dummy list ki
+jagah `final_consolidated_dataset.xlsx` ke **2,488 foods** use karta hai, aur meal
+asli mein save hoti hai (`POST /api/meals`). Pehle `_logMeal()` sirf snackbar
+dikhata tha. Barcode Scan bhi isi screen pe khatam hota hai, isliye woh bhi ab save
+karta hai. xlsx git mein commit nahi hoti, aur sirf user ke kehne pe edit hoti hai (dekho neeche
+"Fixed Rows v3").
+
+### Backend
+
+- **`backend/models/ManualFood.js`** — xlsx ki har row ek document (2,488). Values
+  **per 100 g**, bilkul copy (round ya "fix" nahi kiye). `dishName`, `urduName` (Roman
+  Urdu), calories/carbs/protein/fats, `matchedDataset` (source — **1,322 rows mein
+  khaali**), `matchType` (Exact/Close/Proxy), `nutrixKey`. Jin rows ka `nutrixKey` hai
+  woh 46 photo dishes hain — unki values `NutriX_Dish_Data_Final.csv` se match karti hain.
+- **`backend/scripts/import_manual_foods.js`** — xlsx parhta hai (`exceljs`
+  devDependency), `dishName` pe upsert. Atlas mein chalaya: **2,488 documents**.
+  Dobara chalane pe sirf badli hui rows update hoti hain (isliye schema mein timestamps
+  nahi).
+- **`GET /api/foods/search?q=`** (`foodController.js` + `foodRoutes.js`, `protect`) —
+  `dishName` aur `urduName` dono mein search, case ignore. Ranking: exact naam, phir
+  shuru mein, phir kisi lafz ke shuru mein, phir kahin bhi; same rank pe photo dish
+  pehle. Zyada se zyada 30 results. Khaali query → 46 photo dishes.
+- **`MealLog`** mein naye optional fields: `entryMethod` (`photo` | `manual`, default
+  `photo`) aur `foodId` (ManualFood ka id). Manual entry ke liye `portionSize` zaroori
+  nahi, aur calories **0** ho sakti hain (food list mein paani aur soda water 0 kcal
+  hain). Photo entry ke liye purane rules wahi hain.
+- NutriBot ka `APP_FEATURES_KNOWLEDGE` Manual Log ka naya tareeqa batata hai.
+  **`backend/utils/foodDatabase.js` (NutriBot ki 20-dish lookup list) ko chheda nahi**
+  — woh abhi bhi alag hai.
+
+### Flutter
+
+- `lib/data/dummy_food_data.dart` (24 dummy dishes, 0.6x/1.6x tiers) aur uska test
+  **delete** (backup: `Desktop/NutriX_PartH_before_backup_2026-12-13.zip`).
+  `suggestedMealSlot()` bina badle `lib/utils/meal_slot.dart` mein gaya.
+- **`models/manual_food.dart`** — `ManualFood` (per 100 g), `ManualNutrition`
+  (grams × per-100 g / 100, photo path wali rounding), `ManualLogLine`, `manualTotals()`.
+- **`services/food_service.dart`** — `FoodService.search()` (Bearer token,
+  `AuthException`, baaki services jaisa pattern).
+- **`widgets/food_search_panel.dart`** — search field ("Search food (English or Roman
+  Urdu)..."), 300 ms debounce, khaali query pe "PHOTO DISHES", warna "RESULTS"; loading /
+  error + Retry / "No foods match" states. Har result: Roman Urdu naam, English naam,
+  "N kcal / 100 g", photo dish ho to "Photo dish" badge.
+- **`widgets/added_item_card.dart`** (rewrite):
+  - **Photo dish** → wahi `PortionQuestion` jo Confirm & Log mein hai (pieces /
+    katori-ya-plate / chamach), medium suggestion se shuru. Is se photo aur manual dono
+    raste ek dish ke liye ek jaisi calories dete hain.
+  - **Baaki foods** → "Kitne grams?" field + 50/100/150/200/250 g chips, default 100 g.
+- **Katori/plate yaad rehti hai** — photo path wali `PortionPreferences` key
+  (`portion_container_v1_<dish>`) Manual Log bhi parhta aur likhta hai. Dono raste ek hi
+  yaad share karte hain; user ne khud portion badla ho to yaad uspe overwrite nahi hoti.
+- **`screens/manual_log_screen.dart`** (rewrite) — search → "Confirm Your Meal" (items,
+  "Add Another Item", MEAL TYPE, Meal Total) → **"Log This Meal"** har item ke liye ek
+  `MealService.logManualLine()` (`entryMethod: 'manual'`, `foodId`, grams, nutrition;
+  photo dish ke liye `portionType` + `confirmedPortion`) → Home pe wapis. Error →
+  banner, screen wahin rehti hai. **Retry pe duplicate nahi banta:** items ek ek kar ke
+  save hote hain; jo save ho gaye woh list se nikal jaate hain aur banner batata hai
+  "N of M items saved — tap Log This Meal to save the rest.", phir retry sirf baaki
+  items bhejta hai.
+- **Barcode** (`barcode_service.dart`) — Open Food Facts product ab `ManualFood` (per
+  100 g) banta hai; cache key `barcode_cache_v2_` (purana v1 format alag tha).
+- **Confirm & Log "+ Add More Food" → "Log Manually"** ab wahi 2,488-food search kholta
+  hai (`FoodSearchPanel`), aur extra items `AddedItemCard` se edit hote hain.
+- **Confirm & Log retry bhi duplicate-free** — main dish save hone ke baad (`_mainLogged`)
+  retry use dobara nahi bhejta, saved extra items list se nikal jaate hain, aur main dish
+  ki editing (dish, "Switch to", portion, meal type) band ho jaati hai, kyunke woh
+  badlaav ab save nahi hota. Main dish hi fail ho to retry sab kuch bhejta hai.
+- DI: `FoodService`/`TokenStorage` Home, Analyzing, `LogChoiceFab`,
+  `showLogChoiceSheet`, `runBarcodeLookupFlow` se forward hote hain (tests mein asli
+  secure storage na chhuein).
+- `AppTextField` mein `onChanged` + `autofocus` params.
+
+### Confirm & Log photo fix
+
+Ooper ki photo sirf beech mein ek patli patti dikhti thi aur back button bhi beech mein
+aa jaata tha — 200-high `SizedBox` ki chaurai nahi thi (center-aligned Column mein).
+`width: double.infinity` lagaya (commit `20a2d2f` se yeh bug tha).
+
+### Tests
+
+- Node: **237 pass** (`tests/manualFoods.test.js` — import, search ranking, manual
+  logging, 0 kcal paani, photo dish ka manual entry).
+- Flutter: `flutter analyze` clean; **602 / 602 pass** (2026-12-13). `history_screen_test.dart`
+  ke 3 purane date-flakes kuch dino fail hote hain (date pe depend, bina badle repo pe bhi).
+  Naye: `manual_food_test.dart`, `meal_slot_test.dart`, `services/food_service_test.dart`,
+  `support/fake_food_service.dart`; `manual_log_screen_test.dart` rewrite. Retry tests
+  (`flakyMealService` — chuni hui POST fail): Manual Log 1, Confirm & Log 2.
+
+### Baaki / dhyan dene wali baatein
+
+- xlsx ki **37 rows** mein calories unke macros (4·C + 4·P + 9·F) se kaafi kam hain, aur
+  **2 rows** 0 kcal hain (paani, soda water). Values jaan-boojh kar nahi badli (xlsx
+  source hai) — FYP report mein limitation ke taur pe likho.
+- 1,322 foods ka koi source nahi — report mein disclose karna hai.
+- NutriBot ka `foodDatabase.js` abhi bhi alag 20-dish list hai.
+
+### Fixed Rows v3 (2026-12-13)
+
+User ki `NutriX_Fixed_Rows_v3.xlsx` (144 rows jinka Roman Urdu naam English naam se
+mel nahi khata tha) se dataset theek kiya. Backup pehle liya:
+`Desktop/NutriX_backups/final_consolidated_dataset_before_fixed_rows_v2_2026-12-13.xlsx`.
+- **124 rows** ka `standard_urdu_name` naya. Kcal sirf 2 rows ki badli: 1887 (Baja Fish Taco
+  Platter, 162.98 → 207.5 = 4C+4P+9F) aur 2018 (Tropical Tomato Bruschetta, 1.74 → 111, C/P/F
+  15.3/3.3/3.4, Norway Matvaretabellen). Dono ka `matched_dataset`/`reference_item`/`notes`
+  bhara, is liye khaali-source rows 1322 → **1320** (test update hua).
+- **20 rows jaan-boojh kar chhodi, user ki final values ka intezar:** English-naam badalne ki
+  tajweez wali 9 (1847, 1328, 1458, 1601, 1646, 1679, 1844, 2026, 2063 — 1847 ka naya naam
+  row 1843 se takrata hai), row 2218 ("Kam", 53.85 kcal), aur 10 rows jinke macros kcal se
+  25%+ zyada dete hain (1387, 2021, 1895, 2271, 1326, 2345, 2172, 1763, 2024, 2142).
+- English `dish_name` badalna = import nayi entry banayega aur purani Atlas mein reh jayegi
+  (import `dishName` pe upsert karta hai) — naam badle to purani entries bhi hatani hongi.
+- Atlas mein dobara import **abhi nahi hua**.

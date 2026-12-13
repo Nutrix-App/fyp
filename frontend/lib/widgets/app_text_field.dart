@@ -18,6 +18,8 @@ class AppTextField extends StatelessWidget {
     this.suffixIcon,
     this.textInputAction = TextInputAction.next,
     this.autovalidateMode = AutovalidateMode.onUnfocus,
+    this.onChanged,
+    this.autofocus = false,
   });
 
   final String? label;
@@ -29,6 +31,8 @@ class AppTextField extends StatelessWidget {
   final String? Function(String?)? validator;
   final Widget? suffixIcon;
   final TextInputAction textInputAction;
+  final ValueChanged<String>? onChanged;
+  final bool autofocus;
 
   /// Defaults to validating when the field loses focus (blur), not on every
   /// keystroke — showing "Enter a valid email" mid-typing is noisy/wrong.
@@ -64,6 +68,8 @@ class AppTextField extends StatelessWidget {
           textInputAction: textInputAction,
           validator: validator,
           autovalidateMode: autovalidateMode,
+          onChanged: onChanged,
+          autofocus: autofocus,
           style: TextStyle(fontSize: 15, color: AppColors.textPrimaryOf(context)),
           decoration: InputDecoration(
             hintText: hint,

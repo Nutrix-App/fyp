@@ -1,0 +1,23 @@
+{
+  "architecture": "smp.Unet",
+  "encoder_name": "efficientnet-b0",
+  "input_color_order": "RGB",
+  "in_channels": 3,
+  "classes": 1,
+  "image_size": 512,
+  "normalize_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "normalize_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "scale": 255,
+  "activation": "sigmoid",
+  "threshold": 0.45,
+  "not_food_coverage_gate": 0.03,
+  "weights": "best_model.pth"
+}

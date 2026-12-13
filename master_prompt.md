@@ -51,6 +51,24 @@ Yeh ek FYP hai jo defend hona hai — scope creep se bachna hai. Agar koi featur
 section check karo), mujhe batao ke yeh scope se bahar hai, khud implement mat
 kar dena.
 
+## ML Models — Yeh Facts Dobara Mat Kholo (Dec 2026)
+
+- **Classifier**: EfficientNet-B0, 47 classes (46 dishes + `other`), temperature 0.685,
+  threshold 0.82 — yeh sab checkpoint se runtime pe parhe jaate hain, code mein
+  hardcode mat karna. sajji class nahi hai, mantu `others` mein hai, mutton_chop naye
+  model mein nahi (sirf purane logs ke liye data mein).
+- **U-Net v2**: efficientnet-b0, input 512, threshold 0.45, not-food gate 0.03, Rule A
+  0.95. Rule B jaan-boojh kar nahi lagaya — dobara suggest mat karna.
+- **Portion**: photo sirf suggest karti hai, user confirm karta hai. Plate-ellipse se
+  portion mat nikalna. `PLATE_IN_KATORI = 2` ek andaza hai.
+- **Nutrition/gram values** sirf `NutriX_Dish_Data_Final.csv` se — khud koi number mat
+  badalna ya "improve" karna, aur CSV/xlsx kabhi edit mat karna.
+- Koi model retrain mat karna jab tak main khud na kahoon. Purani `.pth` files delete
+  mat karna (backup hain).
+- **Manual Log** ke foods sirf `final_consolidated_dataset.xlsx` se (MongoDB `ManualFood`,
+  2,488 foods, per 100 g) — values bilkul copy, koi number "fix" mat karna. 46 photo
+  dishes pe Manual Log bhi wahi portion sawal poochta hai.
+
 ## Jab Confused Ho
 
 Agar kabhi confusion ho ke kya karna hai, ya koi technical decision unclear ho,

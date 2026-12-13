@@ -1,0 +1,72 @@
+{
+  "valid": {
+    "normal": {
+      "threshold": 0.55,
+      "not_food_gate": 0.03,
+      "food_images": 911,
+      "nonfood_images": 153,
+      "food_dice": 0.9695791602134705,
+      "food_iou": 0.9440984725952148,
+      "food_rejected_rate": 0.0010976948408342481,
+      "nonfood_false_positive_rate": 0.8562091503267973
+    },
+    "gray": {
+      "threshold": 0.55,
+      "not_food_gate": 0.03,
+      "food_images": 911,
+      "nonfood_images": 0,
+      "food_dice": 0.9463083148002625,
+      "food_iou": 0.9062760472297668,
+      "food_rejected_rate": 0.0010976948408342481,
+      "nonfood_false_positive_rate": null
+    },
+    "dark": {
+      "threshold": 0.55,
+      "not_food_gate": 0.03,
+      "food_images": 911,
+      "nonfood_images": 0,
+      "food_dice": 0.967036783695221,
+      "food_iou": 0.94012051820755,
+      "food_rejected_rate": 0.0,
+      "nonfood_false_positive_rate": null
+    },
+    "robust": 0.9780618509136623,
+    "penalty": 0.0,
+    "selection_score": 0.6409603741374017
+  },
+  "test": {
+    "normal": {
+      "threshold": 0.55,
+      "not_food_gate": 0.03,
+      "food_images": 725,
+      "nonfood_images": 131,
+      "food_dice": 0.9706825613975525,
+      "food_iou": 0.9460225105285645,
+      "food_rejected_rate": 0.0,
+      "nonfood_false_positive_rate": 0.8244274809160306
+    },
+    "gray": {
+      "threshold": 0.55,
+      "not_food_gate": 0.03,
+      "food_images": 725,
+      "nonfood_images": 0,
+      "food_dice": 0.9458256959915161,
+      "food_iou": 0.9051540493965149,
+      "food_rejected_rate": 0.0,
+      "nonfood_false_positive_rate": null
+    },
+    "dark": {
+      "threshold": 0.55,
+      "not_food_gate": 0.03,
+      "food_images": 725,
+      "nonfood_images": 0,
+      "food_dice": 0.968305766582489,
+      "food_iou": 0.9420369863510132,
+      "food_rejected_rate": 0.0,
+      "nonfood_false_positive_rate": null
+    },
+    "robust": 0.9785328656435013,
+    "penalty": 0.0,
+    "selection_score": 0.654208605321309
+  }
+}

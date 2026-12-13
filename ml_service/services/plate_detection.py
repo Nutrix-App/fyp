@@ -22,9 +22,10 @@ import numpy as np
 from PIL import Image
 
 # Heuristic filters for "does this candidate ellipse look like a plate" —
-# not tuned against real photos yet (same caveat already flagged on
-# reference_data.py's get_portion_grams() thresholds), just reasonable
-# starting bounds pending real-image tuning (Phase 5 work).
+# not tuned against real photos yet, just reasonable starting bounds.
+# The detector no longer decides the portion (it reports "plate found" on
+# 97% of photos, including close-ups with no plate); analyze.py still runs
+# it for plate_detected / food_ratio, which are kept for the report.
 _MIN_AREA_FRACTION = 0.08  # plate should cover a meaningful part of the frame
 _MAX_AREA_FRACTION = 0.95  # ...but not literally the whole frame
 _MAX_CENTER_OFFSET_FRACTION = 0.35  # plate is roughly centered, not a corner artifact

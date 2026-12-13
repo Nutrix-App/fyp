@@ -263,7 +263,7 @@ void main() {
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Search food...'), findsOneWidget);
+      expect(find.text('Search food (English or Roman Urdu)...'), findsOneWidget);
       expect(tester.widget<ManualLogScreen>(find.byType(ManualLogScreen)).mealType, isNull);
     });
 
@@ -287,7 +287,7 @@ void main() {
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Search food...'), findsOneWidget);
+      expect(find.text('Search food (English or Roman Urdu)...'), findsOneWidget);
       expect(tester.widget<ManualLogScreen>(find.byType(ManualLogScreen)).mealType, 'snack');
     });
 

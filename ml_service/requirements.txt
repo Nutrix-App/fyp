@@ -27,6 +27,7 @@ pydantic_core==2.46.4
 python-dotenv==1.2.3
 python-multipart==0.0.32
 PyYAML==6.0.3
+pytest==9.2.0
 safetensors==0.8.0
 segmentation_models_pytorch==0.5.0
 starlette==1.6.0

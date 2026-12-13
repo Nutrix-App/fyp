@@ -9,6 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nutrix/services/barcode_service.dart';
 import 'package:nutrix/widgets/log_choice_sheet.dart';
 
+import '../support/fake_food_service.dart';
+import '../support/fake_token_storage.dart';
+
 void main() {
   // Each test uses its own barcode below, but the shared_preferences test
   // mock also persists across tests within the same file unless reset —
@@ -40,6 +43,8 @@ void main() {
       barcode: barcode,
       mealType: mealType,
       barcodeService: barcodeService,
+      foodService: fakeFoodService(),
+      tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
     );
     await tester.pumpAndSettle();
   }
@@ -79,7 +84,7 @@ void main() {
     await runFlow(tester, barcode: '2222222222222', barcodeService: BarcodeService(client: client));
 
     expect(find.text('Product not found. Please enter details manually.'), findsOneWidget);
-    expect(find.text('Search food...'), findsOneWidget);
+    expect(find.text('Search food (English or Roman Urdu)...'), findsOneWidget);
   });
 
   testWidgets('a lookup failure shows the exception message and does not navigate', (
@@ -95,7 +100,7 @@ void main() {
       find.text('Could not reach the barcode database. Please check your connection.'),
       findsOneWidget,
     );
-    expect(find.text('Search food...'), findsNothing);
+    expect(find.text('Search food (English or Roman Urdu)...'), findsNothing);
     expect(find.text('Confirm Your Meal'), findsNothing);
   });
 }

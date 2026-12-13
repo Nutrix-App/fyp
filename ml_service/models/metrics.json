@@ -1,0 +1,643 @@
+{
+  "pairs": {
+    "train": 11847,
+    "valid": 1064,
+    "test": 856
+  },
+  "nonfood_pairs": {
+    "train": 3032,
+    "valid": 153,
+    "test": 131
+  },
+  "files": {
+    "food": {
+      "file": "Copy of NutriX_Merged_UNet_Updated(old).rar",
+      "bytes": 819195041,
+      "sha256": "1f4f34bbb1626e26357a67fa0b714c41be2499352d36559042b436d3b661b64a",
+      "matches_expected": true
+    },
+    "nonfood": {
+      "file": "NonFood_Dataset_ready.zip",
+      "bytes": 217630007,
+      "sha256": "0a62d973c9593576ce53c04f27bb501cbe72f9cff98d24912547d5bab9fc26fb",
+      "matches_expected": true
+    },
+    "base_model": {
+      "file": "best_model.pth.zip",
+      "bytes": 25337309,
+      "sha256": "54dbbc877f07df9b5374b9fb0e35dd080943b88039f64db417303496569233ef",
+      "matches_expected": true
+    }
+  },
+  "before_finetune": {
+    "valid": {
+      "normal": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9695791602134705,
+        "food_iou": 0.9440984725952148,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": 0.8562091503267973
+      },
+      "gray": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9463083148002625,
+        "food_iou": 0.9062760472297668,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.967036783695221,
+        "food_iou": 0.94012051820755,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9780618509136623,
+      "penalty": 0.0,
+      "selection_score": 0.6409603741374017
+    },
+    "test": {
+      "normal": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 725,
+        "nonfood_images": 131,
+        "food_dice": 0.9706825613975525,
+        "food_iou": 0.9460225105285645,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": 0.8244274809160306
+      },
+      "gray": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 725,
+        "nonfood_images": 0,
+        "food_dice": 0.9458256959915161,
+        "food_iou": 0.9051540493965149,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 725,
+        "nonfood_images": 0,
+        "food_dice": 0.968305766582489,
+        "food_iou": 0.9420369863510132,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9785328656435013,
+      "penalty": 0.0,
+      "selection_score": 0.654208605321309
+    }
+  },
+  "after_finetune": {
+    "valid": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790961028584795,
+      "penalty": 0.0,
+      "selection_score": 0.9775788638147251
+    },
+    "test": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 725,
+        "nonfood_images": 131,
+        "food_dice": 0.9694674611091614,
+        "food_iou": 0.9440993666648865,
+        "food_rejected_rate": 0.001379310344827586,
+        "nonfood_false_positive_rate": 0.007633587786259542
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 725,
+        "nonfood_images": 0,
+        "food_dice": 0.9546408653259277,
+        "food_iou": 0.9193739295005798,
+        "food_rejected_rate": 0.001379310344827586,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 725,
+        "nonfood_images": 0,
+        "food_dice": 0.9656551480293274,
+        "food_iou": 0.9385358095169067,
+        "food_rejected_rate": 0.001379310344827586,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9793843481664,
+      "penalty": 0.0,
+      "selection_score": 0.9806104189624407
+    }
+  },
+  "validation_threshold_grid": [
+    {
+      "threshold": 0.35,
+      "normal": {
+        "threshold": 0.35,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9673420190811157,
+        "food_iou": 0.9406956434249878,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.0196078431372549
+      },
+      "gray": {
+        "threshold": 0.35,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9545744061470032,
+        "food_iou": 0.918904185295105,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.35,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9650707244873047,
+        "food_iou": 0.9380872845649719,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790880115279512,
+      "penalty": 0.0,
+      "selection_score": 0.9749112726831346
+    },
+    {
+      "threshold": 0.4,
+      "normal": {
+        "threshold": 0.4,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674315452575684,
+        "food_iou": 0.9409103393554688,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.4,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9547654986381531,
+        "food_iou": 0.9192565679550171,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.4,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.964965283870697,
+        "food_iou": 0.9380379915237427,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9791094244965868,
+      "penalty": 0.0,
+      "selection_score": 0.9775657448324102
+    },
+    {
+      "threshold": 0.45,
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790961028584795,
+      "penalty": 0.0,
+      "selection_score": 0.9775788638147251
+    },
+    {
+      "threshold": 0.5,
+      "normal": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674480557441711,
+        "food_iou": 0.9410549402236938,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548451900482178,
+        "food_iou": 0.9194455146789551,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.5,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9646098613739014,
+        "food_iou": 0.9376497268676758,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.979040491724904,
+      "penalty": 0.0,
+      "selection_score": 0.9775585624727147
+    },
+    {
+      "threshold": 0.55,
+      "normal": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9673815369606018,
+        "food_iou": 0.941000759601593,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9547291994094849,
+        "food_iou": 0.9192754030227661,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.55,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9643562436103821,
+        "food_iou": 0.9373137950897217,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.978948089624341,
+      "penalty": 0.0,
+      "selection_score": 0.9775134745391743
+    },
+    {
+      "threshold": 0.6,
+      "normal": {
+        "threshold": 0.6,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9672581553459167,
+        "food_iou": 0.9408509731292725,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.6,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.954516589641571,
+        "food_iou": 0.918946385383606,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.6,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9640429615974426,
+        "food_iou": 0.936866044998169,
+        "food_rejected_rate": 0.003293084522502744,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9785421929689191,
+      "penalty": 0.0,
+      "selection_score": 0.9773829425622159
+    },
+    {
+      "threshold": 0.65,
+      "normal": {
+        "threshold": 0.65,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9670726656913757,
+        "food_iou": 0.9405884742736816,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.65,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9541739225387573,
+        "food_iou": 0.9183918833732605,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.65,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9636361598968506,
+        "food_iou": 0.9362622499465942,
+        "food_rejected_rate": 0.003293084522502744,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9783548257680676,
+      "penalty": 0.0,
+      "selection_score": 0.9772712732602293
+    }
+  ],
+  "gate_grid_valid": {
+    "0.005": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.005,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": 0.032679738562091505
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.005,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.005,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9796449502788966,
+      "penalty": 0.0,
+      "selection_score": 0.9698454960439066
+    },
+    "0.01": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.01,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": 0.026143790849673203
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.01,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.01,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9796449502788966,
+      "penalty": 0.0,
+      "selection_score": 0.9724598751288739
+    },
+    "0.015": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.015,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": 0.026143790849673203
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.015,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.015,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790961028584795,
+      "penalty": 0.0,
+      "selection_score": 0.9723501056447904
+    },
+    "0.02": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.02,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.0196078431372549
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.02,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.02,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790961028584795,
+      "penalty": 0.0,
+      "selection_score": 0.9749644847297577
+    },
+    "0.025": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.025,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.0196078431372549
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.025,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.025,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790961028584795,
+      "penalty": 0.0,
+      "selection_score": 0.9749644847297577
+    },
+    "0.03": {
+      "normal": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 153,
+        "food_dice": 0.9674710035324097,
+        "food_iou": 0.9410352110862732,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": 0.013071895424836602
+      },
+      "gray": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9548563361167908,
+        "food_iou": 0.9194389581680298,
+        "food_rejected_rate": 0.0010976948408342481,
+        "nonfood_false_positive_rate": null
+      },
+      "dark": {
+        "threshold": 0.45,
+        "not_food_gate": 0.03,
+        "food_images": 911,
+        "nonfood_images": 0,
+        "food_dice": 0.9648211598396301,
+        "food_iou": 0.9379007816314697,
+        "food_rejected_rate": 0.0021953896816684962,
+        "nonfood_false_positive_rate": null
+      },
+      "robust": 0.9790961028584795,
+      "penalty": 0.0,
+      "selection_score": 0.9775788638147251
+    }
+  },
+  "selection": "0.4*food Dice + 0.4*(1 - non-food FP) + 0.2*robust(gray+dark food reject/Dice) - penalty(food Dice > 1 point neeche)"
+}

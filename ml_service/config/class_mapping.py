@@ -1,46 +1,119 @@
-"""Classification model output index -> dish name mapping.
+"""Classification model output index -> dish key mapping.
 
-CLASS_NAMES order MUST match the training notebook's class_indices exactly
-(confirmed with project owner — do not reorder). This is a human-readable
-mirror of the retrained 11-class checkpoint's own `class_names` list — the
-runtime reads the checkpoint directly (see
-services/model_loader.py's get_classification_class_names()), this list is
-kept in sync for reference / offline tooling.
+The classifier is the 47-class EfficientNet-B0
+(NutriX_EfficientNetB0_47_last_20261209_1542_CHECK.pth): 46 supported dishes
+plus the catch-all "others" class.
 
-The 11th class, "other", is a catch-all the model was retrained on so it can
-say "this is food, but not one of our 10 supported dishes" instead of
-force-picking a wrong dish. It has no reference_data.py entry.
+CLASS_NAMES is the checkpoint's own `class_names` list, in training-time
+index order, copied exactly. Some raw names have a space or a typo on purpose
+("gajar_ka_ halwa", "kaju_katliii") because that is what the model was
+trained with. Do not "fix" or reorder them. services/model_loader.py asserts
+at startup that the checkpoint's list equals this one.
+
+Removed on purpose: "sajji" is not a class; mantu photos were taught as
+"others"; the old 10-class "mutton chop" is not in this model (its
+reference_data.py entry is kept only so old meal logs still display).
 """
 
 CLASS_NAMES = [
+    "Bhakr wadi",
     "alo mutter",
+    "alo_anda",
+    "alo_ghost",
+    "alo_shimla",
     "aloo gobi",
+    "aloo_keema",
     "bhindi",
     "bhutta",
     "biryani",
-    "chicken roast",
-    "chicken wings",
-    "gajar ka halwa",
-    "gulab jamun",
-    "mutton chop",
-    "other",
+    "boiled_Egg",
+    "champain",
+    "channa_masala",
+    "chapli_kabab",
+    "chicken_manchorian",
+    "chicken_roast",
+    "chicken_tikka",
+    "chicken_white_karahi",
+    "chicken_wings",
+    "daal_mash",
+    "finger_fish",
+    "fried_egg",
+    "fried_rice",
+    "gajar_ka_ halwa",
+    "gulab_jamun",
+    "haleem",
+    "hari chatni",
+    "imarti",
+    "kachomar_salad",
+    "kaju_katliii",
+    "kulfi",
+    "motichur_ka_ladu",
+    "mutanjan",
+    "naan_khatai",
+    "namak_para",
+    "nihari",
+    "omelette",
+    "onion_rings",
+    "others",
+    "palak_ghost",
+    "paye",
+    "phirni",
+    "pulao",
+    "rasgulla",
+    "seekh_kebab",
+    "sohan_halwa",
+    "soji_halwa",
 ]
 
-# Maps raw training class names to reference_data.py's REFERENCE_DATA keys.
-# "alo mutter" -> "aloo_mutter" and "mutton chop" -> "mutton_chops" are the
-# two names that don't match by simple space->underscore conversion.
-# "other" -> "other" is an identity mapping — it's a generic category, not a
-# dish, so it has no REFERENCE_DATA entry and analyze.py handles it specially.
+# Raw checkpoint class name -> reference_data.py REFERENCE_DATA key.
+# "others" -> "other": the catch-all is not a dish, has no REFERENCE_DATA
+# entry, and analyze.py handles it specially (OTHER_DISH_KEY).
 CLASS_NAME_MAPPING = {
+    "Bhakr wadi": "bhakarwadi",
     "alo mutter": "aloo_mutter",
+    "alo_anda": "aloo_anda",
+    "alo_ghost": "aloo_gosht",
+    "alo_shimla": "aloo_shimla_mirch",
     "aloo gobi": "aloo_gobi",
+    "aloo_keema": "aloo_keema",
     "bhindi": "bhindi",
     "bhutta": "bhutta",
     "biryani": "biryani",
-    "chicken roast": "chicken_roast",
-    "chicken wings": "chicken_wings",
-    "gajar ka halwa": "gajar_ka_halwa",
-    "gulab jamun": "gulab_jamun",
-    "mutton chop": "mutton_chops",
-    "other": "other",
+    "boiled_Egg": "boiled_egg",
+    "champain": "champain",
+    "channa_masala": "chana_masala",
+    "chapli_kabab": "chapli_kabab",
+    "chicken_manchorian": "chicken_manchurian",
+    "chicken_roast": "chicken_roast",
+    "chicken_tikka": "chicken_tikka",
+    "chicken_white_karahi": "chicken_white_karahi",
+    "chicken_wings": "chicken_wings",
+    "daal_mash": "daal_mash",
+    "finger_fish": "finger_fish",
+    "fried_egg": "fried_egg",
+    "fried_rice": "fried_rice",
+    "gajar_ka_ halwa": "gajar_ka_halwa",
+    "gulab_jamun": "gulab_jamun",
+    "haleem": "haleem",
+    "hari chatni": "hari_chutney",
+    "imarti": "imarti",
+    "kachomar_salad": "kachumar_salad",
+    "kaju_katliii": "kaju_katli",
+    "kulfi": "kulfi",
+    "motichur_ka_ladu": "motichoor_laddu",
+    "mutanjan": "mutanjan",
+    "naan_khatai": "naan_khatai",
+    "namak_para": "namak_paray",
+    "nihari": "nihari",
+    "omelette": "omelette",
+    "onion_rings": "onion_rings",
+    "others": "other",
+    "palak_ghost": "palak_gosht",
+    "paye": "paye",
+    "phirni": "phirni",
+    "pulao": "pulao",
+    "rasgulla": "rasgulla",
+    "seekh_kebab": "seekh_kebab",
+    "sohan_halwa": "sohan_halwa",
+    "soji_halwa": "suji_halwa",
 }
