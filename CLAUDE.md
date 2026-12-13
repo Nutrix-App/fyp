@@ -239,7 +239,7 @@ Total Nutrients Estimated: XXX kcal [edit]
       "Manual Log — Real Food List" section.
       **UPDATE (2026-12-13):** NutriBot bhi isi list pe hai — teeno ab ek hi data.
 - [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
-- [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
+- [x] Image hosting — **DECISION (2026-12-14): Cloudinary nahi**, profile photo MongoDB mein (`ProfilePhoto` collection)
 - [x] Profile & Settings screens abhi bhi zyadatar Provider-backed dummy
       data pe hain, lekin Theme toggle ab **functional hai** (2026-08-22,
       dekho "Profile Photo, Dark Theme, Change Email/Password Backend,
@@ -3960,9 +3960,9 @@ Backend **201/201 pass**.
       chheda nahi gaya.
 - [x] **Reminders sirf local UI-state hain** — ho gaya (2026-12-13), ab account mein
       save + phone notification (dekho "Meal Reminders — Backend + Phone Notifications").
-- [ ] **Profile photo local-only** — `ProfileProvider._photoBytes` in-memory,
-      app-restart pe chali jati hai. Cloudinary (ya koi image host) confirm +
-      backend upload chahiye. `MealLog.imageUrl` bhi abhi populate nahi hota.
+- [x] **Profile photo local-only** — ho gaya (2026-12-14), ab MongoDB mein save hoti hai
+      (dekho "Profile Photo — MongoDB Mein Save"). `MealLog.imageUrl` abhi bhi populate
+      nahi hota (khane ki photos save nahi hotin).
 - [ ] **"Export Personal Data"** (Account & Security) — abhi `_comingSoon()`
       snackbar hai, real export endpoint/feature nahi.
 - [ ] **Terms & Conditions / Privacy Policy** — placeholder text hai
@@ -4557,3 +4557,39 @@ milein, **sab OFF**.
   DELETE → account delete → 401, aur Atlas mein bina user wale `ReminderList` 0.
 - **Real phone pe notification abhi test nahi hui** — emulator/phone pe check karna
   baaki (D items).
+
+## Profile Photo — MongoDB Mein Save
+
+**Ho gaya (2026-12-14), abhi commit nahi hua.** User ka faisla: photo **MongoDB**
+mein, Cloudinary nahi (koi naya account/key nahi chahiye).
+
+- **Backend:** `models/ProfilePhoto.js` — alag collection (User document mein nahi,
+  taake `/api/users/me` halka rahe), ek photo per user: `{userId unique, data Buffer,
+  contentType}`. `controllers/profilePhotoController.js`, routes `userRoutes.js` mein
+  (`protect`):
+  - `PUT /api/users/me/photo` (multipart field `photo`, max **2MB**) — upsert.
+  - `GET /api/users/me/photo` — image bytes (`Content-Type` + `nosniff`), ya 404.
+  - `DELETE /api/users/me/photo`.
+  Type file ke **pehle bytes** se pakda jata hai (client ka header nahi): sirf
+  JPEG/PNG/WebP/GIF; SVG ya kuch aur → 400 (SVG mein script ho sakta hai).
+  `middleware/upload.js` ka `uploadSinglePhoto(field, {maxBytes})` ab limit leta hai
+  (default 10MB, meal analyze waisa hi). `DELETE /api/users/me` photo bhi delete
+  karta hai.
+- **Flutter:** `UserService.uploadProfilePhoto/getProfilePhoto/deleteProfilePhoto` +
+  `imageMediaType()` (bytes se type). Profile ka camera badge: Take Photo / Choose
+  from Gallery / **Remove Photo** (sirf jab photo ho). `pickResizedPhoto()` photo ko
+  **512px, JPEG 80%** tak chhota karta hai. Spinner → backend save → tabhi screen pe
+  nayi photo; fail → purani photo rehti hai + SnackBar "Couldn't save your photo. ...".
+  `ProfileScreen.photoPicker` param tests ke liye (image_picker platform channel).
+  Home `getMe` ke baad photo **ek dafa per session** laata hai
+  (`ProfileProvider.photoFetched`); fail ho to initials, agli dafa Home pe dobara
+  koshish. Sign-out → `forgetProfilePhoto()` (agle user ki apni photo aaye);
+  Delete Account → `reset()`. NutriBot ka `APP_FEATURES_KNOWLEDGE` bhi photo batata hai.
+- **Tests:** Node `tests/profilePhoto.routes.test.js` (12) → **283 pass**. Flutter:
+  `user_service_test.dart` (+6), `profile_screen_test.dart` (+4, sign-out test
+  extended), `home_screen_test.dart` (+2), `support/tiny_image.dart` (asli 1x1 PNG),
+  `fake_user_service.dart` mein `FakePhotoStore` → **656 pass**, analyze clean.
+- **Live check (Atlas):** temporary account → GET 404 → PUT 62KB JPEG → GET wahi bytes
+  wapas (`image/jpeg`, `nosniff`) → SVG 400 → account delete → Atlas mein bina user
+  wali photo 0.
+- Asli phone pe camera/gallery se upload abhi test nahi hua (D items).

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,7 +11,24 @@ import 'package:nutrix/services/user_service.dart';
 /// Mirrors real backend behavior (echo-then-read) so Setup->Home flows
 /// stay consistent in tests without hardcoding response content that has
 /// to be kept in sync with what each test happens to type in.
-UserService fakeUserService({Map<String, dynamic>? initial, Duration delay = Duration.zero}) {
+/// The in-memory profile photo for [fakeUserService]. [bytes] null = no photo
+/// (GET answers 404). An upload stores the whole multipart body as [bytes],
+/// so tests check it `contains` what they sent.
+class FakePhotoStore {
+  FakePhotoStore({this.bytes});
+  Uint8List? bytes;
+  int uploads = 0;
+  int deletes = 0;
+  int fetches = 0;
+  String? lastUploadContentType;
+}
+
+UserService fakeUserService({
+  Map<String, dynamic>? initial,
+  Duration delay = Duration.zero,
+  FakePhotoStore? photos,
+}) {
+  final photoStore = photos ?? FakePhotoStore();
   var stored =
       initial ??
       {
@@ -31,6 +49,25 @@ UserService fakeUserService({Map<String, dynamic>? initial, Duration delay = Dur
     baseUrl: 'http://localhost:5000',
     client: MockClient((request) async {
       if (delay > Duration.zero) await Future<void>.delayed(delay);
+
+      if (request.url.path == '/api/users/me/photo') {
+        switch (request.method) {
+          case 'GET':
+            photoStore.fetches += 1;
+            final bytes = photoStore.bytes;
+            if (bytes == null) return http.Response(jsonEncode({'message': 'No profile photo'}), 404);
+            return http.Response.bytes(bytes, 200, headers: {'content-type': 'image/jpeg'});
+          case 'PUT':
+            photoStore.uploads += 1;
+            photoStore.lastUploadContentType = request.headers['content-type'];
+            photoStore.bytes = request.bodyBytes;
+            return http.Response(jsonEncode({'message': 'Profile photo saved'}), 200);
+          case 'DELETE':
+            photoStore.deletes += 1;
+            photoStore.bytes = null;
+            return http.Response(jsonEncode({'message': 'Profile photo removed'}), 200);
+        }
+      }
 
       if (request.method == 'PUT' && request.url.path == '/api/users/setup') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;

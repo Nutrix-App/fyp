@@ -7,12 +7,20 @@ const {
   changeEmail,
   changePassword,
 } = require('../controllers/userController');
+const { uploadPhoto, getPhoto, deletePhoto } = require('../controllers/profilePhotoController');
+const { MAX_PHOTO_BYTES } = require('../models/ProfilePhoto');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
+const { uploadSinglePhoto } = require('../middleware/upload');
 
 const router = express.Router();
 
 router.get('/me', protect, getMe);
+
+// Profile photo, stored in MongoDB (ProfilePhoto collection).
+router.get('/me/photo', protect, getPhoto);
+router.put('/me/photo', protect, uploadSinglePhoto('photo', { maxBytes: MAX_PHOTO_BYTES }), uploadPhoto);
+router.delete('/me/photo', protect, deletePhoto);
 
 router.put(
   '/setup',

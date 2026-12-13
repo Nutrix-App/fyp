@@ -87,6 +87,23 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _loadDashboard();
   }
 
+  /// Fetches the saved profile photo once per session. A failure is
+  /// ignored (initials show instead) and retried on the next Home load.
+  Future<void> _loadProfilePhoto(String token) async {
+    try {
+      final bytes = await _userService.getProfilePhoto(token: token);
+      if (!mounted) return;
+      final profile = context.read<ProfileProvider>();
+      if (bytes == null) {
+        profile.clearProfilePhoto();
+      } else {
+        profile.setProfilePhoto(bytes);
+      }
+    } catch (e) {
+      debugPrint('Could not load profile photo: $e');
+    }
+  }
+
   Future<void> _loadDashboard() async {
     setState(() {
       _isLoading = true;
@@ -101,7 +118,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       final profileData = await _userService.getMe(token: token);
       if (!mounted) return;
 
-      context.read<ProfileProvider>().applyBackendProfile(profileData);
+      final profile = context.read<ProfileProvider>()..applyBackendProfile(profileData);
+      if (!profile.photoFetched) unawaited(_loadProfilePhoto(token));
 
       final dashboard = context.read<DashboardProvider>()
         ..setUserName(profileData.name);

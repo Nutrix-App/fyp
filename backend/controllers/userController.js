@@ -4,6 +4,7 @@ const MealLog = require('../models/MealLog');
 const ChatConversation = require('../models/ChatConversation');
 const ExerciseProgress = require('../models/ExerciseProgress');
 const ReminderList = require('../models/ReminderList');
+const ProfilePhoto = require('../models/ProfilePhoto');
 const { applyProfileFields } = require('../utils/applyProfileFields');
 
 const SALT_ROUNDS = 12;
@@ -80,6 +81,8 @@ const deleteMe = async (req, res) => {
   await ExerciseProgress.deleteMany({ userId });
   // Meal reminders.
   await ReminderList.deleteMany({ userId });
+  // Profile photo.
+  await ProfilePhoto.deleteMany({ userId });
   await User.findByIdAndDelete(userId);
 
   res.status(200).json({ message: 'Account deleted successfully' });

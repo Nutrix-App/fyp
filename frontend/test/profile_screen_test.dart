@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/chat_provider.dart';
@@ -13,9 +14,11 @@ import 'package:nutrix/services/user_service.dart';
 
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
+import 'support/tiny_image.dart';
 
 void main() {
-  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage}) => MultiProvider(
+  Widget wrap({UserService? userService, FakeTokenStorage? tokenStorage, ProfilePhotoPicker? photoPicker}) =>
+      MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
@@ -25,7 +28,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => RemindersProvider()),
     ],
     child: MaterialApp(
-      home: ProfileScreen(userService: userService, tokenStorage: tokenStorage),
+      home: ProfileScreen(userService: userService, tokenStorage: tokenStorage, photoPicker: photoPicker),
     ),
   );
 
@@ -33,12 +36,13 @@ void main() {
     WidgetTester tester, {
     UserService? userService,
     FakeTokenStorage? tokenStorage,
+    ProfilePhotoPicker? photoPicker,
   }) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage));
+    await tester.pumpWidget(wrap(userService: userService, tokenStorage: tokenStorage, photoPicker: photoPicker));
   }
 
   testWidgets('shows profile identity, stats, and settings sections', (tester) async {
@@ -88,6 +92,93 @@ void main() {
 
     expect(find.text('Take Photo'), findsOneWidget);
     expect(find.text('Choose from Gallery'), findsOneWidget);
+  });
+
+  group('profile photo saved to the account', () {
+    final picked = tinyPng;
+    ProfileProvider profileOf(WidgetTester tester) =>
+        tester.element(find.byType(ProfileScreen)).read<ProfileProvider>();
+
+    Future<void> choose(WidgetTester tester, String option) async {
+      await tester.tap(find.byKey(const Key('profile-photo-badge')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a picked photo is uploaded, then shown', (tester) async {
+      final photos = FakePhotoStore();
+      ImageSource? usedSource;
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        photoPicker: (source) async {
+          usedSource = source;
+          return picked;
+        },
+      );
+
+      await choose(tester, 'Choose from Gallery');
+
+      expect(usedSource, ImageSource.gallery);
+      expect(photos.uploads, 1);
+      expect(photos.lastUploadContentType, startsWith('multipart/form-data'));
+      expect(String.fromCharCodes(photos.bytes!), contains(String.fromCharCodes(picked)));
+      expect(profileOf(tester).photoBytes, picked);
+    });
+
+    testWidgets('upload fails: the old avatar stays and a message is shown', (tester) async {
+      await pumpTall(
+        tester,
+        userService: failingUserService(statusCode: 400, message: 'Photo must be 2MB or smaller'),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        photoPicker: (_) async => picked,
+      );
+
+      await choose(tester, 'Take Photo');
+
+      expect(find.text("Couldn't save your photo. Photo must be 2MB or smaller"), findsOneWidget);
+      expect(profileOf(tester).photoBytes, isNull);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('cancelling the picker changes nothing', (tester) async {
+      final photos = FakePhotoStore();
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        photoPicker: (_) async => null,
+      );
+
+      await choose(tester, 'Take Photo');
+
+      expect(photos.uploads, 0);
+      expect(profileOf(tester).photoBytes, isNull);
+    });
+
+    testWidgets('"Remove Photo" shows only with a photo, and deletes it', (tester) async {
+      final photos = FakePhotoStore();
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+      );
+
+      await tester.tap(find.byKey(const Key('profile-photo-badge')));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Photo'), findsNothing);
+      await tester.tapAt(const Offset(10, 10)); // close the sheet
+      await tester.pumpAndSettle();
+
+      profileOf(tester).setProfilePhoto(picked);
+      await tester.pump();
+      await choose(tester, 'Remove Photo');
+
+      expect(photos.deletes, 1);
+      expect(profileOf(tester).photoBytes, isNull);
+    });
   });
 
   testWidgets('theme toggle flips the ProfileProvider dark-theme flag', (tester) async {
@@ -206,6 +297,8 @@ void main() {
   ) async {
     final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
     await pumpTall(tester, tokenStorage: tokenStorage);
+    final profile = tester.element(find.byType(ProfileScreen)).read<ProfileProvider>()
+      ..setProfilePhoto(tinyPng);
 
     await tester.tap(find.text('Sign Out'));
     await tester.pumpAndSettle();
@@ -216,6 +309,9 @@ void main() {
 
     expect(tokenStorage.savedToken, isNull);
     expect(find.text('Welcome Back'), findsOneWidget); // Login screen heading
+    // The next user's photo is fetched fresh, not this one's.
+    expect(profile.photoBytes, isNull);
+    expect(profile.photoFetched, isFalse);
   });
 
   testWidgets('cancelling Sign Out leaves the token untouched', (tester) async {

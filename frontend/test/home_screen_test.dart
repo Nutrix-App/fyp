@@ -27,6 +27,7 @@ import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
+import 'support/tiny_image.dart';
 
 const _weekdayNames = [
   'Monday',
@@ -487,6 +488,8 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(find.text("Today's Meals"), findsOneWidget);
+      // Let the (also delayed) profile-photo fetch finish.
+      await tester.pump(const Duration(milliseconds: 300));
     });
 
     testWidgets('applies the fetched name and calorie goal once loaded', (tester) async {
@@ -511,6 +514,34 @@ void main() {
 
       expect(find.text('Hi Aisha!'), findsOneWidget);
       expect(find.textContaining('2000'), findsNothing); // goal changed
+    });
+
+    testWidgets('loads the saved profile photo once, not on every return to Home', (tester) async {
+      final photo = tinyPng;
+      final photos = FakePhotoStore(bytes: photo);
+      await pumpTall(tester, userService: fakeUserService(photos: photos));
+
+      final profile = tester.element(find.byType(HomeScreen)).read<ProfileProvider>();
+      expect(profile.photoBytes, photo);
+      expect(tester.widget<InitialsAvatar>(find.byType(InitialsAvatar)).photoBytes, photo);
+
+      // Coming back to Home reloads the dashboard, but not the photo.
+      tester.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Other'))),
+      );
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(photos.fetches, 1);
+    });
+
+    testWidgets('no saved photo: initials stay', (tester) async {
+      final photos = FakePhotoStore();
+      await pumpTall(tester, userService: fakeUserService(photos: photos));
+
+      expect(photos.fetches, 1);
+      expect(tester.widget<InitialsAvatar>(find.byType(InitialsAvatar)).photoBytes, isNull);
+      expect(tester.element(find.byType(HomeScreen)).read<ProfileProvider>().photoFetched, isTrue);
     });
 
     testWidgets('a backend error shows an error state with a Retry button', (tester) async {

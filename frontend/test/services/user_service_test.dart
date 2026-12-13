@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -266,6 +267,75 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('profile photo', () {
+    final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    final jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]);
+
+    test('upload is a multipart PUT with the photo field and its real type', () async {
+      late http.Request sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return http.Response(jsonEncode({'message': 'Profile photo saved'}), 200);
+      });
+
+      await serviceWith(client).uploadProfilePhoto(token: 'jwt-token', bytes: png);
+
+      expect(sent.method, 'PUT');
+      expect(sent.url.toString(), 'http://localhost:5000/api/users/me/photo');
+      expect(sent.headers['Authorization'], 'Bearer jwt-token');
+      expect(sent.headers['content-type'], startsWith('multipart/form-data'));
+      final body = latin1.decode(sent.bodyBytes);
+      expect(body, contains('name="photo"; filename="profile.png"'));
+      expect(body, contains('content-type: image/png'));
+      expect(body, contains(latin1.decode(png)));
+    });
+
+    test('upload error carries the server message', () async {
+      final client = MockClient(
+        (_) async => http.Response(jsonEncode({'message': 'Photo must be 2MB or smaller'}), 400),
+      );
+      expect(
+        () => serviceWith(client).uploadProfilePhoto(token: 't', bytes: jpeg),
+        throwsA(isA<AuthException>()
+            .having((e) => e.message, 'message', 'Photo must be 2MB or smaller')
+            .having((e) => e.statusCode, 'statusCode', 400)),
+      );
+    });
+
+    test('fetch returns the image bytes, or null when there is none', () async {
+      final withPhoto = MockClient(
+        (_) async => http.Response.bytes(jpeg, 200, headers: {'content-type': 'image/jpeg'}),
+      );
+      expect(await serviceWith(withPhoto).getProfilePhoto(token: 't'), jpeg);
+
+      final none = MockClient((_) async => http.Response(jsonEncode({'message': 'No profile photo'}), 404));
+      expect(await serviceWith(none).getProfilePhoto(token: 't'), isNull);
+    });
+
+    test('a non-image 200 is treated as an error, not a photo', () async {
+      final client = MockClient((_) async => http.Response(jsonEncode({'user': {}}), 200));
+      expect(() => serviceWith(client).getProfilePhoto(token: 't'), throwsA(isA<AuthException>()));
+    });
+
+    test('delete is a DELETE on the photo', () async {
+      late http.Request sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return http.Response(jsonEncode({'message': 'Profile photo removed'}), 200);
+      });
+      await serviceWith(client).deleteProfilePhoto(token: 't');
+      expect(sent.method, 'DELETE');
+      expect(sent.url.path, '/api/users/me/photo');
+    });
+
+    test('imageMediaType reads the file bytes', () {
+      expect(imageMediaType(png).mimeType, 'image/png');
+      expect(imageMediaType(jpeg).mimeType, 'image/jpeg');
+      expect(imageMediaType(Uint8List.fromList('GIF89a....'.codeUnits)).mimeType, 'image/gif');
+      expect(imageMediaType(Uint8List.fromList('RIFF0000WEBPVP8 '.codeUnits)).mimeType, 'image/webp');
     });
   });
 }

@@ -35,7 +35,7 @@ import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.userService, this.tokenStorage, this.mealService});
+  const ProfileScreen({super.key, this.userService, this.tokenStorage, this.mealService, this.photoPicker});
 
   /// Injectable for tests — defaults to real [UserService]/
   /// [SecureTokenStorage] in production. Used by Sign Out (clearing the
@@ -45,6 +45,10 @@ class ProfileScreen extends StatelessWidget {
   final UserService? userService;
   final TokenStorage? tokenStorage;
   final MealService? mealService;
+
+  /// Picks a photo from the camera/gallery; tests pass a fake because
+  /// image_picker needs a platform channel.
+  final ProfilePhotoPicker? photoPicker;
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -63,14 +67,12 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  /// Local-state-only profile photo picker (Profile screen's camera icon).
-  /// No backend/Cloudinary upload exists yet — see CLAUDE.md — so the
-  /// picked image lives only in [ProfileProvider._photoBytes] for this app
-  /// session. Uses `image_picker`'s gallery source (same package the
-  /// camera/log flow uses for capture) via a bottom sheet so the user can
-  /// pick from gallery or take a new photo.
+  /// Profile photo (camera badge): take/choose a photo, or remove it.
+  /// Saved on the account (`PUT /api/users/me/photo`, MongoDB); the screen
+  /// only shows the new photo once the backend has it.
   Future<void> _pickProfilePhoto(BuildContext context) async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final hasPhoto = context.read<ProfileProvider>().photoBytes != null;
+    final choice = await showModalBottomSheet<_PhotoAction>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -79,33 +81,71 @@ class ProfileScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take Photo'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+              onTap: () => Navigator.of(sheetContext).pop(_PhotoAction.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Choose from Gallery'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+              onTap: () => Navigator.of(sheetContext).pop(_PhotoAction.gallery),
             ),
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                title: const Text('Remove Photo', style: TextStyle(color: AppColors.error)),
+                onTap: () => Navigator.of(sheetContext).pop(_PhotoAction.remove),
+              ),
           ],
         ),
       ),
     );
-    if (source == null || !context.mounted) return;
+    if (choice == null || !context.mounted) return;
 
-    try {
-      final picker = ImagePicker();
-      final XFile? file = await picker.pickImage(source: source, imageQuality: 85);
-      if (file == null || !context.mounted) return; // user cancelled
-
-      final Uint8List bytes = await file.readAsBytes();
-      if (!context.mounted) return;
-      context.read<ProfileProvider>().setProfilePhoto(bytes);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update profile photo: $e')),
-      );
+    Uint8List? bytes;
+    if (choice != _PhotoAction.remove) {
+      try {
+        bytes = await (photoPicker ?? pickResizedPhoto)(
+          choice == _PhotoAction.camera ? ImageSource.camera : ImageSource.gallery,
+        );
+      } catch (_) {
+        if (context.mounted) _showSnack(context, 'Could not open the photo. Please try again.');
+        return;
+      }
+      if (bytes == null || !context.mounted) return; // user cancelled
     }
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    final service = userService ?? UserService();
+    try {
+      final token = await (tokenStorage ?? SecureTokenStorage()).readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      if (bytes == null) {
+        await service.deleteProfilePhoto(token: token);
+      } else {
+        await service.uploadProfilePhoto(token: token, bytes: bytes);
+      }
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      final profile = context.read<ProfileProvider>();
+      if (bytes == null) {
+        profile.clearProfilePhoto();
+      } else {
+        profile.setProfilePhoto(bytes);
+      }
+    } on AuthException catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      _showSnack(context, "Couldn't save your photo. ${e.message}");
+    }
+  }
+
+  void _showSnack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmDeleteAccount(BuildContext context) async {
@@ -175,6 +215,7 @@ class ProfileScreen extends StatelessWidget {
     context.read<ChatProvider>().reset();
     context.read<ExerciseProvider>().reset();
     unawaited(context.read<RemindersProvider>().reset());
+    context.read<ProfileProvider>().forgetProfilePhoto();
     chatBubbleVisible.value = false;
 
     Navigator.of(context).pushAndRemoveUntil(
@@ -606,4 +647,15 @@ class _StatBox extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _PhotoAction { camera, gallery, remove }
+
+typedef ProfilePhotoPicker = Future<Uint8List?> Function(ImageSource source);
+
+/// Opens the camera/gallery and returns the photo shrunk to at most 512px
+/// (JPEG ~80%), small enough to save in MongoDB. Null if cancelled.
+Future<Uint8List?> pickResizedPhoto(ImageSource source) async {
+  final file = await ImagePicker().pickImage(source: source, maxWidth: 512, maxHeight: 512, imageQuality: 80);
+  return file?.readAsBytes();
 }

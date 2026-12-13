@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import 'auth_service.dart' show AuthException;
@@ -143,6 +145,66 @@ class UserService {
     );
   }
 
+  /// `PUT /api/users/me/photo` — saves the profile photo on the account
+  /// (MongoDB). The server checks the file's real type and refuses anything
+  /// over 2MB, so callers resize first.
+  Future<void> uploadProfilePhoto({required String token, required Uint8List bytes}) async {
+    final type = imageMediaType(bytes);
+    final request = http.MultipartRequest('PUT', Uri.parse('$_baseUrl/api/users/me/photo'))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'photo',
+          bytes,
+          filename: 'profile.${type.subtype == 'jpeg' ? 'jpg' : type.subtype}',
+          contentType: type,
+        ),
+      );
+    final response = await _sendRaw(() async => http.Response.fromStream(await _client.send(request)), seconds: 30);
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    throw AuthException(_errorMessage(_decodeOrEmpty(response)), statusCode: response.statusCode);
+  }
+
+  /// `GET /api/users/me/photo` — the saved photo, or null if there is none.
+  Future<Uint8List?> getProfilePhoto({required String token}) async {
+    final response = await _sendRaw(
+      () => _client.get(Uri.parse('$_baseUrl/api/users/me/photo'), headers: {'Authorization': 'Bearer $token'}),
+    );
+    if (response.statusCode == 404) return null;
+    final isImage = (response.headers['content-type'] ?? '').startsWith('image/');
+    if (response.statusCode == 200 && isImage) return response.bodyBytes;
+    throw AuthException(
+      response.statusCode == 200 ? 'Unexpected server response. Please try again.' : _errorMessage(_decodeOrEmpty(response)),
+      statusCode: response.statusCode,
+    );
+  }
+
+  /// `DELETE /api/users/me/photo`.
+  Future<void> deleteProfilePhoto({required String token}) async {
+    await _send('DELETE', '/api/users/me/photo', token: token);
+  }
+
+  Future<http.Response> _sendRaw(Future<http.Response> Function() call, {int seconds = 15}) async {
+    try {
+      return await call().timeout(Duration(seconds: seconds));
+    } on TimeoutException {
+      throw const AuthException('The request timed out. Please try again.');
+    } on http.ClientException {
+      throw const AuthException(
+        'Could not connect to the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  Map<String, dynamic> _decodeOrEmpty(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      return decoded is Map<String, dynamic> ? decoded : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {
@@ -198,4 +260,15 @@ class UserService {
     }
     return json['message'] as String? ?? 'Something went wrong. Please try again.';
   }
+}
+
+/// The image type from the file's first bytes (JPEG if unknown — the photo
+/// picker re-encodes to JPEG on most phones).
+MediaType imageMediaType(Uint8List bytes) {
+  bool startsWith(List<int> sig, [int offset = 0]) =>
+      bytes.length >= offset + sig.length && List.generate(sig.length, (i) => bytes[offset + i]).join(',') == sig.join(',');
+  if (startsWith([0x89, 0x50, 0x4e, 0x47])) return MediaType('image', 'png');
+  if (startsWith('RIFF'.codeUnits) && startsWith('WEBP'.codeUnits, 8)) return MediaType('image', 'webp');
+  if (startsWith('GIF8'.codeUnits)) return MediaType('image', 'gif');
+  return MediaType('image', 'jpeg');
 }

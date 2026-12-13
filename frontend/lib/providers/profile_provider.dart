@@ -14,20 +14,31 @@ class ProfileProvider extends ChangeNotifier {
 
   UserProfile get profile => _profile;
 
-  /// Locally-picked profile photo (Profile screen's camera icon). Local
-  /// in-memory state only — no backend/Cloudinary upload exists yet (see
-  /// CLAUDE.md), so this intentionally does not survive an app restart,
-  /// unlike [darkTheme] below which does persist.
+  /// Profile photo, saved on the account (`/api/users/me/photo`). Home
+  /// fetches it once per session ([photoFetched]); the Profile screen sets
+  /// or clears it after the backend has saved the change.
   Uint8List? _photoBytes;
   Uint8List? get photoBytes => _photoBytes;
+  bool _photoFetched = false;
+  bool get photoFetched => _photoFetched;
 
   void setProfilePhoto(Uint8List bytes) {
     _photoBytes = bytes;
+    _photoFetched = true;
     notifyListeners();
   }
 
+  /// The account has no photo (removed, or none saved).
   void clearProfilePhoto() {
     _photoBytes = null;
+    _photoFetched = true;
+    notifyListeners();
+  }
+
+  /// Sign-out: drop this user's photo so the next login fetches its own.
+  void forgetProfilePhoto() {
+    _photoBytes = null;
+    _photoFetched = false;
     notifyListeners();
   }
 
@@ -124,6 +135,7 @@ class ProfileProvider extends ChangeNotifier {
   void reset() {
     _profile = UserProfile.dummy();
     _photoBytes = null;
+    _photoFetched = false;
     notifyListeners();
   }
 }
