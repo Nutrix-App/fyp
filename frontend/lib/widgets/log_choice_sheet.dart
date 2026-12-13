@@ -62,11 +62,11 @@ Future<void> showLogChoiceSheet(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text('Add a meal', style: AppTextStyles.heading),
+              child: Text('Add a meal', style: AppTextStyles.headingOf(context)),
             ),
           ),
           _ChoiceTile(

@@ -282,11 +282,11 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text('Not right? Change dish', style: AppTextStyles.heading),
+                      child: Text('Not right? Change dish', style: AppTextStyles.headingOf(context)),
                     ),
                   ),
                   Padding(
@@ -318,7 +318,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             padding: const EdgeInsets.all(24),
                             child: Text(
                               'No dishes match "${searchController.text}"',
-                              style: AppTextStyles.body,
+                              style: AppTextStyles.bodyOf(context),
                             ),
                           )
                         : ListView(
@@ -374,11 +374,11 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Add more food', style: AppTextStyles.heading),
+                child: Text('Add more food', style: AppTextStyles.headingOf(context)),
               ),
             ),
             _AddFoodChoiceTile(
@@ -461,7 +461,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Add Food Manually', style: AppTextStyles.heading),
+                  Text('Add Food Manually', style: AppTextStyles.headingOf(context)),
                   const SizedBox(height: 12),
                   Expanded(
                     child: FoodSearchPanel(
@@ -692,7 +692,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(displayName, style: AppTextStyles.heading),
+                                Text(displayName, style: AppTextStyles.headingOf(context)),
                                 if (recognized) ...[
                                   const SizedBox(height: 4),
                                   Text(
@@ -872,9 +872,9 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         ),
                         child: Column(
                           children: [
-                            const Text(
+                            Text(
                               'Total Nutrients Estimated',
-                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                             ),
                             const SizedBox(height: 4),
                             // Read-only — calories are always derived from
@@ -1190,16 +1190,16 @@ class _MacroLabel extends StatelessWidget {
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: AppColors.textPrimaryOf(context),
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, letterSpacing: 0.3),
+          style: TextStyle(fontSize: 10.5, color: AppColors.textMutedOf(context), letterSpacing: 0.3),
         ),
       ],
     );

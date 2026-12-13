@@ -170,7 +170,7 @@ class _SplashScreenState extends State<SplashScreen>
                       const SizedBox(height: 6),
                       Text(
                         'AI NUTRITION ANALYZER',
-                        style: AppTextStyles.tagline,
+                        style: AppTextStyles.taglineOf(context),
                       ),
                     ],
                   ),
@@ -187,16 +187,16 @@ class _SplashScreenState extends State<SplashScreen>
                           child: LinearProgressIndicator(
                             value: _progress.value,
                             minHeight: 4,
-                            backgroundColor: AppColors.border,
+                            backgroundColor: AppColors.borderOf(context),
                             valueColor: const AlwaysStoppedAnimation<Color>(
                               AppColors.primary,
                             ),
                           ),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           'Ready for your journey',
-                          style: AppTextStyles.body,
+                          style: AppTextStyles.bodyOf(context),
                         ),
                       ],
                     ),

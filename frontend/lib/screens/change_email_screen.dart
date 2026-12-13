@@ -202,9 +202,9 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Update your email address to keep your account secure and stay connected with your personalized health insights.',
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.bodyOf(context),
                 ),
                 const SizedBox(height: 20),
                 Container(
@@ -257,7 +257,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   validator: (value) => _validateNewEmail(value, profile.email),
-                  suffixIcon: const Icon(Icons.mail_outline_rounded, color: AppColors.textMuted, size: 20),
+                  suffixIcon: Icon(Icons.mail_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
                 ),
                 const SizedBox(height: 16),
                 AppTextField(
@@ -267,7 +267,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
                   obscureText: true,
                   textInputAction: TextInputAction.done,
                   validator: _validatePassword,
-                  suffixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.textMuted, size: 20),
+                  suffixIcon: Icon(Icons.lock_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
                 ),
                 const SizedBox(height: 10),
                 Text(

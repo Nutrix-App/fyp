@@ -221,7 +221,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
-                style: AppTextStyles.body,
+                style: AppTextStyles.bodyOf(context),
               ),
               const SizedBox(height: 20),
               ElevatedButton(
@@ -261,9 +261,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             ],
           ),
           const SizedBox(height: 20),
-          Text('Hi ${data.userName}!', style: AppTextStyles.heading),
+          Text('Hi ${data.userName}!', style: AppTextStyles.headingOf(context)),
           const SizedBox(height: 4),
-          Text(data.dateLabel, style: AppTextStyles.body),
+          Text(data.dateLabel, style: AppTextStyles.bodyOf(context)),
           const SizedBox(height: 20),
           Container(
             width: double.infinity,

@@ -97,12 +97,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ignoring: _isLastPage,
                       child: TextButton(
                         onPressed: _onSkip,
-                        child: const Text(
+                        child: Text(
                           'Skip',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
+                            color: AppColors.textSecondaryOf(context),
                           ),
                         ),
                       ),
@@ -130,13 +130,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         Text(
                           page.title,
                           textAlign: TextAlign.center,
-                          style: AppTextStyles.heading,
+                          style: AppTextStyles.headingOf(context),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           page.subtitle,
                           textAlign: TextAlign.center,
-                          style: AppTextStyles.body,
+                          style: AppTextStyles.bodyOf(context),
                         ),
                       ],
                     ),

@@ -24,7 +24,7 @@ class BodyPartWorkoutsScreen extends StatelessWidget {
           backgroundColor: AppColors.scaffoldBg(context),
           elevation: 0,
           foregroundColor: AppColors.textPrimaryOf(context),
-          title: Text(bodyPartLabels[bodyPart] ?? bodyPart, style: AppTextStyles.heading.copyWith(fontSize: 20)),
+          title: Text(bodyPartLabels[bodyPart] ?? bodyPart, style: AppTextStyles.headingOf(context).copyWith(fontSize: 20)),
           bottom: TabBar(
             labelColor: AppColors.accentOf(context),
             unselectedLabelColor: AppColors.textMutedOf(context),

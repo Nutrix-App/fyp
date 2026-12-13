@@ -26,7 +26,7 @@ class GoalWorkoutsScreen extends StatelessWidget {
         foregroundColor: AppColors.textPrimaryOf(context),
         title: Text(
           '${goalEmoji[goal] ?? ''} ${goalLabels[goal]}',
-          style: AppTextStyles.heading.copyWith(fontSize: 20),
+          style: AppTextStyles.headingOf(context).copyWith(fontSize: 20),
         ),
       ),
       body: ListView.builder(

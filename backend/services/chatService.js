@@ -1,5 +1,5 @@
 const MealLog = require('../models/MealLog');
-const { searchFoodDatabase } = require('../utils/foodDatabase');
+const { searchManualFoods } = require('../utils/foodSearch');
 const { pktDayRange, todayInPkt, pktDateStringFor, PKT_OFFSET_MS } = require('../utils/pktDate');
 const { applyProfileFields } = require('../utils/applyProfileFields');
 const geminiClient = require('./geminiClient');
@@ -10,8 +10,8 @@ const geminiClient = require('./geminiClient');
 // Flow per user message (see CLAUDE.md "NutriBot — Gemini RAG Chat"):
 //   1. classifyIntent()  -> Gemini call #1 (JSON): intent + entities
 //   2. gatherContext()   -> REAL retrieval from the user's MealLog (+ a
-//                           dummy food-DB lookup), or nothing for
-//                           app_help/profile_update
+//                           lookup in the 2,488-food list, ManualFood),
+//                           or nothing for app_help/profile_update
 //   3. generateReply()   -> Gemini call #2 (text): friendly answer grounded
 //                           in the retrieved context. Skipped for
 //                           profile_update, which uses deterministic
@@ -83,9 +83,22 @@ const sumTotals = (meals) =>
 const round1 = (n) => Math.round(n * 10) / 10;
 
 // ---------------------------------------------------------------------------
-// Retrieval functions — all REAL (query the user's own MealLog) except
-// searchFoodDatabase (dummy, see utils/foodDatabase.js).
+// Retrieval functions — all REAL: the user's own MealLog, and the 2,488-food
+// list (ManualFood) that Manual Log also searches.
 // ---------------------------------------------------------------------------
+
+/// NutriBot's food lookup: the same 2,488-food list Manual Log uses, so a
+/// re-import of the list changes NutriBot's answers too. Values are per
+/// 100 g.
+const searchFoodDatabase = async (query, limit = 5) => {
+  const foods = await searchManualFoods(query, { limit, allWords: true });
+  return foods.map((f) => ({
+    name: f.dishName,
+    urduName: f.urduName,
+    per100g: { calories: f.calories, protein: f.protein, carbs: f.carbs, fats: f.fats },
+    source: f.matchedDataset ?? null,
+  }));
+};
 
 /// Totals + macros for a date range, plus how many distinct PKT days had a
 /// log and the per-logged-day calorie average.
@@ -304,22 +317,63 @@ const validateProfileUpdate = (field, rawValue, user) => {
   return { valid: true, field, oldValue, newValue: bounds.integer ? Math.round(num) : num };
 };
 
-const confirmationPromptMessage = (v) =>
-  `Confirm karein: **${profileFieldLabel(v.field)}** ko **${formatProfileValue(v.field, v.oldValue)}** se ` +
-  `**${formatProfileValue(v.field, v.newValue)}** update karna chahte hain? ("haan" ya "nahi" bolein)`;
+// The templates come in English and Roman Urdu, picked from the user's own
+// words (detectReplyLanguage) — still deterministic, never Gemini-written.
+// Urdu-script messages get Roman Urdu, the closest of the two.
+const ROMAN_URDU_MARKERS = new Set([
+  'mera', 'meri', 'mere', 'mujhe', 'ko', 'kar', 'karo', 'kardo', 'karein', 'kr', 'krdo',
+  'hai', 'hain', 'haan', 'han', 'nahi', 'nahin', 'kya', 'se', 'ka', 'ki', 'ke', 'aur',
+  'theek', 'thik', 'bilkul', 'yaar', 'yar', 'mat', 'rehne', 'wazan', 'umar', 'chahiye',
+  'kal', 'batana', 'abhi', 'acha', 'achha',
+]);
+const ENGLISH_MARKERS = new Set([
+  'yes', 'yeah', 'yep', 'no', 'nope', 'cancel', 'sure', 'please', 'change', 'set',
+  'update', 'my', 'to', 'the', 'is', 'it', 'dont', 'not', 'later',
+]);
 
-const rejectionMessage = (v) =>
-  `Yeh update nahi ho saka — ${profileFieldLabel(v.field)} ${v.reason}. Ek valid value ke sath dobara try karein.`;
+/// 'roman' or 'en' for a message; [fallback] when the message gives no
+/// sign (e.g. just "ok" or "confirm").
+const detectReplyLanguage = (message, fallback = 'roman') => {
+  const text = String(message || '');
+  if (/[\u0600-\u06FF]/.test(text)) return 'roman';
+  const tokens = text.toLowerCase().match(/[a-z]+/g) || [];
+  if (tokens.some((t) => ROMAN_URDU_MARKERS.has(t))) return 'roman';
+  if (tokens.some((t) => ENGLISH_MARKERS.has(t))) return 'en';
+  return fallback;
+};
 
-const appliedMessage = (pending) =>
-  `Done! **${profileFieldLabel(pending.field)}** ko **${formatProfileValue(pending.field, pending.newValue)}** ` +
-  `par update kar diya hai.`;
+const confirmationPromptMessage = (v, lang = 'roman') => {
+  const label = profileFieldLabel(v.field);
+  const from = formatProfileValue(v.field, v.oldValue);
+  const to = formatProfileValue(v.field, v.newValue);
+  return lang === 'en'
+    ? `Just to confirm: change your **${label}** from **${from}** to **${to}**? (Reply "yes" or "no")`
+    : `Confirm karein: **${label}** ko **${from}** se **${to}** update karna chahte hain? ("haan" ya "nahi" bolein)`;
+};
 
-const cancelledMessage = () => 'Theek hai, update nahi kiya.';
+const rejectionMessage = (v, lang = 'roman') =>
+  lang === 'en'
+    ? `I couldn't make that change — ${profileFieldLabel(v.field)} ${v.reason}. Please try again with a valid value.`
+    : `Yeh update nahi ho saka — ${profileFieldLabel(v.field)} ${v.reason}. Ek valid value ke sath dobara try karein.`;
 
-const unclearConfirmationMessage = (pending) =>
-  `Samajh nahi aaya — kya aap **${profileFieldLabel(pending.field)}** ko ` +
-  `**${formatProfileValue(pending.field, pending.newValue)}** par update karna chahte hain? "haan" ya "nahi" mein jawab dein.`;
+const appliedMessage = (pending, lang = 'roman') => {
+  const label = profileFieldLabel(pending.field);
+  const to = formatProfileValue(pending.field, pending.newValue);
+  return lang === 'en'
+    ? `Done! Your **${label}** is now **${to}**.`
+    : `Done! **${label}** ko **${to}** par update kar diya hai.`;
+};
+
+const cancelledMessage = (lang = 'roman') =>
+  lang === 'en' ? "Okay, I didn't change anything." : 'Theek hai, update nahi kiya.';
+
+const unclearConfirmationMessage = (pending, lang = 'roman') => {
+  const label = profileFieldLabel(pending.field);
+  const to = formatProfileValue(pending.field, pending.newValue);
+  return lang === 'en'
+    ? `Sorry, I didn't catch that — do you want to change your **${label}** to **${to}**? Please answer "yes" or "no".`
+    : `Samajh nahi aaya — kya aap **${label}** ko **${to}** par update karna chahte hain? "haan" ya "nahi" mein jawab dein.`;
+};
 
 // Word/phrase lists kept short and unambiguous on purpose — a deterministic
 // keyword match is what lets this be tested exactly, and is what "the next
@@ -354,15 +408,17 @@ const classifyConfirmResponse = (message) => {
 /// Gemini (see section comment).
 const handleConfirmationResponse = async ({ user, pending, message }) => {
   const decision = classifyConfirmResponse(message);
+  // The reply's own language, else the language of the original request.
+  const lang = detectReplyLanguage(message, pending.language || 'roman');
 
   if (decision === 'yes') {
     await applyProfileFields(user, { [pending.field]: pending.newValue });
-    return { reply: appliedMessage(pending), clearPending: true };
+    return { reply: appliedMessage(pending, lang), clearPending: true };
   }
   if (decision === 'no') {
-    return { reply: cancelledMessage(), clearPending: true };
+    return { reply: cancelledMessage(lang), clearPending: true };
   }
-  return { reply: unclearConfirmationMessage(pending), clearPending: false };
+  return { reply: unclearConfirmationMessage(pending, lang), clearPending: false };
 };
 
 // ---------------------------------------------------------------------------
@@ -391,13 +447,14 @@ Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go",
 // without any database lookup. Keep this in sync with CLAUDE.md when a
 // user-facing feature meaningfully changes.
 const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use this ONLY when the user is asking how NutriX itself works; ignore it otherwise):
-- Photo-based food logging: user photographs a plate (Log -> Analyzing -> Confirm & Log). Pipeline: EfficientNet-B0 classifies the dish (47 classes: 46 dishes + other — 46 supported Pakistani/South-Asian dishes plus an "other" catch-all for unsupported food), and a U-Net model segments the food area. From how much of the photo the food covers, the app SUGGESTS a portion for that dish: a number of pieces (e.g. gulab jamun, eggs, kebabs), katori or plate (curries, daal, rice dishes, halwas — the user picks "Katori ya Plate?" and the amount, and the app remembers their last choice per dish), or chamach (chutney). On Confirm & Log the user confirms or changes the portion in one tap and the grams/calories update live; a researched per-dish calories/macros table gives the final numbers. If two dishes look alike, the app offers the other one; if the dish is unsupported or the model is unsure, it suggests likely dishes or guides the user to log it manually instead of giving a wrong result.
-- Manual Log: search about 2,500 foods (2,488, from the consolidated food list, by English name or Roman Urdu name, e.g. "Meethi Lassi"), enter the grams eaten and see live calories/macros (per-100 g values x grams / 100), and log it — for when a photo isn't practical or the dish isn't recognized. Photos cover 46 dishes; if the user picks one of those 46 in Manual Log, the app asks the same portion question as the photo path (pieces, katori or plate, chamach), so both give the same calories.
+- Photo-based food logging: user photographs a plate (Log -> Analyzing -> Confirm & Log). Pipeline: EfficientNet-B0 classifies the dish (47 classes: 46 dishes + other — 46 supported Pakistani/South-Asian dishes plus an "other" catch-all for unsupported food), and a U-Net model segments the food area. From how much of the photo the food covers, the app SUGGESTS a portion for that dish: a number of pieces (e.g. gulab jamun, eggs, kebabs), katori or plate (curries, daal, rice dishes, halwas — the user picks "Katori ya Plate?" and the amount, and the app remembers their last choice per dish), or chamach (chutney). On Confirm & Log the user confirms or changes the portion in one tap and the grams/calories update live; a researched per-dish calories/macros table gives the final numbers. If two dishes look alike, the app offers the other one; if the dish is unsupported or the model is unsure, it suggests likely dishes or guides the user to log it manually instead of giving a wrong result. On Confirm & Log, "+ Add More Food" adds more items to the same meal (scan another photo or search the food list); each item is saved as its own log under the same meal type.
+- Manual Log: search about 2,500 foods (2,488, from the consolidated food list, by English name or Roman Urdu name, e.g. "Meethi Lassi"), enter the grams eaten and see live calories/macros (per-100 g values x grams / 100), and log it — for when a photo isn't practical or the dish isn't recognized. Photos cover 46 dishes; if the user picks one of those 46 in Manual Log, the app asks the same portion question as the photo path (pieces, katori or plate, chamach), so both give the same calories. Several foods can be added to one meal, and the meal type (Breakfast/Lunch/Dinner/Snack) is chosen before saving.
+- Barcode Scan: the "+" button offers Scan Food (Photo), Log Manually, and Barcode Scan. Scanning a packaged product's barcode looks it up in Open Food Facts (per-100 g calories/macros) and opens Manual Log with that product added; if the product isn't found, the user enters it manually.
 - Home Dashboard: today's calories vs goal (a ring + remaining/over indicator), carbs/protein/fats progress bars, per-meal-type cards (Breakfast/Lunch/Dinner/Snack), a Weekly Consistency strip (7-day heat-map of how many days were within the calorie goal + a day streak), and a preview of Nutrition Insights.
 - History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
-- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", compare dishes, explain app features, and (with the user's explicit confirmation) update their profile stats.
-- Exercise tab: a full home-workout feature (no equipment needed) — 6 sections: (1) Challenge Packages, 6 curated 30-day programs (Full Body Blast, Core Crusher, Upper Body Power, Fat Burner HIIT, Flexibility & Stretch, Beginner Kickstart) with day-by-day plans, start/progress tracking, and a rest day every 7th day; (2) "Your Plan Today" — a personalized daily plan derived from the user's own age/gender/goal (younger users get higher intensity, 25-40 moderate, 40+ lower-impact; weight-gain goals emphasize compound strength moves, weight-loss emphasizes HIIT/cardio); (3) Train by Body Part — 8 body parts (Abs, Arms, Chest, Back, Legs, Shoulders, Full Body, Cardio) each with Beginner/Intermediate/Advanced exercise lists; (4) each exercise has an instructions/common-mistakes/muscles-worked screen plus a guided timer (circular countdown, voice cues, rest periods) when started; (5) Train by Goal — Burn Fat/Build Muscle/Keep Fit curated workout lists; (6) Build Your Own Plan — pick body parts + difficulty + duration to generate (and save) a custom workout. All exercise data is a local, hardcoded, ACSM-guideline-based library — no backend/API involved.
+- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), explain app features, and (with the user's explicit confirmation) update their profile stats.
+- Exercise tab: a full home-workout feature (no equipment needed) — 6 sections: (1) Challenge Packages, 6 curated 30-day programs (Full Body Blast, Core Crusher, Upper Body Power, Fat Burner HIIT, Flexibility & Stretch, Beginner Kickstart) with day-by-day plans, start/progress tracking, and a rest day every 7th day; (2) "Your Plan Today" — a personalized daily plan derived from the user's own age/gender/goal (younger users get higher intensity, 25-40 moderate, 40+ lower-impact; weight-gain goals emphasize compound strength moves, weight-loss emphasizes HIIT/cardio); (3) Train by Body Part — 8 body parts (Abs, Arms, Chest, Back, Legs, Shoulders, Full Body, Cardio) each with Beginner/Intermediate/Advanced exercise lists; (4) each exercise has an instructions/common-mistakes/muscles-worked screen plus a guided timer (circular countdown, voice cues, rest periods) when started; (5) Train by Goal — Burn Fat/Build Muscle/Keep Fit curated workout lists; (6) Build Your Own Plan — pick body parts + difficulty + duration to generate (and save) a custom workout. There is also a 30-day Monthly Plan (Light/Moderate/Heavy, auto-suggested from activity level, BMI and age, changeable by the user) with the exact exercises for each day, shown on the Exercise tab and previewed on Home. All exercise data is a local, hardcoded, ACSM-guideline-based library — no backend/API involved.
 - Profile: personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override), theme, reminders, account settings.`;
 
 const REPLY_SYSTEM = `Tum NutriX ka nutrition-assistant ho — naam "NutriBot". User ka real data (jo unhone app mein log kiya hai) neeche context mein diya gaya hai.
@@ -461,10 +518,13 @@ const gatherContext = async (userId, classification) => {
     case 'comparison':
     case 'swap': {
       const terms = dishNames.length ? dishNames : [];
-      context.foodDatabase = terms.length
-        ? terms.map((t) => ({ query: t, matches: searchFoodDatabase(t) }))
-        : [];
-      context.note = 'foodDatabase values are rough estimates from a placeholder dataset.';
+      context.foodDatabase = await Promise.all(
+        terms.map(async (t) => ({ query: t, matches: await searchFoodDatabase(t) }))
+      );
+      context.note =
+        'foodDatabase values are per 100 g, from the NutriX food list (the same list ' +
+        'Manual Log uses). Quote them as "per 100 g"; do not invent serving sizes. ' +
+        'If matches is empty, say the food is not in the list.';
       break;
     }
     case 'progress-summary':
@@ -528,14 +588,20 @@ const respondToMessage = async ({ userId, user, message, history = [] }) => {
   if (classification.intent === 'profile_update') {
     const validation = validateProfileUpdate(classification.updateField, classification.updateValue, user);
     const context = { intent: 'profile_update', profileUpdate: validation };
+    const lang = detectReplyLanguage(message);
     if (!validation.valid) {
-      return { reply: rejectionMessage(validation), classification, context, pendingUpdate: null };
+      return { reply: rejectionMessage(validation, lang), classification, context, pendingUpdate: null };
     }
     return {
-      reply: confirmationPromptMessage(validation),
+      reply: confirmationPromptMessage(validation, lang),
       classification,
       context,
-      pendingUpdate: { field: validation.field, oldValue: validation.oldValue, newValue: validation.newValue },
+      pendingUpdate: {
+        field: validation.field,
+        oldValue: validation.oldValue,
+        newValue: validation.newValue,
+        language: lang,
+      },
     };
   }
 
@@ -558,5 +624,6 @@ module.exports = {
   respondToMessage,
   validateProfileUpdate,
   classifyConfirmResponse,
+  detectReplyLanguage,
   handleConfirmationResponse,
 };

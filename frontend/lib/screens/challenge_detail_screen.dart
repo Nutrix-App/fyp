@@ -47,8 +47,8 @@ class ChallengeDetailScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(package.name, style: AppTextStyles.heading.copyWith(fontSize: 22)),
-                            Text(package.tagline, style: AppTextStyles.body),
+                            Text(package.name, style: AppTextStyles.headingOf(context).copyWith(fontSize: 22)),
+                            Text(package.tagline, style: AppTextStyles.bodyOf(context)),
                           ],
                         ),
                       ),

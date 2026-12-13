@@ -399,7 +399,7 @@ class _ChatSheetState extends State<_ChatSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(chat.historyError!, textAlign: TextAlign.center, style: AppTextStyles.body),
+              Text(chat.historyError!, textAlign: TextAlign.center, style: AppTextStyles.bodyOf(context)),
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: () => context.read<ChatProvider>().loadHistory(),
@@ -411,7 +411,7 @@ class _ChatSheetState extends State<_ChatSheet> {
       );
     }
     if (chat.history.isEmpty) {
-      return const Center(child: Text('No past chats yet.', style: AppTextStyles.body));
+      return Center(child: Text('No past chats yet.', style: AppTextStyles.bodyOf(context)));
     }
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),

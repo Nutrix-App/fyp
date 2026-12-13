@@ -152,7 +152,7 @@ class _EmptyState extends StatelessWidget {
             child: Text(
               "You're all on track — nothing to flag right now.",
               textAlign: TextAlign.center,
-              style: AppTextStyles.body,
+              style: AppTextStyles.bodyOf(context),
             ),
           ),
         ],
@@ -177,7 +177,7 @@ class _ErrorState extends StatelessWidget {
           children: [
             const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: AppTextStyles.body),
+            Text(message, textAlign: TextAlign.center, style: AppTextStyles.bodyOf(context)),
             const SizedBox(height: 20),
             ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
           ],

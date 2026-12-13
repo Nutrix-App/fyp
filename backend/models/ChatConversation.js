@@ -29,6 +29,9 @@ const pendingConfirmationSchema = new mongoose.Schema(
     },
     oldValue: { type: mongoose.Schema.Types.Mixed, default: null },
     newValue: { type: mongoose.Schema.Types.Mixed, required: true },
+    // Language of the request ('en' | 'roman'), so a bare "ok" reply is
+    // answered in the same language. Older pending docs have none -> roman.
+    language: { type: String, enum: ['en', 'roman'], default: 'roman' },
   },
   { _id: false }
 );

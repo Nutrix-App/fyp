@@ -138,7 +138,7 @@ class _FoodSearchPanelState extends State<FoodSearchPanel> {
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(
           children: [
-            Text(_error!, style: AppTextStyles.body, textAlign: TextAlign.center),
+            Text(_error!, style: AppTextStyles.bodyOf(context), textAlign: TextAlign.center),
             const SizedBox(height: 10),
             OutlinedButton(
               onPressed: () => _search(_controller.text.trim()),
@@ -151,7 +151,7 @@ class _FoodSearchPanelState extends State<FoodSearchPanel> {
     if (_foods.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Text('No foods match "${_controller.text.trim()}".', style: AppTextStyles.body),
+        child: Text('No foods match "${_controller.text.trim()}".', style: AppTextStyles.bodyOf(context)),
       );
     }
     return ListView.separated(

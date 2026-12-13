@@ -521,11 +521,11 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         key: const ValueKey('identity-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tell us about yourself', style: AppTextStyles.heading),
+          Text('Tell us about yourself', style: AppTextStyles.headingOf(context)),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'This helps us personalize your health journey.',
-            style: AppTextStyles.body,
+            style: AppTextStyles.bodyOf(context),
           ),
           const SizedBox(height: 24),
           Text(
@@ -618,14 +618,14 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         key: const ValueKey('stats-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'What are your current stats?',
-            style: AppTextStyles.heading,
+            style: AppTextStyles.headingOf(context),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'We use this to calculate your personalized daily calorie and nutrient targets.',
-            style: AppTextStyles.body,
+            style: AppTextStyles.bodyOf(context),
           ),
           const SizedBox(height: 24),
           Row(
@@ -813,14 +813,14 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         key: const ValueKey('goal-step'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'What is your primary goal?',
-            style: AppTextStyles.heading,
+            style: AppTextStyles.headingOf(context),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             "We'll use this to tailor your daily nutritional targets and meal recommendations.",
-            style: AppTextStyles.body,
+            style: AppTextStyles.bodyOf(context),
           ),
           const SizedBox(height: 24),
           SelectionCard(

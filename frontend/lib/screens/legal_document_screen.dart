@@ -46,7 +46,7 @@ class LegalDocumentScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
                 child: Text(
                   body,
-                  style: AppTextStyles.body.copyWith(
+                  style: AppTextStyles.bodyOf(context).copyWith(
                     color: AppColors.textSecondaryOf(context),
                     height: 1.6,
                   ),

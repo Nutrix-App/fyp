@@ -71,7 +71,7 @@ class _CustomPlanBuilderScreenState extends State<CustomPlanBuilderScreen> {
         backgroundColor: AppColors.scaffoldBg(context),
         elevation: 0,
         foregroundColor: AppColors.textPrimaryOf(context),
-        title: Text('Build Your Own Plan', style: AppTextStyles.heading.copyWith(fontSize: 20)),
+        title: Text('Build Your Own Plan', style: AppTextStyles.headingOf(context).copyWith(fontSize: 20)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),

@@ -237,6 +237,7 @@ Total Nutrients Estimated: XXX kcal [edit]
       ab 2,488 asli foods (per 100 g, grams) use karta hai, aur 46 photo dishes
       ke liye wahi CSV portion sawal — 0.6/1.6 tiers ab kahin nahi. Dekho
       "Manual Log — Real Food List" section.
+      **UPDATE (2026-12-13):** NutriBot bhi isi list pe hai — teeno ab ek hi data.
 - [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
 - [ ] Image hosting service confirm (Cloudinary — purane doc mein tha, verify karna hai)
 - [x] Profile & Settings screens abhi bhi zyadatar Provider-backed dummy
@@ -3943,7 +3944,9 @@ Backend **201/201 pass**.
       pattern), selected `mealType` ke sath, success par Home pe wapis.
       **Barcode Scan flow bhi isi pe khatam hota hai**, isliye woh bhi abhi
       kuch save nahi karta — yeh fix dono ko solve karega.
-- [ ] **Teen alag food databases, unsynced** — `ml_service/config/
+- [x] **Teen alag food databases, unsynced** — **ho gaya (2026-12-13)**: NutriBot
+      bhi ab `ManualFood` parhta hai (dekho "Commit cb7586b ke baad: NutriBot Food
+      List, Language, Dark Theme, History Test" section). Purani detail: — `ml_service/config/
       reference_data.py` (analyze pipeline — **2026-12-12 se
       `NutriX_Dish_Data_Final.csv` se, 46 dishes**; Dart ka `dishReferenceData`
       isi ka mirror hai, test CSV se check karta hai),
@@ -3964,13 +3967,15 @@ Backend **201/201 pass**.
       snackbar hai, real export endpoint/feature nahi.
 - [ ] **Terms & Conditions / Privacy Policy** — placeholder text hai
       (`legal_document_screen.dart`), real/reviewed legal copy chahiye.
-- [ ] **NutriBot `APP_FEATURES_KNOWLEDGE` outdated** — `backend/services/
+- [x] **NutriBot `APP_FEATURES_KNOWLEDGE` outdated** — ho gaya (2026-12-13), Barcode
+      Scan, "+ Add More Food", food lookup aur Monthly Plan add hue. — `backend/services/
       chatService.js` mein Barcode Scan feature (aur "+ Add More Food") ka
       zikr nahi hai. CLAUDE.md ke sath sync karna hai.
-- [ ] **NutriBot profile-update confirmation templates** (`Confirm
+- [x] **NutriBot profile-update confirmation templates** — ho gaya (2026-12-13),
+      ab English ya Roman Urdu (user ke apne alfaaz se). (`Confirm
       karein...`/`Done!...`/`Theek hai...`) hamesha Roman-Urdu hain —
       language-mirroring in pe apply nahi hoti.
-- [ ] **Dark theme incomplete** — kuch chhote accents (password eye-icon
+- [x] **Dark theme incomplete** — ho gaya (2026-12-13), dekho naya section. — kuch chhote accents (password eye-icon
       waghera) abhi bhi light-only `AppColors.textMuted` use karte hain;
       Exercise ki naye screens ka bhi dark-mode audit karna hai.
 - [~] **Heuristic thresholds** — 2026-12-12 ko gate 0.03 + Rule A 0.95
@@ -3992,7 +3997,8 @@ Backend **201/201 pass**.
 - [ ] **Untested on real device**: `barcode_scanner_screen.dart` (camera
       widget), Exercise timer TTS, NutriBot centered-overlay — sab widget-tests
       se hi verify hue, real device/emulator click-through baaki.
-- [ ] **3 flaky `history_screen_test.dart` tests** (date-dependent) — fix
+- [x] **3 flaky `history_screen_test.dart` tests** — ho gaya (2026-12-13), wajah
+      PKT vs UTC tareekh thi. (date-dependent) — fix
       karne hain taake suite fully green ho.
 - [ ] **Exercise data local-only** — challenge progress / custom plans
       `ExerciseProvider` in-memory hain, restart pe reset ho jate hain
@@ -4001,10 +4007,20 @@ Backend **201/201 pass**.
       `ApiConfig.mlServiceBaseUrl`, `FoodNutrition.js` delete (2026-12-12),
       backup: `Desktop/NutriX_unused_code_backup_2026-12-12.zip`.
       `dummyAnalysisResult` preview-fallback abhi bhi hai (jaan-boojh kar).
-- [ ] **Uncommitted local changes** — `api_config.dart` (LAN IP
+- [x] **Uncommitted local changes** — commit `cb7586b` (2026-12-13); LAN IP
+      `.104` pehle hi `e788c8d` mein tha. Purani detail: — `api_config.dart` (LAN IP
       `192.168.1.107` → `.104`), `backend/package-lock.json`,
       `frontend/pubspec.lock`. IP machine-specific hai — commit se pehle
       decide karo (ideally env/config-driven banao).
+- [ ] **Food list — dost ka cross-check (AAKHIR MEIN).** 2026-12-13 ko
+      `Desktop/NutriX_Saari_Food_List_Cross_Check.xlsx` dost ko bheji (20 peeli rows
+      abhi bhi galat naam, 124 neeli rows ke naam aaj asli xlsx mein badle — kisi aur
+      ne, Claude ne nahi — sirf verify karne hain). File wapas aaye to: user ki
+      ijazat se xlsx theek karo, `import_manual_foods.js` se Atlas re-import, phir
+      check karo ke naye naam app aur NutriBot dono mein aa gaye. **Abhi Atlas mein
+      purane naam/calories hain** (jaise "Spicy Beef and Millet" = "Chicken Karahi
+      Style Mix"). Saath mein: 37 rows jin ki calories macros se kam hain, Samosa
+      577 kcal, 1,322 bina source — report mein disclose.
 - [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
       QA + FYP report ke liye final evaluation numbers.
 
@@ -4409,3 +4425,45 @@ mel nahi khata tha) se dataset theek kiya. Backup pehle liya:
 - English `dish_name` badalna = import nayi entry banayega aur purani Atlas mein reh jayegi
   (import `dishName` pe upsert karta hai) — naam badle to purani entries bhi hatani hongi.
 - Atlas mein dobara import **abhi nahi hua**.
+
+## Commit cb7586b ke baad: NutriBot Food List, Language, Dark Theme, History Test
+
+**Ho gaya (2026-12-13), abhi commit nahi hua.**
+
+- **NutriBot ab 2,488 foods wali list parhta hai.** Naya `backend/utils/foodSearch.js`
+  (`searchManualFoods`) — Manual Log ki search (ranking same) yahan move hui,
+  `foodController.js` bhi isi ko use karta hai (Manual Log ke results bilkul
+  wahi). NutriBot ka `searchFoodDatabase()` (chatService) ab async hai aur
+  `{name, urduName, per100g, source}` deta hai; jumla na mile to har lafz wala
+  match ("jamun gulab" → Gulab Jamun), zyada se zyada 5. Gemini ko note: values
+  **per 100 g** hain, serving size invent na kare. `utils/foodDatabase.js`
+  (20-dish dummy) **delete**. Kyunke NutriBot database se parhta hai, xlsx ka
+  re-import NutriBot ke jawab bhi khud badal dega. Atlas pe read-only check kiya
+  (biryani / gulab jamun / meethi lassi / nihari theek, "xyz food" → kuch nahi).
+  **Note:** is machine pe Node ka SRV DNS lookup (`querySrv ESERVFAIL`) kabhi fail
+  hota hai jabke `nslookup` chalta hai — script mein `dns.setServers(['192.168.1.1'])`
+  se chala. Backend server mein bhi yehi aaye to yahi wajah hai.
+- **App-help info** (`APP_FEATURES_KNOWLEDGE`): Barcode Scan, "+ Add More Food",
+  NutriBot ka food lookup, aur 30-day Monthly Plan add hue.
+- **Profile-update messages ab English ya Roman Urdu** — `detectReplyLanguage()`
+  (deterministic word lists, Gemini nahi): Roman Urdu alfaaz → Roman Urdu, English
+  alfaaz → English, Urdu script → Roman Urdu (sab se qareeb template), aur sirf
+  "ok"/"confirm" jaisa jawab → original request ki zubaan. Woh zubaan
+  `ChatConversation.pendingConfirmation.language` (`'en' | 'roman'`, default
+  `'roman'`) mein save hoti hai. Roman Urdu wording bilkul purani hai.
+- **Dark theme:** `AppTextStyles.headingOf/bodyOf/taglineOf(context)` naye helpers —
+  const styles light-mode colors rakhte the, isliye 26 files (Home ka "Hi ...!",
+  Exercise headings, auth screens, sheets) mein dark mode pe dark-on-dark text tha.
+  Sab call-sites ab `*Of(context)`. Saath mein password/email field icons,
+  forgot-password "Secure / 24/7 Support", Confirm & Log aur Manual Log ke macro
+  labels, `MealTypeChip`, `DotsIndicator`, splash progress bar → `*Of(context)`.
+  Jaan-boojh kar nahi badle: Confirm & Log ka photo ke upar gol back-button (dono
+  themes mein safed), workout timer (dono mein kaala), onboarding illustrations
+  (decorative mockups). Naya `test/app_text_styles_test.dart` (3).
+- **History test fix:** `history_screen_test.dart` UTC tareekh se din banata tha,
+  app PKT din use karti hai — 00:00-05:00 PKT ke beech "aaj" ka meal kal pe aur
+  6-din-purana meal 7-din window se bahar chala jata tha. Ab test PKT din pe 12:00
+  PKT (07:00 UTC) use karta hai (`home_screen_test` ka consistency fixture pehle se
+  yehi karta tha).
+- **Tests:** Node **250 pass** (naye: food list search 5, English/language 7);
+  Flutter `flutter analyze` clean, **605 pass**; ml_service untouched (120).

@@ -192,7 +192,7 @@ class ExerciseScreen extends StatelessWidget {
                   if (todayPlan.isEmpty)
                     Text(
                       'Complete your profile to get a personalized plan.',
-                      style: AppTextStyles.body,
+                      style: AppTextStyles.bodyOf(context),
                     )
                   else ...[
                     ...todayPlan.map(

@@ -15,12 +15,14 @@ import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 
 void main() {
-  // Noon UTC always lands on the same PKT calendar day as the UTC date
-  // itself (UTC+5 never crosses midnight from a noon start), so tests
-  // stay boundary-safe regardless of the real wall-clock time they run at.
-  final nowUtc = DateTime.now().toUtc();
+  // Noon PKT (07:00 UTC) on the PKT calendar day [daysAgo] days before
+  // today in PKT. The day must come from PKT, not the UTC date: between
+  // 00:00 and 05:00 PKT the UTC date is still yesterday, which used to
+  // push "today's" meal into yesterday and the 6-days-ago meal out of
+  // the 7-day window (the old date-dependent failures).
+  final todayPkt = todayPktDayKey();
   DateTime dayUtc(int daysAgo) =>
-      DateTime.utc(nowUtc.year, nowUtc.month, nowUtc.day - daysAgo, 12);
+      DateTime.utc(todayPkt.year, todayPkt.month, todayPkt.day - daysAgo, 7);
 
   // DashboardProvider's default (dummy) calorieGoal/macro goals — History
   // reuses these rather than re-fetching, so the test just relies on

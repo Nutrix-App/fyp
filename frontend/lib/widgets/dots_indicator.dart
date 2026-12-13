@@ -20,7 +20,7 @@ class DotsIndicator extends StatelessWidget {
           width: isActive ? 24 : 8,
           height: 8,
           decoration: BoxDecoration(
-            color: isActive ? AppColors.primary : AppColors.border,
+            color: isActive ? AppColors.primary : AppColors.borderOf(context),
             borderRadius: BorderRadius.circular(4),
           ),
         );

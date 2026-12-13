@@ -9,6 +9,7 @@ const mongoose = require('mongoose');
 const { connect, closeDatabase, clearDatabase } = require('./testDb');
 const MealLog = require('../models/MealLog');
 const User = require('../models/User');
+const ManualFood = require('../models/ManualFood');
 const geminiClient = require('../services/geminiClient');
 const {
   getMealLogSummary,
@@ -21,6 +22,7 @@ const {
   respondToMessage,
   validateProfileUpdate,
   classifyConfirmResponse,
+  detectReplyLanguage,
   handleConfirmationResponse,
 } = require('../services/chatService');
 
@@ -60,16 +62,49 @@ const recentDateWithDow = (targetDow, maxBack = 25) => {
   throw new Error('no matching day found');
 };
 
-describe('searchFoodDatabase (dummy dataset)', () => {
-  test('matches a dish by name substring', () => {
-    const hits = searchFoodDatabase('biryani');
-    expect(hits.some((f) => f.name === 'Chicken Biryani')).toBe(true);
-    expect(hits[0]).toHaveProperty('calories');
+// A few rows shaped like the 2,488-food list (ManualFood), per 100 g.
+const seedFoods = () =>
+  ManualFood.insertMany([
+    { dishName: 'Chicken Biryani', urduName: 'Chicken Biryani', calories: 165, carbs: 20, protein: 9, fats: 5.5, nutrixKey: 'biryani', matchedDataset: 'Khan et al. 2019' },
+    { dishName: 'Gulab Jamun', urduName: 'Gulab Jamun', calories: 320, carbs: 45, protein: 5, fats: 14, nutrixKey: 'gulab_jamun' },
+    { dishName: 'Sweet Yogurt Drink', urduName: 'Meethi Lassi', calories: 90, carbs: 14, protein: 3, fats: 2.5 },
+    { dishName: 'Beef Biryani', urduName: 'Beef Biryani', calories: 180, carbs: 19, protein: 10, fats: 7 },
+    ...['A', 'B', 'C', 'D', 'E', 'F'].map((x) => ({
+      dishName: `Test Pulao ${x}`, urduName: `Test Pulao ${x}`, calories: 150, carbs: 25, protein: 4, fats: 4,
+    })),
+  ]);
+
+describe('searchFoodDatabase (the 2,488-food list, ManualFood)', () => {
+  beforeEach(async () => seedFoods());
+
+  test('matches by English name and returns per-100 g values', async () => {
+    const hits = await searchFoodDatabase('biryani');
+    expect(hits.map((f) => f.name)).toEqual(['Chicken Biryani', 'Beef Biryani']);
+    expect(hits[0]).toEqual({
+      name: 'Chicken Biryani',
+      urduName: 'Chicken Biryani',
+      per100g: { calories: 165, protein: 9, carbs: 20, fats: 5.5 },
+      source: 'Khan et al. 2019',
+    });
   });
 
-  test('returns [] for no match and for empty input', () => {
-    expect(searchFoodDatabase('zzz-not-a-food')).toEqual([]);
-    expect(searchFoodDatabase('')).toEqual([]);
+  test('matches by Roman Urdu name', async () => {
+    const hits = await searchFoodDatabase('meethi lassi');
+    expect(hits.map((f) => f.name)).toEqual(['Sweet Yogurt Drink']);
+  });
+
+  test('falls back to every-word match when the phrase is not found', async () => {
+    const hits = await searchFoodDatabase('jamun gulab');
+    expect(hits.map((f) => f.name)).toEqual(['Gulab Jamun']);
+  });
+
+  test('returns at most 5 matches', async () => {
+    expect(await searchFoodDatabase('test pulao')).toHaveLength(5);
+  });
+
+  test('returns [] for no match and for empty input', async () => {
+    expect(await searchFoodDatabase('zzz-not-a-food')).toEqual([]);
+    expect(await searchFoodDatabase('')).toEqual([]);
   });
 });
 
@@ -198,13 +233,16 @@ describe('gatherContext dispatch', () => {
     expect(ctx.historyQuery.count).toBe(1);
   });
 
-  test('lookup intent uses the dummy food database, no meal query', async () => {
+  test('lookup intent searches the food list (per 100 g), no meal query', async () => {
+    await seedFoods();
     const ctx = await gatherContext(USER, {
       intent: 'lookup',
       dishNames: ['gulab jamun'],
       dateRange: null,
     });
     expect(ctx.foodDatabase[0].matches.some((f) => f.name === 'Gulab Jamun')).toBe(true);
+    expect(ctx.foodDatabase[0].matches[0].per100g.calories).toBe(320);
+    expect(ctx.note).toMatch(/per 100 g/);
   });
 });
 
@@ -402,7 +440,7 @@ describe('respondToMessage — profile_update (detect + validate, no DB write ye
     expect(result.reply).toContain('Confirm');
     expect(result.reply).toContain('68');
     expect(result.reply).toContain('70');
-    expect(result.pendingUpdate).toEqual({ field: 'weight', oldValue: 68, newValue: 70 });
+    expect(result.pendingUpdate).toEqual({ field: 'weight', oldValue: 68, newValue: 70, language: 'roman' });
     expect(geminiClient.generateText).not.toHaveBeenCalled();
 
     // Nothing written to the DB yet — confirmation is still pending.
@@ -425,6 +463,59 @@ describe('respondToMessage — profile_update (detect + validate, no DB write ye
     expect(result.pendingUpdate).toBeNull();
     expect(result.reply).toContain('nahi ho saka');
     expect(geminiClient.generateText).not.toHaveBeenCalled();
+  });
+
+  test('an English request gets the English confirmation and remembers the language', async () => {
+    geminiClient.generateJson.mockResolvedValue({
+      intent: 'profile_update',
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+      updateField: 'weight',
+      updateValue: 70,
+    });
+
+    const result = await respondToMessage({ userId: user._id, user, message: 'please change my weight to 70kg' });
+
+    expect(result.reply).toBe('Just to confirm: change your **weight (kg)** from **68** to **70**? (Reply "yes" or "no")');
+    expect(result.pendingUpdate.language).toBe('en');
+  });
+
+  test('an English invalid request is rejected in English', async () => {
+    geminiClient.generateJson.mockResolvedValue({
+      intent: 'profile_update',
+      dishNames: [],
+      dateRange: null,
+      needsMealData: false,
+      updateField: 'weight',
+      updateValue: 900,
+    });
+
+    const result = await respondToMessage({ userId: user._id, user, message: 'set my weight to 900kg' });
+
+    expect(result.reply).toMatch(/^I couldn't make that change/);
+  });
+});
+
+describe('detectReplyLanguage', () => {
+  test('Roman Urdu words -> roman', () => {
+    expect(detectReplyLanguage('mera weight 70 kar do')).toBe('roman');
+    expect(detectReplyLanguage('haan')).toBe('roman');
+  });
+
+  test('English words -> en', () => {
+    expect(detectReplyLanguage('change my weight to 70')).toBe('en');
+    expect(detectReplyLanguage('yes')).toBe('en');
+    expect(detectReplyLanguage('no')).toBe('en');
+  });
+
+  test('Urdu script -> roman (closest template)', () => {
+    expect(detectReplyLanguage('میرا وزن 70 کر دو')).toBe('roman');
+  });
+
+  test('no sign either way -> the fallback', () => {
+    expect(detectReplyLanguage('ok', 'en')).toBe('en');
+    expect(detectReplyLanguage('ok')).toBe('roman');
   });
 });
 
@@ -468,5 +559,24 @@ describe('handleConfirmationResponse (the confirm turn — no Gemini call)', () 
     expect(outcome.reply).toContain('haan');
     const reloaded = await User.findById(user._id);
     expect(reloaded.weight).toBe(68); // untouched
+  });
+
+  test('an English "yes" is answered in English', async () => {
+    const outcome = await handleConfirmationResponse({ user, pending, message: 'yes' });
+    expect(outcome.reply).toBe('Done! Your **weight (kg)** is now **70**.');
+  });
+
+  test('an English "no" is answered in English', async () => {
+    const outcome = await handleConfirmationResponse({ user, pending, message: 'no' });
+    expect(outcome.reply).toBe("Okay, I didn't change anything.");
+  });
+
+  test('a bare "ok" uses the language of the original request', async () => {
+    const outcome = await handleConfirmationResponse({
+      user,
+      pending: { ...pending, language: 'en' },
+      message: 'ok',
+    });
+    expect(outcome.reply).toBe('Done! Your **weight (kg)** is now **70**.');
   });
 });

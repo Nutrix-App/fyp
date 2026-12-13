@@ -68,7 +68,7 @@ class RemindersScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Add Reminder', style: AppTextStyles.heading),
+                    Text('Add Reminder', style: AppTextStyles.headingOf(context)),
                     const SizedBox(height: 20),
                     Text(
                       'MEAL TYPE',

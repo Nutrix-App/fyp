@@ -350,9 +350,9 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Update your measurements to keep your plan accurate.',
-                style: AppTextStyles.body,
+                style: AppTextStyles.bodyOf(context),
               ),
               const SizedBox(height: 20),
               _StatEditCard(

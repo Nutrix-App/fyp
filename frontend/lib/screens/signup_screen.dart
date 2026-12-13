@@ -210,16 +210,16 @@ class _SignupScreenState extends State<SignupScreen> {
                 const SizedBox(height: 28),
                 const Center(child: BrandAvatar()),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Create an Account',
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.heading,
+                  style: AppTextStyles.headingOf(context),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Your personalized journey to vitality starts here.',
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.bodyOf(context),
                 ),
                 const SizedBox(height: 28),
                 AuthErrorBanner(message: _errorMessage),
@@ -268,7 +268,7 @@ class _SignupScreenState extends State<SignupScreen> {
                             _obscurePassword
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
-                            color: AppColors.textMuted,
+                            color: AppColors.textMutedOf(context),
                             size: 20,
                           ),
                           onPressed: () =>
@@ -288,7 +288,7 @@ class _SignupScreenState extends State<SignupScreen> {
                             _obscureConfirmPassword
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
-                            color: AppColors.textMuted,
+                            color: AppColors.textMutedOf(context),
                             size: 20,
                           ),
                           onPressed: () => setState(
@@ -317,7 +317,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 Wrap(
                   alignment: WrapAlignment.center,
                   children: [
-                    const Text('Already have an account? ', style: AppTextStyles.body),
+                    Text('Already have an account? ', style: AppTextStyles.bodyOf(context)),
                     GestureDetector(
                       onTap: _goToLogin,
                       child: const Text(

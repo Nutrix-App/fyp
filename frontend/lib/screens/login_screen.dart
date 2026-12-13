@@ -213,11 +213,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const Text('Welcome Back', style: AppTextStyles.heading),
+                Text('Welcome Back', style: AppTextStyles.headingOf(context)),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Sign in to continue your health journey',
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.bodyOf(context),
                 ),
                 const SizedBox(height: 24),
                 AuthErrorBanner(message: _errorMessage),
@@ -242,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       _obscurePassword
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      color: AppColors.textMuted,
+                      color: AppColors.textMutedOf(context),
                       size: 20,
                     ),
                     onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
@@ -286,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Wrap(
                   alignment: WrapAlignment.center,
                   children: [
-                    const Text("Don't have an account? ", style: AppTextStyles.body),
+                    Text("Don't have an account? ", style: AppTextStyles.bodyOf(context)),
                     GestureDetector(
                       onTap: _goToSignup,
                       child: const Text(

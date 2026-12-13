@@ -193,7 +193,7 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                   Expanded(
                     child: Text(
                       _showSearch ? 'Log Manually' : 'Confirm Your Meal',
-                      style: AppTextStyles.heading.copyWith(
+                      style: AppTextStyles.headingOf(context).copyWith(
                         color: AppColors.textPrimaryOf(context),
                       ),
                       overflow: TextOverflow.ellipsis,
@@ -277,9 +277,9 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
             ),
             child: Column(
               children: [
-                const Text(
+                Text(
                   'Meal Total',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -355,16 +355,16 @@ class _MacroLabel extends StatelessWidget {
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: AppColors.textPrimaryOf(context),
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, letterSpacing: 0.3),
+          style: TextStyle(fontSize: 10.5, color: AppColors.textMutedOf(context), letterSpacing: 0.3),
         ),
       ],
     );

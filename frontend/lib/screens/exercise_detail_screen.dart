@@ -46,7 +46,7 @@ class ExerciseDetailScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 children: [
-                  Text(exercise.name, style: AppTextStyles.heading.copyWith(fontSize: 24)),
+                  Text(exercise.name, style: AppTextStyles.headingOf(context).copyWith(fontSize: 24)),
                   const SizedBox(height: 4),
                   Text(
                     '${exercise.duration} · ${levelLabels[exercise.level]}',

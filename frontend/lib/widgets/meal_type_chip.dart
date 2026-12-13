@@ -34,7 +34,7 @@ class MealTypeChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.surface,
+          color: selected ? AppColors.primary : AppColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
@@ -42,7 +42,7 @@ class MealTypeChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textPrimary,
+            color: selected ? Colors.white : AppColors.textPrimaryOf(context),
           ),
         ),
       ),

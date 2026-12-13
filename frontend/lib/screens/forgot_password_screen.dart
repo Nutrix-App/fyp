@@ -210,11 +210,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          const Text('Reset Password', style: AppTextStyles.heading),
+          Text('Reset Password', style: AppTextStyles.headingOf(context)),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             "Enter your registered email address and we'll send you a one-time code.",
-            style: AppTextStyles.body,
+            style: AppTextStyles.bodyOf(context),
           ),
           const SizedBox(height: 24),
           AppTextField(
@@ -224,7 +224,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             validator: _validateEmail,
-            suffixIcon: const Icon(Icons.mail_outline_rounded, color: AppColors.textMuted, size: 20),
+            suffixIcon: Icon(Icons.mail_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
           ),
           const SizedBox(height: 24),
           ElevatedButton(
@@ -244,14 +244,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           const SizedBox(height: 28),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.verified_user_outlined, size: 15, color: AppColors.textMuted),
+            children: [
+              Icon(Icons.verified_user_outlined, size: 15, color: AppColors.textMutedOf(context)),
               SizedBox(width: 4),
-              Text('Secure', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              Text('Secure', style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context))),
               SizedBox(width: 16),
-              Icon(Icons.support_agent_rounded, size: 15, color: AppColors.textMuted),
+              Icon(Icons.support_agent_rounded, size: 15, color: AppColors.textMutedOf(context)),
               SizedBox(width: 4),
-              Text('24/7 Support', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              Text('24/7 Support', style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context))),
             ],
           ),
         ],
@@ -267,11 +267,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 8),
-          const Text('Enter Code & New Password', style: AppTextStyles.heading),
+          Text('Enter Code & New Password', style: AppTextStyles.headingOf(context)),
           const SizedBox(height: 8),
           Text(
             'We sent a 6-digit code to ${_emailController.text.trim()}. Enter it below with your new password.',
-            style: AppTextStyles.body,
+            style: AppTextStyles.bodyOf(context),
           ),
           const SizedBox(height: 24),
           AppTextField(
@@ -293,7 +293,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             suffixIcon: IconButton(
               icon: Icon(
                 _obscureNewPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                color: AppColors.textMuted,
+                color: AppColors.textMutedOf(context),
                 size: 20,
               ),
               onPressed: () => setState(() => _obscureNewPassword = !_obscureNewPassword),
@@ -310,7 +310,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             suffixIcon: IconButton(
               icon: Icon(
                 _obscureConfirmPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                color: AppColors.textMuted,
+                color: AppColors.textMutedOf(context),
                 size: 20,
               ),
               onPressed: () =>

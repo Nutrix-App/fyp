@@ -31,4 +31,15 @@ class AppTextStyles {
     color: AppColors.textPrimary,
     height: 1.2,
   );
+
+  // Theme-aware versions — the const styles above carry light-mode text
+  // colors, which turn into dark-on-dark text in dark mode.
+  static TextStyle taglineOf(BuildContext context) =>
+      tagline.copyWith(color: AppColors.textSecondaryOf(context));
+
+  static TextStyle bodyOf(BuildContext context) =>
+      body.copyWith(color: AppColors.textSecondaryOf(context));
+
+  static TextStyle headingOf(BuildContext context) =>
+      heading.copyWith(color: AppColors.textPrimaryOf(context));
 }

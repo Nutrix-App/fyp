@@ -129,11 +129,11 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Filter logs', style: AppTextStyles.heading),
+                child: Text('Filter logs', style: AppTextStyles.headingOf(context)),
               ),
             ),
             _FilterOption(label: 'All', selected: _filter == null, onTap: () => Navigator.pop(context, null)),
@@ -219,7 +219,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
             children: [
               const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
               const SizedBox(height: 12),
-              Text(_errorMessage!, textAlign: TextAlign.center, style: AppTextStyles.body),
+              Text(_errorMessage!, textAlign: TextAlign.center, style: AppTextStyles.bodyOf(context)),
               const SizedBox(height: 20),
               ElevatedButton(onPressed: _loadHistory, child: const Text('Retry')),
             ],
@@ -269,7 +269,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Weekly Progress', style: AppTextStyles.heading),
+                    Text('Weekly Progress', style: AppTextStyles.headingOf(context)),
                     const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -277,7 +277,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
                         Expanded(
                           child: Text(
                             'Weekly Average: ${data.weeklyAverageKcal} kcal/day',
-                            style: AppTextStyles.body,
+                            style: AppTextStyles.bodyOf(context),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -377,10 +377,10 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
               ),
               const SizedBox(height: 12),
               if (logs.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Center(
-                    child: Text('No logs match this filter.', style: AppTextStyles.body),
+                    child: Text('No logs match this filter.', style: AppTextStyles.bodyOf(context)),
                   ),
                 )
               else

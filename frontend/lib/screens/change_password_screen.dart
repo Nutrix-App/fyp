@@ -199,9 +199,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Choose a strong new password to keep your account secure.',
-                  style: AppTextStyles.body,
+                  style: AppTextStyles.bodyOf(context),
                 ),
                 const SizedBox(height: 20),
                 AuthErrorBanner(message: _errorMessage),
@@ -212,7 +212,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   obscureText: true,
                   textInputAction: TextInputAction.next,
                   validator: _validateCurrentPassword,
-                  suffixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.textMuted, size: 20),
+                  suffixIcon: Icon(Icons.lock_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
                 ),
                 const SizedBox(height: 16),
                 AppTextField(
@@ -222,7 +222,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   obscureText: true,
                   textInputAction: TextInputAction.next,
                   validator: _validateNewPassword,
-                  suffixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.textMuted, size: 20),
+                  suffixIcon: Icon(Icons.lock_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
                 ),
                 const SizedBox(height: 16),
                 AppTextField(
@@ -232,7 +232,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   obscureText: true,
                   textInputAction: TextInputAction.done,
                   validator: _validateConfirmPassword,
-                  suffixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.textMuted, size: 20),
+                  suffixIcon: Icon(Icons.lock_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
