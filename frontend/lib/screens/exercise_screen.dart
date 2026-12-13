@@ -26,6 +26,7 @@ import 'goal_workouts_screen.dart';
 import 'monthly_plan_screen.dart';
 import 'history_screen.dart';
 import 'profile_screen.dart';
+import '../widgets/exercise_save_feedback.dart';
 
 /// The Exercise tab's hub — a "Home Workout, No Equipment"-style home
 /// screen: challenge packages, a personalized plan (from the user's own
@@ -76,7 +77,7 @@ class ExerciseScreen extends StatelessWidget {
             goal: profile.goal,
           );
     final VoidCallback? onTodayComplete =
-        followMonthly ? () => exerciseProvider.completeMonthlyDay(monthlyNext) : null;
+        followMonthly ? () => saveOrWarn(context, exerciseProvider.completeMonthlyDay(monthlyNext)) : null;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -123,6 +124,15 @@ class ExerciseScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 24),
+
+            if (exerciseProvider.loadError != null) ...[
+              _LoadErrorBanner(
+                message: exerciseProvider.loadError!,
+                loading: exerciseProvider.isLoading,
+                onRetry: exerciseProvider.load,
+              ),
+              const SizedBox(height: 16),
+            ],
 
             // --- Monthly Plan (auto-suggested level) -------------------
             _MonthlyPlanCard(
@@ -292,6 +302,40 @@ class ExerciseScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Shown when saved progress couldn't be loaded — the tab still works,
+/// but without the user's saved challenges/plans until Retry succeeds.
+class _LoadErrorBanner extends StatelessWidget {
+  const _LoadErrorBanner({required this.message, required this.loading, required this.onRetry});
+
+  final String message;
+  final bool loading;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: AppColors.error.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: AppColors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Saved progress not loaded. $message',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textPrimaryOf(context)),
+            ),
+          ),
+          TextButton(onPressed: loading ? null : onRetry, child: const Text('Retry')),
+        ],
       ),
     );
   }

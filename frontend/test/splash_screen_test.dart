@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
@@ -37,6 +38,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       // HomeScreen (a possible Splash destination) eager-loads insights.
       ChangeNotifierProvider(create: (_) => ExerciseProvider()),
+      ChangeNotifierProvider(create: (_) => RemindersProvider()),
       ChangeNotifierProvider(
         create: (_) => InsightsProvider(
           service: fakeInsightsService(insights: const []),

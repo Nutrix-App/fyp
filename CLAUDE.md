@@ -3958,8 +3958,8 @@ Backend **201/201 pass**.
 - [x] **Unused `FoodNutrition` model/collection** — `backend/models/FoodNutrition.js`
       **delete** (2026-12-12, backup zip mein). Atlas ki khaali collection ko
       chheda nahi gaya.
-- [ ] **Reminders sirf local UI-state hain** — koi backend persistence nahi,
-      koi real push-notification scheduling nahi.
+- [x] **Reminders sirf local UI-state hain** — ho gaya (2026-12-13), ab account mein
+      save + phone notification (dekho "Meal Reminders — Backend + Phone Notifications").
 - [ ] **Profile photo local-only** — `ProfileProvider._photoBytes` in-memory,
       app-restart pe chali jati hai. Cloudinary (ya koi image host) confirm +
       backend upload chahiye. `MealLog.imageUrl` bhi abhi populate nahi hota.
@@ -4000,7 +4000,8 @@ Backend **201/201 pass**.
 - [x] **3 flaky `history_screen_test.dart` tests** — ho gaya (2026-12-13), wajah
       PKT vs UTC tareekh thi. (date-dependent) — fix
       karne hain taake suite fully green ho.
-- [ ] **Exercise data local-only** — challenge progress / custom plans
+- [x] **Exercise data local-only** — ho gaya (2026-12-13), ab account mein save hota hai
+      (dekho "Exercise Progress — Backend Mein Save" section). Purani detail: — challenge progress / custom plans
       `ExerciseProvider` in-memory hain, restart pe reset ho jate hain
       (backend persistence nahi).
 - [x] **Dormant code cleanup** — `AnalyzeService` + test/fake, `plate_size*`,
@@ -4467,3 +4468,92 @@ mel nahi khata tha) se dataset theek kiya. Backup pehle liya:
   yehi karta tha).
 - **Tests:** Node **250 pass** (naye: food list search 5, English/language 7);
   Flutter `flutter analyze` clean, **605 pass**; ml_service untouched (120).
+
+## Exercise Progress — Backend Mein Save
+
+**Ho gaya (2026-12-13), abhi commit nahi hua.** User ka faisla: challenges, custom
+plans **aur** 30-din ka Monthly Plan — teeno account (MongoDB) mein save hon, phone
+mein nahi.
+
+- **Backend:** naya `models/ExerciseProgress.js` (ek document per user —
+  `challenges[] {challengeId, startedAt, completedDays}`, `customPlans[] {planId,
+  title, bodyParts, level, durationMinutes, exerciseIds, createdAt}`, `monthlyPlan
+  {level|null, startedAt, completedDays}`). Exercise library khud app mein hi hai,
+  backend sirf ids rakhta hai. `routes/exerciseRoutes.js` (`/api/exercise`, sab
+  `protect`): `GET /progress`, `POST /challenges/:id/start`, `POST
+  /challenges/:id/days/:day` (1-60), `POST /custom-plans` (same planId = replace),
+  `DELETE /custom-plans/:planId` (doosre user ka = 404), `PUT /monthly-plan` (poora
+  plan replace; level light/moderate/heavy/null, days 1-31). Har write poora progress
+  wapas deta hai. `DELETE /api/users/me` ab `ExerciseProgress` bhi delete karta hai.
+- **Flutter:** `models/saved_exercise_progress.dart`, `services/exercise_service.dart`
+  (InsightsService jaisa pattern). `ExerciseProvider({service, tokenStorage})` —
+  **service ke bina sirf memory** (zyadatar widget tests isi tarah chalte hain),
+  `main.dart` real `ExerciseService` + `SecureTokenStorage` deta hai. Har change
+  screen pe turant, phir backend ko; fail ho to **change wapas** aur method `false`
+  deta hai → screens `saveOrWarn()` (`widgets/exercise_save_feedback.dart`) se
+  SnackBar "Couldn't save your progress..." dikhate hain. `load()` Home se
+  (`ensureLoaded()`, session mein ek dafa; `reset()` ke baad dobara). Load ke dauran
+  koi change ho to dobara fetch (`_revision`). Load fail → Exercise tab pe banner +
+  Retry. Custom plan ki koi exercise library se hat jaye to skip.
+- **Purana phone wala Monthly Plan:** pehli `load()` pe agar account mein monthly plan
+  khaali ho aur phone (shared_preferences, purane keys) mein ho, to account mein
+  chala jata hai; account mein pehle se ho to account jeetta hai. Dono surat mein
+  phone ki copy mita di jati hai.
+- **Tests:** Node `tests/exercise.routes.test.js` (12) → **262 pass**. Flutter: naya
+  `test/services/exercise_service_test.dart` (5), `exercise_provider_test.dart` mein
+  "saved to the account" group (10), `exercise_screen_test.dart` mein 3 (load banner
+  + Retry, offline start undo + message, online save), `support/fake_exercise_service.dart`;
+  `monthly_plan_test.dart` ke purane shared_preferences tests hata diye → **621 pass**,
+  `flutter analyze` clean.
+- **Live check (Atlas):** temporary account → saare endpoints → `GET /progress` mein
+  sab wapas aaya → account delete → Atlas mein `ExerciseProgress` 0 documents.
+
+## Meal Reminders — Backend + Phone Notifications
+
+**Ho gaya (2026-12-13), abhi commit nahi hua.** User ka faisla: reminders account
+mein save hon **aur** phone pe notification bajay; naye account ko 4 reminders
+milein, **sab OFF**.
+
+- **Backend:** `models/ReminderList.js` (ek document per user, `reminders[]
+  {mealType breakfast/lunch/dinner/snack, hour 0-23, minute 0-59, enabled}`,
+  zyada se zyada 20). `routes/reminderRoutes.js` (`/api/reminders`, sab `protect`):
+  `GET /` (pehli dafa defaults bana deta hai — breakfast 8:30, lunch 13:00, snack
+  16:00, dinner 19:30, sab off), `POST /` (naya reminder, default ON, `createdId`
+  wapas), `PATCH /:id` (enabled/hour/minute), `DELETE /:id` (doosre user ka = 404).
+  Har jawab poori list, time ke hisaab se sorted. `DELETE /api/users/me` ab
+  `ReminderList` bhi delete karta hai. NutriBot ka `APP_FEATURES_KNOWLEDGE` bhi
+  reminders batata hai.
+- **Notifications:** `flutter_local_notifications` 20.1.0 + `timezone` +
+  `flutter_timezone`. `services/reminder_notifications.dart` — interface
+  `ReminderNotifications` + `LocalReminderNotifications` (sirf Android/iOS; web/desktop
+  pe kuch nahi karta). Har change ke baad saari notifications cancel kar ke har ON
+  reminder ki ek **daily** notification ("Time for lunch" / "Log your lunch in NutriX
+  to stay on track.") lagti hai — `inexactAllowWhileIdle`, is liye exact-alarm
+  permission nahi chahiye, lekin Android kuch minute late de sakta hai. Phone ka
+  timezone na mile to `Asia/Karachi`. Permission sirf tab maangi jaati hai jab user
+  koi reminder ON kare (ya naya add kare).
+  - Android: `build.gradle.kts` mein core library desugaring (`desugar_jdk_libs
+    2.1.4`), `AndroidManifest.xml` mein `RECEIVE_BOOT_COMPLETED` + plugin ke 2
+    receivers (phone restart ke baad reminders wapas lag jaate hain).
+  - iOS: `AppDelegate.swift` mein `UNUserNotificationCenter` delegate — **sirf
+    config, test nahi hua** (Mac nahi).
+- **Flutter:** `MealReminder` ab `{id, mealType, hour, minute, enabled}` (+ `name`,
+  `icon`, `timeLabel` getters); `services/reminder_service.dart`;
+  `providers/reminders_provider.dart` (ExerciseProvider jaisa: service ke bina sirf
+  memory, 4 default off reminders se). Change screen pe turant, save fail ho to
+  wapas + SnackBar "Couldn't save your reminder...". Save ho gaya lekin phone ne
+  notifications block ki hon to SnackBar "Reminder saved, but notifications are off
+  for NutriX...". Home pe `ensureLoaded()` (is se har app-start pe phone ki
+  notifications account se dobara lagti hain), Reminders screen pe bhi. Load fail →
+  banner + Retry. Sign-out / Delete Account → `reset()` list saaf + saari
+  notifications cancel. Reminders ab `UserProfile`/`ProfileProvider` mein nahi.
+  Label "Snacks" ab "Snack" (backend enum `snack`).
+- **Tests:** Node `tests/reminders.routes.test.js` (9) → **271 pass**. Flutter:
+  `reminders_screen_test.dart` rewrite (14), `reminders_provider_test.dart` (11),
+  `services/reminder_service_test.dart` (5), `support/fake_reminder_service.dart`
+  (fake backend + fake notifications); Home tak jaane wale test wrappers mein
+  `RemindersProvider()` → **644 pass**, `flutter analyze` clean.
+- **Live check (Atlas):** temporary account → GET (4 off defaults) → PATCH → POST →
+  DELETE → account delete → 401, aur Atlas mein bina user wale `ReminderList` 0.
+- **Real phone pe notification abhi test nahi hui** — emulator/phone pe check karna
+  baaki (D items).

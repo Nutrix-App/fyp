@@ -4,14 +4,19 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/screens/reminders_screen.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
 
+import 'support/fake_reminder_service.dart';
+import 'support/fake_token_storage.dart';
+
 void main() {
-  Widget wrapPushed() => MultiProvider(
+  Widget wrapPushed(RemindersProvider reminders) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider.value(value: reminders),
     ],
     child: MaterialApp(
       home: Builder(
@@ -29,45 +34,43 @@ void main() {
     ),
   );
 
-  Future<void> pumpAndOpen(WidgetTester tester) async {
+  Future<void> pumpAndOpen(WidgetTester tester, [RemindersProvider? reminders]) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrapPushed());
+    await tester.pumpWidget(wrapPushed(reminders ?? RemindersProvider()));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows all four meal reminders with initial toggle states', (tester) async {
+  List<bool> switchValues(WidgetTester tester) =>
+      tester.widgetList<Switch>(find.byType(Switch)).map((s) => s.value).toList();
+
+  testWidgets('shows the 4 default meal reminders, sorted by time and all off', (tester) async {
     await pumpAndOpen(tester);
 
     expect(find.text('Breakfast'), findsOneWidget);
     expect(find.text('08:30 AM'), findsOneWidget);
     expect(find.text('Lunch'), findsOneWidget);
     expect(find.text('01:00 PM'), findsOneWidget);
+    expect(find.text('Snack'), findsOneWidget);
+    expect(find.text('04:00 PM'), findsOneWidget);
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('07:30 PM'), findsOneWidget);
-    expect(find.text('Snacks'), findsOneWidget);
-    expect(find.text('04:00 PM'), findsOneWidget);
     expect(find.text('Smart Tracking'), findsOneWidget);
 
-    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-    expect(switches.length, 4);
-    expect(switches[0].value, isTrue); // Breakfast
-    expect(switches[3].value, isFalse); // Snacks
+    expect(switchValues(tester), [false, false, false, false]);
+    expect(tester.getTopLeft(find.text('Lunch')).dy, lessThan(tester.getTopLeft(find.text('Snack')).dy));
   });
 
   testWidgets('toggling a reminder updates its state', (tester) async {
     await pumpAndOpen(tester);
 
-    final snacksSwitch = find.byType(Switch).last;
-    expect(tester.widget<Switch>(snacksSwitch).value, isFalse);
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
 
-    await tester.tap(snacksSwitch);
-    await tester.pump();
-
-    expect(tester.widget<Switch>(find.byType(Switch).last).value, isTrue);
+    expect(switchValues(tester).first, isTrue);
   });
 
   testWidgets('back arrow pops the screen', (tester) async {
@@ -96,31 +99,24 @@ void main() {
 
     expect(find.text('MEAL TYPE'), findsOneWidget);
     expect(find.text('TIME'), findsOneWidget);
-    expect(find.text('Breakfast').last, findsOneWidget); // chip, in addition to the list entry
-    expect(find.text('Lunch').last, findsOneWidget);
-    expect(find.text('Dinner').last, findsOneWidget);
-    expect(find.text('Snacks').last, findsOneWidget);
+    expect(find.text('Breakfast'), findsNWidgets(2)); // chip + list entry
+    expect(find.text('Snack'), findsNWidgets(2));
     expect(find.text('08:00 AM'), findsOneWidget); // default time
     expect(find.text('Add'), findsOneWidget);
   });
 
-  testWidgets('submitting with default values adds a new Breakfast reminder', (tester) async {
+  testWidgets('submitting with default values adds a new Breakfast reminder, turned on', (tester) async {
     await pumpAndOpen(tester);
-
-    expect(find.text('Breakfast'), findsOneWidget);
 
     await tester.tap(find.text('Add Reminder'));
     await tester.pumpAndSettle();
-
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 
     expect(find.text('Breakfast'), findsNWidgets(2));
     expect(find.text('08:00 AM'), findsOneWidget);
-
-    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-    expect(switches.length, 5);
-    expect(switches.last.value, isTrue); // new reminders default to enabled
+    // 08:00 sorts before 08:30, so the new one is first.
+    expect(switchValues(tester), [true, false, false, false, false]);
   });
 
   testWidgets('selecting a different meal type before adding uses that type', (tester) async {
@@ -128,14 +124,115 @@ void main() {
 
     await tester.tap(find.text('Add Reminder'));
     await tester.pumpAndSettle();
-
     await tester.tap(find.text('Lunch').last);
     await tester.pump();
-
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 
     expect(find.text('Lunch'), findsNWidgets(2));
     expect(find.text('08:00 AM'), findsOneWidget);
+  });
+
+  group('saved to the account', () {
+    late FakeReminderService server;
+    late FakeReminderNotifications phone;
+    late RemindersProvider reminders;
+
+    setUp(() {
+      server = FakeReminderService();
+      phone = FakeReminderNotifications();
+      reminders = RemindersProvider(
+        service: server,
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        notifications: phone,
+      );
+    });
+
+    testWidgets('loads the reminders from the backend when opened', (tester) async {
+      await pumpAndOpen(tester, reminders);
+
+      expect(server.reads, 1);
+      expect(find.text('Dinner'), findsOneWidget);
+      expect(switchValues(tester), [false, false, false, false]);
+      expect(phone.scheduled, isEmpty);
+    });
+
+    testWidgets('turning one on saves it and schedules a phone notification', (tester) async {
+      await pumpAndOpen(tester, reminders);
+
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+
+      expect(server.saved.firstWhere((r) => r.mealType == 'breakfast').enabled, isTrue);
+      expect(phone.permissionRequests, 1);
+      expect(phone.scheduled!.map((r) => r.mealType), ['breakfast']);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('offline: the switch goes back and a message is shown', (tester) async {
+      await pumpAndOpen(tester, reminders);
+      server.failWrites = true;
+
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+
+      expect(switchValues(tester).first, isFalse);
+      expect(find.text(reminderSaveFailedMessage), findsOneWidget);
+      expect(phone.scheduled, isEmpty);
+    });
+
+    testWidgets('notifications blocked on the phone: saved, but the user is told', (tester) async {
+      phone.permissionGranted = false;
+      await pumpAndOpen(tester, reminders);
+
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+
+      expect(switchValues(tester).first, isTrue);
+      expect(find.text(notificationsBlockedMessage), findsOneWidget);
+    });
+
+    testWidgets('adding a reminder saves it on the account', (tester) async {
+      await pumpAndOpen(tester, reminders);
+
+      await tester.tap(find.text('Add Reminder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dinner').last);
+      await tester.pump();
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+
+      expect(server.saved.length, 5);
+      expect(server.saved.last.mealType, 'dinner');
+      expect(server.saved.last.enabled, isTrue);
+      expect(phone.scheduled!.single.hour, 8);
+    });
+
+    testWidgets('swipe-to-delete removes it from the account', (tester) async {
+      await pumpAndOpen(tester, reminders);
+
+      await tester.drag(find.text('Lunch'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Lunch'), findsNothing);
+      expect(server.saved.any((r) => r.mealType == 'lunch'), isFalse);
+    });
+
+    testWidgets('load failure shows a banner, and Retry loads them', (tester) async {
+      server.failReads = true;
+      await pumpAndOpen(tester, reminders);
+
+      expect(find.textContaining('Reminders not loaded.'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
+
+      server.failReads = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Reminders not loaded.'), findsNothing);
+      expect(find.byType(Switch), findsNWidgets(4));
+    });
   });
 }

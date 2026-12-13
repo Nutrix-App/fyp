@@ -1,7 +1,3 @@
-import 'package:flutter/material.dart';
-
-import 'meal_reminder.dart';
-
 class UserProfile {
   const UserProfile({
     required this.name,
@@ -16,7 +12,6 @@ class UserProfile {
     required this.useCustomCalorieGoal,
     this.customCalorieGoalKcal,
     required this.darkTheme,
-    required this.reminders,
   });
 
   final String name;
@@ -37,7 +32,6 @@ class UserProfile {
   final double? customCalorieGoalKcal;
 
   final bool darkTheme;
-  final List<MealReminder> reminders;
 
   UserProfile copyWith({
     String? name,
@@ -53,7 +47,6 @@ class UserProfile {
     double? customCalorieGoalKcal,
     bool clearCustomCalorieGoal = false,
     bool? darkTheme,
-    List<MealReminder>? reminders,
   }) {
     return UserProfile(
       name: name ?? this.name,
@@ -70,7 +63,6 @@ class UserProfile {
           ? null
           : (customCalorieGoalKcal ?? this.customCalorieGoalKcal),
       darkTheme: darkTheme ?? this.darkTheme,
-      reminders: reminders ?? this.reminders,
     );
   }
 
@@ -90,12 +82,6 @@ class UserProfile {
       useCustomCalorieGoal: false,
       customCalorieGoalKcal: null,
       darkTheme: false,
-      reminders: [
-        MealReminder(id: 'breakfast', name: 'Breakfast', time: '08:30 AM', icon: Icons.wb_sunny_rounded, enabled: true),
-        MealReminder(id: 'lunch', name: 'Lunch', time: '01:00 PM', icon: Icons.lunch_dining_rounded, enabled: true),
-        MealReminder(id: 'dinner', name: 'Dinner', time: '07:30 PM', icon: Icons.dinner_dining_rounded, enabled: true),
-        MealReminder(id: 'snacks', name: 'Snacks', time: '04:00 PM', icon: Icons.icecream_rounded, enabled: false),
-      ],
     );
   }
 }

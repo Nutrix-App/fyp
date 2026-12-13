@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import '../providers/dashboard_provider.dart';
 import '../providers/exercise_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/reminders_provider.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
@@ -137,6 +140,7 @@ class ProfileScreen extends StatelessWidget {
       context.read<HistoryProvider>().reset();
       context.read<ChatProvider>().reset();
       context.read<ExerciseProvider>().reset();
+      unawaited(context.read<RemindersProvider>().reset());
       chatBubbleVisible.value = false;
 
       Navigator.of(context).pushAndRemoveUntil(
@@ -170,6 +174,7 @@ class ProfileScreen extends StatelessWidget {
 
     context.read<ChatProvider>().reset();
     context.read<ExerciseProvider>().reset();
+    unawaited(context.read<RemindersProvider>().reset());
     chatBubbleVisible.value = false;
 
     Navigator.of(context).pushAndRemoveUntil(

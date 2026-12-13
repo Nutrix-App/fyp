@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/meal_reminder.dart';
 import '../models/user_profile.dart';
 import '../services/user_service.dart';
 
@@ -117,36 +116,6 @@ class ProfileProvider extends ChangeNotifier {
     SharedPreferences.getInstance()
         .then((prefs) => prefs.setBool(_kDarkThemePrefsKey, value))
         .catchError((_) => false);
-  }
-
-  void setReminderEnabled(String id, bool value) {
-    _profile = _profile.copyWith(
-      reminders: [
-        for (final reminder in _profile.reminders)
-          if (reminder.id == id) reminder.copyWith(enabled: value) else reminder,
-      ],
-    );
-    notifyListeners();
-  }
-
-  /// Adds a new reminder to the end of the list — used by Reminders'
-  /// "Add Reminder" sheet. Multiple reminders can share the same meal-type
-  /// name (e.g. two separate Breakfast reminders), since they're keyed by
-  /// [MealReminder.id], not name.
-  void addReminder(MealReminder reminder) {
-    _profile = _profile.copyWith(reminders: [..._profile.reminders, reminder]);
-    notifyListeners();
-  }
-
-  /// Removes a reminder by id — used by Reminders' swipe-to-delete.
-  void removeReminder(String id) {
-    _profile = _profile.copyWith(
-      reminders: [
-        for (final reminder in _profile.reminders)
-          if (reminder.id != id) reminder,
-      ],
-    );
-    notifyListeners();
   }
 
   /// Wipes back to placeholder data — called on account deletion so a

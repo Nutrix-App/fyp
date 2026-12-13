@@ -15,6 +15,7 @@ import 'exercise_screen.dart';
 import 'history_screen.dart';
 import 'plan_day_screen.dart';
 import 'profile_screen.dart';
+import '../widgets/exercise_save_feedback.dart';
 
 /// The 30-day monthly plan. The app suggests Light / Moderate / Heavy from
 /// the user's weight, height, age and activity level, and the user can pick
@@ -74,7 +75,8 @@ class MonthlyPlanScreen extends StatelessWidget {
       );
       if (ok != true) return;
     }
-    provider.chooseMonthlyLevel(newChoice);
+    if (!context.mounted) return;
+    await saveOrWarn(context, provider.chooseMonthlyLevel(newChoice));
   }
 
   @override
@@ -131,10 +133,10 @@ class MonthlyPlanScreen extends StatelessWidget {
               done: done,
               onPrimary: () {
                 if (done) {
-                  provider.restartMonthlyPlan();
+                  saveOrWarn(context, provider.restartMonthlyPlan());
                   return;
                 }
-                if (!provider.monthlyStarted) provider.startMonthlyPlan();
+                if (!provider.monthlyStarted) saveOrWarn(context, provider.startMonthlyPlan());
                 _openDay(context, view.days[next - 1], view.level);
               },
             ),
@@ -195,7 +197,7 @@ class MonthlyPlanScreen extends StatelessWidget {
                         ],
                       ),
                     );
-                    if (ok == true) provider.restartMonthlyPlan();
+                    if (ok == true && context.mounted) await saveOrWarn(context, provider.restartMonthlyPlan());
                   },
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
                   label: const Text('Restart plan'),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
@@ -34,6 +35,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => ExerciseProvider()),
+      ChangeNotifierProvider(create: (_) => RemindersProvider()),
       // Home eager-loads insights for its dashboard section — keep it
       // empty so that section stays hidden and doesn't affect nav asserts.
       ChangeNotifierProvider(

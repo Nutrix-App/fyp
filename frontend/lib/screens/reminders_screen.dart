@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/meal_reminder.dart';
 import '../providers/profile_provider.dart';
+import '../providers/reminders_provider.dart';
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
@@ -11,30 +12,51 @@ import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
+import '../widgets/meal_type_chip.dart' show kMealTypeLabels;
 import 'exercise_screen.dart';
 
-// Meal-type -> icon, matching the dummy reminders' existing icon choices.
-const _mealTypeIcons = {
-  'Breakfast': Icons.wb_sunny_rounded,
-  'Lunch': Icons.lunch_dining_rounded,
-  'Dinner': Icons.dinner_dining_rounded,
-  'Snacks': Icons.icecream_rounded,
-};
+const reminderSaveFailedMessage = "Couldn't save your reminder. Check your internet and try again.";
+const notificationsBlockedMessage =
+    'Reminder saved, but notifications are off for NutriX. Turn them on in your phone settings.';
 
-String _formatTimeOfDay(TimeOfDay time) {
-  final hour12 = (time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod).toString().padLeft(2, '0');
-  final minute = time.minute.toString().padLeft(2, '0');
-  final period = time.period == DayPeriod.am ? 'AM' : 'PM';
-  return '$hour12:$minute $period';
+/// Shows a SnackBar when a reminder change wasn't saved, or saved but the
+/// phone blocks notifications.
+Future<void> _reportSave(BuildContext context, Future<ReminderSaveResult> change) async {
+  final result = await change;
+  if (!context.mounted || result == ReminderSaveResult.saved) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(result == ReminderSaveResult.failed ? reminderSaveFailedMessage : notificationsBlockedMessage),
+      ),
+    );
 }
 
-class RemindersScreen extends StatelessWidget {
+class RemindersScreen extends StatefulWidget {
   const RemindersScreen({super.key, this.mealService, this.tokenStorage});
 
   /// Forwarded to History (which eager-fetches on open), same reasoning
   /// as HomeScreen's own DI chain — not used by Reminders itself.
   final MealService? mealService;
   final TokenStorage? tokenStorage;
+
+  @override
+  State<RemindersScreen> createState() => _RemindersScreenState();
+}
+
+class _RemindersScreenState extends State<RemindersScreen> {
+  MealService? get mealService => widget.mealService;
+  TokenStorage? get tokenStorage => widget.tokenStorage;
+
+  @override
+  void initState() {
+    super.initState();
+    // Normally already loaded from Home; fetch here if it wasn't.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<RemindersProvider>().ensureLoaded();
+    });
+  }
 
   void _push(BuildContext context, Widget screen) {
     Navigator.of(context).push(
@@ -47,8 +69,8 @@ class RemindersScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _openAddReminderSheet(BuildContext context, ProfileProvider provider) async {
-    var selectedMealType = 'Breakfast';
+  Future<void> _openAddReminderSheet(BuildContext context) async {
+    var selectedMealType = 'breakfast';
     var selectedTime = const TimeOfDay(hour: 8, minute: 0);
 
     final result = await showModalBottomSheet<(String, TimeOfDay)>(
@@ -84,9 +106,9 @@ class RemindersScreen extends StatelessWidget {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        for (final mealType in _mealTypeIcons.keys)
+                        for (final mealType in kMealTypeLabels.keys)
                           _MealTypeChip(
-                            label: mealType,
+                            label: kMealTypeLabels[mealType]!,
                             selected: selectedMealType == mealType,
                             onTap: () => setSheetState(() => selectedMealType = mealType),
                           ),
@@ -128,7 +150,7 @@ class RemindersScreen extends StatelessWidget {
                             ),
                             const SizedBox(width: 10),
                             Text(
-                              _formatTimeOfDay(selectedTime),
+                              formatReminderTime(selectedTime.hour, selectedTime.minute),
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
@@ -156,14 +178,9 @@ class RemindersScreen extends StatelessWidget {
 
     if (result == null || !context.mounted) return;
     final (mealType, time) = result;
-    provider.addReminder(
-      MealReminder(
-        id: '${mealType}_${DateTime.now().microsecondsSinceEpoch}',
-        name: mealType,
-        time: _formatTimeOfDay(time),
-        icon: _mealTypeIcons[mealType]!,
-        enabled: true,
-      ),
+    await _reportSave(
+      context,
+      context.read<RemindersProvider>().add(mealType: mealType, hour: time.hour, minute: time.minute),
     );
   }
 
@@ -171,6 +188,7 @@ class RemindersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<ProfileProvider>();
     final profile = provider.profile;
+    final reminders = context.watch<RemindersProvider>();
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -237,7 +255,7 @@ class RemindersScreen extends StatelessWidget {
                     ),
                   ),
                   InkWell(
-                    onTap: () => _openAddReminderSheet(context, provider),
+                    onTap: () => _openAddReminderSheet(context),
                     borderRadius: BorderRadius.circular(8),
                     child: const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -260,7 +278,14 @@ class RemindersScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              for (final reminder in profile.reminders) ...[
+              if (reminders.loadError != null)
+                _LoadErrorCard(message: reminders.loadError!, onRetry: reminders.load)
+              else if (reminders.isLoading && reminders.reminders.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              for (final reminder in reminders.reminders) ...[
                 Dismissible(
                   key: ValueKey(reminder.id),
                   direction: DismissDirection.endToStart,
@@ -268,7 +293,7 @@ class RemindersScreen extends StatelessWidget {
                     context: context,
                     builder: (dialogContext) => AlertDialog(
                       title: const Text('Delete Reminder'),
-                      content: Text('Remove the ${reminder.name} reminder at ${reminder.time}?'),
+                      content: Text('Remove the ${reminder.name} reminder at ${reminder.timeLabel}?'),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -281,7 +306,7 @@ class RemindersScreen extends StatelessWidget {
                       ],
                     ),
                   ).then((confirmed) => confirmed ?? false),
-                  onDismissed: (_) => provider.removeReminder(reminder.id),
+                  onDismissed: (_) => _reportSave(context, reminders.remove(reminder.id)),
                   background: Container(
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -331,7 +356,7 @@ class RemindersScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                reminder.time,
+                                reminder.timeLabel,
                                 style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                               ),
                             ],
@@ -339,7 +364,7 @@ class RemindersScreen extends StatelessWidget {
                         ),
                         Switch(
                           value: reminder.enabled,
-                          onChanged: (value) => provider.setReminderEnabled(reminder.id, value),
+                          onChanged: (value) => _reportSave(context, reminders.setEnabled(reminder.id, value)),
                         ),
                       ],
                     ),
@@ -398,6 +423,38 @@ class RemindersScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LoadErrorCard extends StatelessWidget {
+  const _LoadErrorCard({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.error.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: AppColors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Reminders not loaded. $message',
+              style: TextStyle(fontSize: 13, color: AppColors.textPrimaryOf(context)),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
       ),
     );
   }

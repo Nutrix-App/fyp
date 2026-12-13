@@ -10,6 +10,7 @@ import '../utils/monthly_plan.dart';
 import '../widgets/exercise_list_tile.dart';
 import 'exercise_detail_screen.dart';
 import 'workout_timer_screen.dart';
+import '../widgets/exercise_save_feedback.dart';
 
 /// One day of the 30-day monthly plan: exactly which exercises to do, how
 /// long (sets x time, minutes) and roughly how many calories for this
@@ -40,7 +41,7 @@ class PlanDayScreen extends StatelessWidget {
           builder: (_) => WorkoutTimerScreen(
             queue: day.exercises,
             level: level.exerciseLevel,
-            onComplete: () => provider.completeMonthlyDay(day.day),
+            onComplete: () => saveOrWarn(context, provider.completeMonthlyDay(day.day)),
           ),
         ),
       );

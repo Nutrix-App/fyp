@@ -9,6 +9,7 @@ import '../theme/app_text_styles.dart';
 import '../utils/exercise_personalization.dart';
 import '../widgets/exercise_list_tile.dart';
 import 'exercise_detail_screen.dart';
+import '../widgets/exercise_save_feedback.dart';
 
 const _durationOptions = [10, 20, 30, 45];
 
@@ -168,8 +169,9 @@ class _CustomPlanBuilderScreenState extends State<CustomPlanBuilderScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () {
-                      exerciseProvider.saveCustomPlan(
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final saved = await saveOrWarn(context, exerciseProvider.saveCustomPlan(
                         CustomPlan(
                           id: DateTime.now().microsecondsSinceEpoch.toString(),
                           title:
@@ -180,10 +182,10 @@ class _CustomPlanBuilderScreenState extends State<CustomPlanBuilderScreen> {
                           exercises: _generated!,
                           createdAt: DateTime.now(),
                         ),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Plan saved')),
-                      );
+                      ));
+                      if (saved) {
+                        messenger.showSnackBar(const SnackBar(content: Text('Plan saved')));
+                      }
                     },
                     child: const Text('Save Plan'),
                   ),

@@ -9,6 +9,7 @@ import '../providers/exercise_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/insights_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/reminders_provider.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
@@ -154,6 +155,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       // resolves; no need to block the dashboard render on it. Re-runs on
       // didPopNext too, so logging a meal refreshes the insights.
       unawaited(context.read<InsightsProvider>().load());
+      // Exercise progress (challenges, custom plans, monthly plan) — once
+      // per session; it only changes when the user changes it.
+      unawaited(context.read<ExerciseProvider>().ensureLoaded());
+      // Also re-schedules the phone's reminder notifications from the account.
+      unawaited(context.read<RemindersProvider>().ensureLoaded());
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);

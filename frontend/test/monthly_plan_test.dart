@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/utils/monthly_plan.dart';
@@ -201,36 +200,8 @@ void main() {
     });
   });
 
-  group('persistence', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
-
-    test('progress and level survive an app restart', () async {
-      final a = ExerciseProvider();
-      a.chooseMonthlyLevel(PlanLevel.heavy);
-      a.completeMonthlyDay(1);
-      a.completeMonthlyDay(2);
-      await pumpEventQueue();
-
-      final b = ExerciseProvider();
-      await b.loadPersistedMonthlyPlan();
-      expect(b.chosenLevel, PlanLevel.heavy);
-      expect(b.monthlyStarted, isTrue);
-      expect(b.monthlyCompleted, {1, 2});
-    });
-
-    test('reset (sign-out) also clears what was saved', () async {
-      final a = ExerciseProvider();
-      a.completeMonthlyDay(1);
-      await pumpEventQueue();
-      a.reset();
-      await pumpEventQueue();
-
-      final b = ExerciseProvider();
-      await b.loadPersistedMonthlyPlan();
-      expect(b.monthlyStarted, isFalse);
-      expect(b.monthlyCompleted, isEmpty);
-    });
-
+  group('monthly progress', () {
+    // Saving to the account is tested in exercise_provider_test.dart.
     test('completing a day starts the plan automatically', () {
       final p = ExerciseProvider();
       p.completeMonthlyDay(1);

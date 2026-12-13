@@ -1,0 +1,211 @@
+import 'package:flutter/foundation.dart';
+
+import '../models/meal_reminder.dart';
+import '../services/auth_service.dart' show AuthException;
+import '../services/reminder_notifications.dart';
+import '../services/reminder_service.dart';
+import '../services/token_storage.dart';
+
+/// What happened when a reminder was changed.
+enum ReminderSaveResult {
+  saved,
+
+  /// Not saved (offline, server error). The change was undone on screen.
+  failed,
+
+  /// Saved, but the phone blocks NutriX notifications, so it won't ring.
+  savedButNotificationsBlocked,
+}
+
+/// Meal reminders, saved on the account (`/api/reminders`) and shown as
+/// daily phone notifications.
+///
+/// Without a [ReminderService] it works only in memory, starting from the
+/// same 4 reminders (all OFF) a new account gets — widget tests that don't
+/// care about reminders use it that way.
+///
+/// Changes show on screen at once; if saving fails they are undone and the
+/// method returns [ReminderSaveResult.failed] so the screen can say so.
+/// After every successful change the phone's notifications are rebuilt.
+///
+/// [reset] (sign-out / account deletion) clears the list and cancels every
+/// scheduled notification.
+class RemindersProvider extends ChangeNotifier {
+  RemindersProvider({ReminderService? service, TokenStorage? tokenStorage, ReminderNotifications? notifications})
+    : _service = service,
+      _tokenStorage = tokenStorage ?? (service == null ? null : SecureTokenStorage()),
+      _notifications = notifications {
+    if (service == null) _reminders.addAll(defaultMealReminders);
+  }
+
+  final ReminderService? _service;
+  final TokenStorage? _tokenStorage;
+  final ReminderNotifications? _notifications;
+
+  final List<MealReminder> _reminders = [];
+  List<MealReminder> get reminders => List.unmodifiable(_reminders);
+
+  bool _loaded = false;
+  bool _isLoading = false;
+  String? _loadError;
+  bool get isLoading => _isLoading;
+  String? get loadError => _loadError;
+
+  // Bumped by every change, so a load that started before a change knows
+  // its answer may be stale and fetches again.
+  int _revision = 0;
+  int _localIds = 0;
+
+  Future<String> _token() async {
+    final token = await _tokenStorage!.readToken();
+    if (token == null) throw const AuthException('Please log in again.');
+    return token;
+  }
+
+  Future<void> load() async {
+    final service = _service;
+    if (service == null) return;
+    _isLoading = true;
+    _loadError = null;
+    notifyListeners();
+    try {
+      final token = await _token();
+      List<MealReminder> saved;
+      var attempts = 0;
+      do {
+        final revisionAtStart = _revision;
+        saved = await service.getReminders(token: token);
+        attempts += 1;
+        if (revisionAtStart == _revision) break;
+      } while (attempts < 2);
+      _replaceAll(saved);
+      _loaded = true;
+      await _reschedule();
+    } on AuthException catch (e) {
+      _loadError = e.message;
+    } catch (_) {
+      _loadError = 'Could not load your reminders. Please try again.';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Fetch only if nothing has been loaded yet this session.
+  Future<void> ensureLoaded() {
+    if (_loaded || _isLoading || _service == null) return Future<void>.value();
+    return load();
+  }
+
+  void _replaceAll(List<MealReminder> list) {
+    _reminders
+      ..clear()
+      ..addAll(list);
+  }
+
+  void _sort() => _reminders.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
+
+  /// Rebuilds the phone's notifications. A failure here never undoes a save.
+  Future<void> _reschedule() async {
+    try {
+      await _notifications?.scheduleAll(reminders);
+    } catch (e) {
+      debugPrint('Could not schedule reminder notifications: $e');
+    }
+  }
+
+  Future<bool> _askPermission() async {
+    try {
+      return await _notifications?.requestPermission() ?? true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Saves one change. [undo] puts the screen back if saving fails.
+  Future<ReminderSaveResult> _save(
+    Future<List<MealReminder>> Function(ReminderService service, String token) send,
+    VoidCallback undo, {
+    bool needsPermission = false,
+  }) async {
+    _revision += 1;
+    notifyListeners();
+    final service = _service;
+    if (service != null) {
+      try {
+        _replaceAll(await send(service, await _token()));
+        notifyListeners();
+      } catch (_) {
+        undo();
+        notifyListeners();
+        return ReminderSaveResult.failed;
+      }
+    }
+    final allowed = needsPermission ? await _askPermission() : true;
+    await _reschedule();
+    return allowed ? ReminderSaveResult.saved : ReminderSaveResult.savedButNotificationsBlocked;
+  }
+
+  /// Adds a reminder (turned on) and returns how it went.
+  Future<ReminderSaveResult> add({required String mealType, required int hour, required int minute}) {
+    final temp = MealReminder(
+      id: 'local-${_localIds++}',
+      mealType: mealType,
+      hour: hour,
+      minute: minute,
+      enabled: true,
+    );
+    _reminders.add(temp);
+    _sort();
+    return _save(
+      (service, token) async =>
+          (await service.addReminder(token: token, mealType: mealType, hour: hour, minute: minute)).reminders,
+      () => _reminders.removeWhere((r) => r.id == temp.id),
+      needsPermission: true,
+    );
+  }
+
+  Future<ReminderSaveResult> setEnabled(String id, bool enabled) {
+    final index = _reminders.indexWhere((r) => r.id == id);
+    if (index < 0) return Future.value(ReminderSaveResult.failed);
+    final before = _reminders[index];
+    _reminders[index] = before.copyWith(enabled: enabled);
+    return _save(
+      (service, token) => service.setEnabled(token: token, id: id, enabled: enabled),
+      () {
+        final i = _reminders.indexWhere((r) => r.id == id);
+        if (i >= 0) _reminders[i] = before;
+      },
+      needsPermission: enabled,
+    );
+  }
+
+  Future<ReminderSaveResult> remove(String id) {
+    final index = _reminders.indexWhere((r) => r.id == id);
+    if (index < 0) return Future.value(ReminderSaveResult.failed);
+    final removed = _reminders.removeAt(index);
+    return _save(
+      (service, token) => service.deleteReminder(token: token, id: id),
+      () {
+        _reminders.add(removed);
+        _sort();
+      },
+    );
+  }
+
+  /// Sign-out / account deletion: forget this user's reminders and stop
+  /// their notifications on this phone.
+  Future<void> reset() async {
+    _reminders.clear();
+    if (_service == null) _reminders.addAll(defaultMealReminders);
+    _loaded = false;
+    _loadError = null;
+    _revision += 1;
+    notifyListeners();
+    try {
+      await _notifications?.cancelAll();
+    } catch (e) {
+      debugPrint('Could not cancel reminder notifications: $e');
+    }
+  }
+}

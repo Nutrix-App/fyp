@@ -8,7 +8,12 @@ import 'providers/exercise_provider.dart';
 import 'providers/history_provider.dart';
 import 'providers/insights_provider.dart';
 import 'providers/profile_provider.dart';
+import 'providers/reminders_provider.dart';
 import 'screens/splash_screen.dart';
+import 'services/exercise_service.dart';
+import 'services/reminder_notifications.dart';
+import 'services/reminder_service.dart';
+import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
 import 'widgets/floating_chat_bubble.dart';
 
@@ -27,7 +32,18 @@ class NutriXApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
         ChangeNotifierProvider(create: (_) => InsightsProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => ExerciseProvider()..loadPersistedMonthlyPlan()),
+        // Saved to the account (/api/exercise); loaded once Home opens.
+        ChangeNotifierProvider(
+          create: (_) => ExerciseProvider(service: ExerciseService(), tokenStorage: SecureTokenStorage()),
+        ),
+        // Saved to the account (/api/reminders) + daily phone notifications.
+        ChangeNotifierProvider(
+          create: (_) => RemindersProvider(
+            service: ReminderService(),
+            tokenStorage: SecureTokenStorage(),
+            notifications: LocalReminderNotifications(),
+          ),
+        ),
         ChangeNotifierProvider(
           create: (_) => ProfileProvider()..loadPersistedTheme(),
         ),

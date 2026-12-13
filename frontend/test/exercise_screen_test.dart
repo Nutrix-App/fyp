@@ -3,10 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/exercise_provider.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/data/exercise_data.dart';
+import 'package:nutrix/screens/challenge_detail_screen.dart';
 import 'package:nutrix/screens/exercise_screen.dart';
+import 'package:nutrix/widgets/exercise_save_feedback.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
+
+import 'support/fake_exercise_service.dart';
+import 'support/fake_token_storage.dart';
 
 void main() {
   Widget wrap() => MultiProvider(
@@ -14,6 +21,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => ExerciseProvider()),
+      ChangeNotifierProvider(create: (_) => RemindersProvider()),
     ],
     child: const MaterialApp(home: ExerciseScreen()),
   );
@@ -108,5 +116,63 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
+  });
+
+  group('saved progress (backend)', () {
+    late FakeExerciseService server;
+    late ExerciseProvider exercise;
+
+    setUp(() {
+      server = FakeExerciseService();
+      exercise = ExerciseProvider(service: server, tokenStorage: FakeTokenStorage()..savedToken = 't');
+    });
+
+    Widget wrapWith(Widget home) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => HistoryProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider.value(value: exercise),
+      ],
+      child: MaterialApp(home: home),
+    );
+
+    testWidgets('a failed load shows a banner, and Retry loads it', (tester) async {
+      server.failReads = true;
+      await exercise.load();
+      await tester.pumpWidget(wrapWith(const ExerciseScreen()));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Saved progress not loaded.'), findsOneWidget);
+
+      server.failReads = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Saved progress not loaded.'), findsNothing);
+    });
+
+    testWidgets('starting a challenge offline is undone and says so', (tester) async {
+      server.failWrites = true;
+      final package = challengePackages.first;
+      await tester.pumpWidget(wrapWith(ChallengeDetailScreen(package: package)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Start Challenge'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(exerciseSaveFailedMessage), findsOneWidget);
+      expect(exercise.isStarted(package.id), isFalse);
+      expect(find.text('Start Challenge'), findsOneWidget);
+    });
+
+    testWidgets('starting a challenge online is saved', (tester) async {
+      final package = challengePackages.first;
+      await tester.pumpWidget(wrapWith(ChallengeDetailScreen(package: package)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Start Challenge'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(exerciseSaveFailedMessage), findsNothing);
+      expect(server.state.challenges.single.challengeId, package.id);
+    });
   });
 }

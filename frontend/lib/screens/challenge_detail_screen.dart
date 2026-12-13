@@ -6,6 +6,7 @@ import '../providers/exercise_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'exercise_detail_screen.dart';
+import '../widgets/exercise_save_feedback.dart';
 
 /// Section 1's package-detail screen — the 30-day day-by-day plan, a "Start
 /// Challenge" action, and progress ("Day N/30 complete").
@@ -68,7 +69,7 @@ class ChallengeDetailScreen extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () => exerciseProvider.startChallenge(package.id),
+                        onPressed: () => saveOrWarn(context, exerciseProvider.startChallenge(package.id)),
                         child: const Text('Start Challenge'),
                       ),
                     ),
@@ -142,7 +143,7 @@ class ChallengeDetailScreen extends StatelessWidget {
                                 ),
                               );
                               if (context.mounted) {
-                                exerciseProvider.completeDay(package.id, day);
+                                await saveOrWarn(context, exerciseProvider.completeDay(package.id, day));
                               }
                             },
                             child: Text(isDone ? 'Redo' : 'Go'),
