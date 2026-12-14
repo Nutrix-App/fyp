@@ -5,6 +5,11 @@ const mongoose = require('mongoose');
 // OFF — so no notification is ever sent unless the user turns one on.
 // Deleting every reminder keeps the (empty) document, so the defaults
 // never come back on their own.
+//
+// `settings` are the Profile -> Notifications switches. Turning one off only
+// PAUSES: each reminder keeps its own on/off and time, so turning the switch
+// back on brings everything back as it was. The app decides what to schedule
+// on the phone; the backend only stores the choices.
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack'];
 const MAX_REMINDERS = 20;
@@ -20,6 +25,11 @@ const reminderListSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
     reminders: { type: [reminderSchema], default: [] },
+    settings: {
+      notificationsEnabled: { type: Boolean, default: true }, // master switch
+      mealReminders: { type: Boolean, default: true },
+      birthdayWish: { type: Boolean, default: true },
+    },
   },
   { timestamps: true }
 );
@@ -35,3 +45,4 @@ module.exports = mongoose.model('ReminderList', reminderListSchema);
 module.exports.MEAL_TYPES = MEAL_TYPES;
 module.exports.MAX_REMINDERS = MAX_REMINDERS;
 module.exports.DEFAULT_REMINDERS = DEFAULT_REMINDERS;
+module.exports.SETTING_KEYS = ['notificationsEnabled', 'mealReminders', 'birthdayWish'];

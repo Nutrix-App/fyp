@@ -38,4 +38,16 @@ const reportEmailLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { loginLimiter, forgotPasswordLimiter, analyzeLimiter, reportEmailLimiter };
+// 5 per hour per account — each one is an email to the NutriX team.
+// Keyed by account (it runs after `protect`), so people on one network
+// don't use up each other's messages.
+const supportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => req.user._id.toString(),
+  message: { message: 'You have sent several messages in the last hour. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { loginLimiter, forgotPasswordLimiter, analyzeLimiter, reportEmailLimiter, supportLimiter };

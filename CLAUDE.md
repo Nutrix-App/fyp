@@ -3985,7 +3985,9 @@ Backend **201/201 pass**.
       save + phone notification (dekho "Meal Reminders — Backend + Phone Notifications").
 - [x] **Profile photo local-only** — ho gaya (2026-12-14), ab MongoDB mein save hoti hai
       (dekho "Profile Photo — MongoDB Mein Save"). `MealLog.imageUrl` abhi bhi populate
-      nahi hota (khane ki photos save nahi hotin).
+      nahi hota (khane ki photos save nahi hotin) — **DECISION (2026-12-14): yeh
+      kaam nahi karna**, photos sirf analysis ke liye; report mein likhna hai (dekho
+      "FYP Report Mein Kya Likhna Hai").
 - [x] **"Export Personal Data"** — ho gaya (2026-12-14) as **Export Report** (PDF,
       download + email). Dekho "Export Report — Diet PDF" section. Diseases abhi nahi.
 - [ ] **Terms & Conditions / Privacy Policy** — placeholder text hai
@@ -4757,3 +4759,146 @@ check kiye (`gh` CLI is machine pe nahi, isliye alerts seedha nahi parhe — loc
 - **Tests:** Node **317 pass**, ml_service **120 pass**.
 - GitHub ke alerts push ke baad khud band ho jate hain (Dependabot dobara scan karta
   hai). Android gradle dependencies check nahi kin (koi local tool nahi).
+
+## Units (Setup Wali Choice Yaad) + Edit Stats Ab Account Mein Save
+
+**Ho gaya (2026-12-14), abhi commit nahi hua.** User ke faisle: height aur weight
+ki units **alag alag** (height cm / ft-in, weight kg / lb; target weight hamesha
+weight wali unit), **account mein save** (MongoDB), Export Report PDF bhi inhi
+units mein. Saath mein Edit Stats ka Save theek kiya — pehle sirf "Looks good!
+Backend integration comes in Phase 4." dikhata tha, kuch save nahi hota tha.
+
+- **Backend:**
+  - `User.heightUnit` (`cm` | `ftin`, default `cm`), `User.weightUnit` (`kg` | `lb`,
+    default `kg`), `User.customCalorieGoal` (Number, default null = AUTO). Numbers
+    hamesha cm/kg mein hi save hote hain — unit sirf dikhane/type karne ke liye.
+  - `PUT /api/users/setup` (sab fields optional) units aur `customCalorieGoal` leta hai;
+    `customCalorieGoal: null` bhejna = AUTO wapis, key na bhejna = jaisa tha waisa.
+    Validation: unit enum, goal 800-6000 (`MIN/MAX_CALORIE_GOAL`), round hota hai.
+  - `healthMetrics.goalsForUser` custom goal ho to wahi (macros 50/20/30 usi se) —
+    Insights aur report dono isi se.
+  - Naya `utils/units.js` (`formatHeight` → "168 cm" ya `5' 6" (168 cm)`,
+    `formatWeight` → "65 kg" ya "143.3 lb (65 kg)"); report ki profile rows inhi se.
+- **Flutter:**
+  - Naya `lib/utils/units.dart` (`HeightUnit`, `WeightUnit`, `formatHeight`,
+    `weightNumber`, `formatWeight`); `UserProfile` + `UserProfileData` mein units +
+    `customCalorieGoal`; `ProfileProvider.applyBackendProfile` custom goal bhi
+    lagata hai, naya `setUnits()`.
+  - **Setup** apni FT/IN / LB toggle wali choice backend ko bhejta hai.
+  - **Profile:** naya "Units" row (Birthday ke baad) → `units_sheet.dart`
+    (chips + Save) → `UserService.updateUnits` → "Units saved." / "Couldn't save
+    your units. ...". Stat boxes (Height / Weight / Target) chuni hui unit mein;
+    lambi values ("158.7 lb") box mein `FittedBox` se chhoti ho jati hain (pehle
+    overflow karti thin).
+  - **Edit Stats** units profile se shuru karta hai; target weight ki toggle ab
+    weight wali hi hai (ek badlo to dono cards badalte hain). Save → `UserService.updateStats`
+    (height, weight, target, units, `customCalorieGoal` — AUTO pe null) → profile
+    + Home goal update → "Your stats are saved." → wapis. Fail → screen pe rehta hai,
+    "Couldn't save your stats. ...". Naya `userService` param (Profile forward karta hai).
+  - **Home** `getMe` ke baad custom goal ho to wahi calorie goal.
+- **Tests:** Node `tests/units.routes.test.js` (11) → **328 pass**. Flutter:
+  `units_test.dart` (4), `user_service_test` (+4), `stats_edit_screen_test`
+  (save tests rewrite + units, +3), `profile_screen_test` (+3), `user_setup_screen_test`
+  (+1), `home_screen_test` (+1) → **725 pass**, analyze clean.
+
+## Notification Settings (Master Switch + Meal Reminders + Birthday Wish)
+
+**Ho gaya (2026-12-14), abhi commit nahi hua.** Profile -> **Notifications** (naya row,
+Reminders se pehle; subtitle "On" / "Paused" / "Meal reminders off" / ...). User ka
+faisla: switch off karna sirf **pause** hai — har reminder ka apna on/off aur time
+waisa hi rehta hai, switch wapis on karne pe sab pehle jaisa.
+
+- **Backend:** `ReminderList.settings` `{notificationsEnabled, mealReminders,
+  birthdayWish}` (sab default `true`; purani lists bina settings ke bhi "on" parhi
+  jaati hain). Har `/api/reminders` jawab mein `settings` bhi aata hai. Naya
+  `PUT /api/reminders/settings` — sirf bheje gaye switches badalte hain, booleans
+  strict (warna 400). Backend sirf choice save karta hai; phone pe kya lage, app
+  decide karti hai.
+- **Flutter:** `models/notification_settings.dart` (`mealRemindersActive` =
+  master && meals, `birthdayWishActive` = master && birthday);
+  `ReminderService.getAll()` (reminders + settings) aur `updateSettings()`.
+  `RemindersProvider`:
+  - `settings` load pe aati hain; `_reschedule()` meal reminders sirf tab lagata
+    hai jab `mealRemindersActive` ho (warna `scheduleAll([])`).
+  - `syncBirthday()` ab aakhri birthday yaad rakhta hai, taake switch badalne pe
+    wish khud lag/hat jaye; wish band ho to permission bhi nahi maangta.
+  - `updateSettings()` — screen pe turant; fail ho to wapis + `failed`; kuch **on**
+    kiya ho to permission maangta hai (blocked → `savedButNotificationsBlocked`).
+  - `reset()` settings default pe aur yaad ki hui birthday bhool jata hai.
+- **Screen** `notification_settings_screen.dart`: "Allow notifications" (master),
+  "Meal reminders" (kitne reminders on hain), "Birthday wish", "Manage meal
+  reminders" → Reminders. Master off pe baaki do switches grey/locked (value
+  wahi), aur note "Paused. Your meal reminders and their times are kept...".
+  Load fail/loading pe switches locked + Retry.
+- **Reminders screen** pe banner jab meal reminders ring nahi kar sakte ("All
+  notifications are paused..." / "Meal reminders are turned off...") + Settings button.
+- NutriBot ka `APP_FEATURES_KNOWLEDGE` Units aur Notifications bhi batata hai.
+- **Tests:** Node `reminders.routes.test.js` +5 → **333 pass**. Flutter: naya
+  `notification_settings_screen_test.dart` (8), `reminders_provider_test` (+7),
+  `reminder_service_test` (+3), `reminders_screen_test` (+3), `profile_screen_test`
+  (+1); `history_screen_test` wrapper mein `RemindersProvider` (Profile ab isay
+  parhta hai) → **747 pass**, analyze clean.
+- Asli phone pe pause/resume abhi check nahi hua (D items).
+
+## Help & Support (FAQ, Contact Us, Report a Problem, About)
+
+**Ho gaya (2026-12-14), abhi commit nahi hua.** Profile -> **Help & Support** (naya row,
+About se pehle). User ka faisla: messages **in-app form** se jaate hain (email app
+nahi khulti) — koi naya package nahi.
+
+- **Backend:** `POST /api/support` (`protect`) `{category: problem|question|feedback,
+  message 10-2000 chars (trim), appVersion?, platform?}` → `sendEmail` se
+  **nutrixapp.fyp@gmail.com** (`SUPPORT_EMAIL` env se badal sakta hai) ko email;
+  **reply-to = user ki apni email**, saath mein naam, account id, version, platform,
+  PKT time. User ka text escape hota hai (naya shared `utils/escapeHtml.js`, report
+  bhi isi ko use karta hai). `sendEmail` ab `replyTo` leta hai. Limit: **5 messages
+  per hour per account** (`supportLimiter`, user id se, IP se nahi). SMTP fail → 502
+  + support email ka address. Jawab: "Thanks! We got your message and will reply to ...".
+- **Flutter:**
+  - `config/app_info.dart` — `appVersion` (`pubspec.yaml` se match, test check
+    karta hai), `supportEmail`, `fypGroup` ("Group S26CS044, UCP"), `fypTeam`.
+  - `services/support_service.dart` (`SupportCategory`, `send()` — version aur
+    platform khud bhejta hai).
+  - `help_support_screen.dart`: GET IN TOUCH (Report a problem, Contact us, email
+    tap-to-copy), FAQ (8 sawal, `helpFaq` — app ke asal behaviour se: photo scan,
+    dish na pehchani jaye, calories estimate, calorie goal, reminders na bajein,
+    photos save nahi hotin, units, delete account), ABOUT (version + FYP group + team + supervisor).
+  - `support_message_screen.dart`: Problem / Question / Feedback chips, message box
+    (2000 max), "We also send the app version ... and your phone type", Send spinner;
+    kam se kam 10 characters; error pe text screen pe rehta hai; success → SnackBar + wapis.
+  - Profile ka About row ab asli version ("v1.0.0") dikhata hai — pehle nakli "v2.4.0" tha.
+- ABOUT mein **Team**: Abdullah Saeed, Scheeza Ahmad, Alyan Rasheed (`fypTeam`, user
+  ne diye 2026-12-14) aur **Supervisor**: Ihtasham ul Haq (`fypSupervisor`).
+- **Tests:** Node `tests/support.routes.test.js` (6) → **339 pass**. Flutter:
+  `app_info_test.dart` (1), `services/support_service_test.dart` (4),
+  `help_support_screen_test.dart` (7), `profile_screen_test` (+1; viewport 2000 kiya
+  kyunke Sign Out neeche chala gaya) → **760 pass**, analyze clean.
+- **Live check (Atlas, 2026-12-14):** units + custom goal save, Insights 1850, null →
+  AUTO, reminders settings default on + pause, support 400 chhote message pe, account
+  delete → 401. **Asli support email abhi bheji nahi** — user app se ek dafa bhej kar
+  nutrixapp.fyp@gmail.com inbox check kare.
+
+## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
+
+**Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report
+mein likhni hain woh yahan jama hain. Nayi baat aaye to yahin add karo.
+
+- **Khane ki photos save nahi hotin (user ka faisla, 2026-12-14).** Report ke liye
+  text: *"Meal photos are used only to analyse the dish and estimate the portion.
+  They are not stored: after analysis the photo is discarded, and only the logged
+  meal (dish name, portion, calories and macros) is saved. This keeps storage small
+  and avoids keeping personal food photos. Saving photos (for a photo history or to
+  improve the model with user consent) is left as future work."*
+  (`MealLog.imageUrl` field maujood hai lekin jaan-boojh kar khaali rehta hai.)
+- **Nutrition values research-based hain, measured nahi** — `NutriX_Dish_Data_Final.csv`
+  ke sources (Pakistani lab studies, USDA, UK CoFID, pack labels, secondary sites);
+  kuch dishes proxy values hain (aloo keema, chicken white karahi, mutanjan, gajar
+  halwa ki katori weight, champain, chicken tikka). Dekho "47-Class Classifier..." section.
+- **Portion ek andaza hai** — photo mein scale/depth nahi; per-dish coverage cut-offs
+  (~38 photos/dish) se suggestion, user confirm karta hai. `PLATE_IN_KATORI = 2` andaza.
+- **Manual Log food list (2,488):** 37 rows ki calories macros se kam, 2 rows 0 kcal
+  (paani, soda water), 1,320 rows ka koi source nahi.
+- **Model numbers:** classifier 92.1% test accuracy (app-rule ke saath 89.0% sahi naam,
+  9.0% "other", 2.0% galat); U-Net food IoU 0.944. Pulao/biryani jaisi look-alike dishes
+  ki kamzori.
+- **Portion tiers (purana pipeline):** Swedish Food Agency 50/100/150% scheme + 2024 study.

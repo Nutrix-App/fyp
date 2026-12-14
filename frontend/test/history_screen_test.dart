@@ -6,6 +6,7 @@ import 'package:nutrix/navigation/route_names.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/screens/history_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/utils/pkt_date.dart';
@@ -69,6 +70,7 @@ void main() {
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => RemindersProvider()),
     ],
     child: MaterialApp(
       navigatorObservers: [routeObserver],

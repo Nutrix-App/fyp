@@ -126,3 +126,53 @@ describe('isolation and account deletion', () => {
     expect(await ReminderList.countDocuments({ userId: b.user._id })).toBe(1);
   });
 });
+
+describe('notification settings', () => {
+  const put = (token, body) => auth(request(app).put('/api/reminders/settings'), token).send(body);
+
+  test('a new user has everything switched on', async () => {
+    const { token } = await createUser();
+    const res = await list(token);
+    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: true, birthdayWish: true });
+  });
+
+  test('turning a switch off only pauses: the reminders keep their own on/off and time', async () => {
+    const { token } = await createUser();
+    const first = (await list(token)).body.reminders[0];
+    await auth(request(app).patch(`/api/reminders/${first.id}`), token).send({ enabled: true });
+
+    const off = await put(token, { notificationsEnabled: false });
+    expect(off.status).toBe(200);
+    expect(off.body.settings).toEqual({ notificationsEnabled: false, mealReminders: true, birthdayWish: true });
+    expect(off.body.reminders.find((r) => r.id === first.id).enabled).toBe(true);
+
+    const back = await put(token, { notificationsEnabled: true });
+    expect(back.body.settings.notificationsEnabled).toBe(true);
+    expect(back.body.reminders.find((r) => r.id === first.id)).toMatchObject({ enabled: true, hour: 8, minute: 30 });
+  });
+
+  test('only the switches sent change, and they are remembered', async () => {
+    const { token } = await createUser();
+    await put(token, { birthdayWish: false });
+    await put(token, { mealReminders: false });
+    const res = await list(token);
+    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: false, birthdayWish: false });
+  });
+
+  test('lists saved before the settings existed read as all on', async () => {
+    const { user, token } = await createUser();
+    await ReminderList.collection.insertOne({ userId: user._id, reminders: [] });
+    const res = await list(token);
+    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: true, birthdayWish: true });
+  });
+
+  test('400 for a non-boolean, 401 without a token, and one user does not change another', async () => {
+    const a = await createUser();
+    const b = await createUser();
+    expect((await put(a.token, { mealReminders: 'no' })).status).toBe(400);
+    expect((await request(app).put('/api/reminders/settings').send({ birthdayWish: false })).status).toBe(401);
+
+    await put(a.token, { notificationsEnabled: false });
+    expect((await list(b.token)).body.settings.notificationsEnabled).toBe(true);
+  });
+});

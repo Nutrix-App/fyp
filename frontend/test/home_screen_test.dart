@@ -520,6 +520,36 @@ void main() {
       expect(find.textContaining('2000'), findsNothing); // goal changed
     });
 
+    testWidgets('a custom calorie goal saved on the account wins over the calculated one', (tester) async {
+      await pumpTall(
+        tester,
+        userService: fakeUserService(
+          initial: {
+            'id': '1',
+            'name': 'Aisha',
+            'email': 'aisha@nutrix.com',
+            'gender': 'female',
+            'age': 30,
+            'height': 165,
+            'weight': 60,
+            'activityLevel': 'active',
+            'goal': 'lose_weight',
+            'targetWeight': 55,
+            'customCalorieGoal': 1800,
+            'isSetupComplete': true,
+          },
+        ),
+      );
+
+      final context = tester.element(find.text('Hi Aisha!'));
+      final dashboard = context.read<DashboardProvider>().data;
+      expect(dashboard.calorieGoal, 1800);
+      expect(dashboard.proteinGoalG, 90);
+      final profile = context.read<ProfileProvider>().profile;
+      expect(profile.useCustomCalorieGoal, isTrue);
+      expect(profile.customCalorieGoalKcal, 1800);
+    });
+
     testWidgets('loads the saved profile photo once, not on every return to Home', (tester) async {
       final photo = tinyPng;
       final photos = FakePhotoStore(bytes: photo);

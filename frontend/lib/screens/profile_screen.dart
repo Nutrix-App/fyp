@@ -17,15 +17,18 @@ import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../services/user_service.dart';
+import '../config/app_info.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/birthday.dart';
 import '../utils/health_metrics.dart';
+import '../utils/units.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/date_of_birth_picker.dart';
 import '../widgets/initials_avatar.dart';
 import '../widgets/settings_row.dart';
+import '../widgets/units_sheet.dart';
 import 'account_security_screen.dart';
 import 'export_report_screen.dart';
 import 'history_screen.dart';
@@ -33,6 +36,8 @@ import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import 'login_screen.dart';
 import 'exercise_screen.dart';
+import 'help_support_screen.dart';
+import 'notification_settings_screen.dart';
 import 'reminders_screen.dart';
 import 'signup_screen.dart';
 import 'stats_edit_screen.dart';
@@ -201,6 +206,43 @@ class ProfileScreen extends StatelessWidget {
     }
   }
 
+  /// Units row: height cm or ft/in, weight kg or lb (first picked in
+  /// Setup). Saved on the account; the numbers stay in cm/kg.
+  Future<void> _editUnits(BuildContext context) async {
+    final profile = context.read<ProfileProvider>().profile;
+    final picked = await showUnitsSheet(
+      context,
+      heightUnit: profile.heightUnit,
+      weightUnit: profile.weightUnit,
+    );
+    if (picked == null || !context.mounted) return;
+    final (heightUnit, weightUnit) = picked;
+    if (heightUnit == profile.heightUnit && weightUnit == profile.weightUnit) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      final token = await (tokenStorage ?? SecureTokenStorage()).readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      final saved = await (userService ?? UserService()).updateUnits(
+        token: token,
+        heightUnit: heightUnit,
+        weightUnit: weightUnit,
+      );
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      context.read<ProfileProvider>().setUnits(heightUnit: saved.heightUnit, weightUnit: saved.weightUnit);
+      _showSnack(context, 'Units saved.');
+    } on AuthException catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // close the spinner
+      _showSnack(context, "Couldn't save your units. ${e.message}");
+    }
+  }
+
   void _showSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -291,6 +333,7 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ProfileProvider>();
+    final notificationSettings = context.watch<RemindersProvider>().settings;
     final profile = provider.profile;
 
     return Scaffold(
@@ -400,7 +443,11 @@ class ProfileScreen extends StatelessWidget {
                         InkWell(
                           onTap: () => _push(
                             context,
-                            StatsEditScreen(mealService: mealService, tokenStorage: tokenStorage),
+                            StatsEditScreen(
+                              mealService: mealService,
+                              tokenStorage: tokenStorage,
+                              userService: userService,
+                            ),
                           ),
                           customBorder: const CircleBorder(),
                           child: Padding(
@@ -414,14 +461,20 @@ class ProfileScreen extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: _StatBox(label: 'Height', value: '${profile.heightCm.round()}', unit: 'cm'),
+                          child: _StatBox(
+                            label: 'Height',
+                            value: profile.heightUnit == HeightUnit.cm
+                                ? '${profile.heightCm.round()}'
+                                : formatHeight(profile.heightCm, profile.heightUnit),
+                            unit: profile.heightUnit == HeightUnit.cm ? 'cm' : '',
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _StatBox(
                             label: 'Weight',
-                            value: '${profile.weightKg.round()}',
-                            unit: 'kg',
+                            value: weightNumber(profile.weightKg, profile.weightUnit),
+                            unit: profile.weightUnit.label,
                             highlighted: true,
                           ),
                         ),
@@ -429,8 +482,8 @@ class ProfileScreen extends StatelessWidget {
                         Expanded(
                           child: _StatBox(
                             label: 'Target',
-                            value: '${profile.targetWeightKg.round()}',
-                            unit: 'kg',
+                            value: weightNumber(profile.targetWeightKg, profile.weightUnit),
+                            unit: profile.weightUnit.label,
                           ),
                         ),
                       ],
@@ -528,12 +581,33 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(
+                      key: const Key('units-row'),
+                      icon: Icons.straighten_rounded,
+                      title: 'Units',
+                      subtitle: 'Height in ${profile.heightUnit.label} · Weight in ${profile.weightUnit.label}',
+                      trailing: const SettingsChevron(),
+                      onTap: () => _editUnits(context),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
                       key: const Key('export-report-row'),
                       icon: Icons.picture_as_pdf_outlined,
                       title: 'Export Report',
                       subtitle: 'Your diet as a PDF',
                       trailing: const SettingsChevron(),
                       onTap: () => _push(context, ExportReportScreen(tokenStorage: tokenStorage)),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
+                      key: const Key('notifications-row'),
+                      icon: Icons.notifications_active_outlined,
+                      title: 'Notifications',
+                      subtitle: notificationSettingsSummary(notificationSettings),
+                      trailing: const SettingsChevron(),
+                      onTap: () => _push(
+                        context,
+                        NotificationSettingsScreen(mealService: mealService, tokenStorage: tokenStorage),
+                      ),
                     ),
                     Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(
@@ -583,10 +657,19 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     Divider(height: 1, color: AppColors.borderOf(context)),
                     SettingsRow(
+                      key: const Key('help-support-row'),
+                      icon: Icons.help_outline_rounded,
+                      title: 'Help & Support',
+                      subtitle: 'FAQ, contact us, report a problem',
+                      trailing: const SettingsChevron(),
+                      onTap: () => _push(context, HelpSupportScreen(tokenStorage: tokenStorage)),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
                       icon: Icons.info_outline_rounded,
                       title: 'About NutriX',
                       trailing: Text(
-                        'v2.4.0',
+                        'v$appVersionName',
                         style: TextStyle(fontSize: 13, color: AppColors.textMutedOf(context)),
                       ),
                     ),
@@ -705,22 +788,30 @@ class _StatBox extends StatelessWidget {
         children: [
           Text(label, style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: highlighted ? AppColors.primary : AppColors.textPrimaryOf(context),
-                ),
+          // Pounds ("158.7 lb") and feet/inches are wider than kg/cm:
+          // shrink to fit the box instead of overflowing.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: highlighted ? AppColors.primary : AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Text(unit, style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
+                ],
               ),
-              const SizedBox(width: 2),
-              Text(unit, style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
-            ],
+            ),
           ),
         ],
       ),

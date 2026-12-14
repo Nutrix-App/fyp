@@ -13,6 +13,7 @@ const PDFDocument = require('pdfkit');
 const MealLog = require('../models/MealLog');
 const { effectiveAge, toDateOnlyString } = require('../utils/age');
 const { goalsForUser } = require('../utils/healthMetrics');
+const { formatHeight, formatWeight } = require('../utils/units');
 const { todayInPkt, pktDayRange, pktDateStringFor, PKT_OFFSET_MS } = require('../utils/pktDate');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -196,6 +197,8 @@ const buildReport = ({ user, meals, period, today = todayInPkt(), generatedAt = 
       heightCm,
       weightKg,
       targetWeightKg: user.targetWeight ?? null,
+      heightUnit: user.heightUnit || 'cm',
+      weightUnit: user.weightUnit || 'kg',
       bmi,
       bmiCategory: bmi == null ? null : bmiCategory(bmi),
       activityLevel: user.activityLevel ?? null,
@@ -374,9 +377,10 @@ const renderReportPdf = (report) =>
       ['Age', dash(p.age, ' years')],
       ['Date of birth', p.dateOfBirth ? formatDay(p.dateOfBirth) : '-'],
       ['Gender', titleCase(p.gender)],
-      ['Height', dash(p.heightCm == null ? null : Math.round(p.heightCm), ' cm')],
-      ['Weight', dash(p.weightKg == null ? null : round1(p.weightKg), ' kg')],
-      ['Target weight', dash(p.targetWeightKg == null ? null : round1(p.targetWeightKg), ' kg')],
+      // In the user's own units (Setup / Profile), with cm / kg alongside.
+      ['Height', formatHeight(p.heightCm, p.heightUnit)],
+      ['Weight', formatWeight(p.weightKg, p.weightUnit)],
+      ['Target weight', formatWeight(p.targetWeightKg, p.weightUnit)],
       ['BMI', p.bmi == null ? '-' : `${p.bmi} (${p.bmiCategory})`],
       ['Activity level', ACTIVITY_LABELS[p.activityLevel] || '-'],
       ['Goal', GOAL_LABELS[p.goal] || '-'],

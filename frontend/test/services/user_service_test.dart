@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 
 import 'package:nutrix/services/auth_service.dart';
 import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/utils/units.dart';
 
 void main() {
   UserService serviceWith(MockClient client) =>
@@ -406,6 +407,122 @@ void main() {
       expect(
         () => serviceWith(client).updateBirthday(token: 't', dateOfBirth: DateTime(2100, 1, 1)),
         throwsA(isA<AuthException>().having((e) => e.message, 'message', 'Date of birth cannot be in the future')),
+      );
+    });
+  });
+
+  group('units and stats', () {
+    Map<String, dynamic> user({String? heightUnit, String? weightUnit, Object? custom}) => {
+      'id': '1',
+      'name': 'Jane',
+      'email': 'jane@nutrix.com',
+      'height': 175,
+      'weight': 72,
+      'targetWeight': 70,
+      'heightUnit': heightUnit,
+      'weightUnit': weightUnit,
+      'customCalorieGoal': custom,
+      'isSetupComplete': true,
+    };
+
+    test('getMe parses units and the custom goal; old accounts default to cm/kg and AUTO', () async {
+      Future<UserProfileData> parse(Map<String, dynamic> u) => serviceWith(
+        MockClient((_) async => http.Response(jsonEncode({'user': u}), 200)),
+      ).getMe(token: 't');
+
+      final picked = await parse(user(heightUnit: 'ftin', weightUnit: 'lb', custom: 1800));
+      expect(picked.heightUnit, HeightUnit.ftIn);
+      expect(picked.weightUnit, WeightUnit.lb);
+      expect(picked.customCalorieGoal, 1800);
+
+      final old = await parse(user());
+      expect(old.heightUnit, HeightUnit.cm);
+      expect(old.weightUnit, WeightUnit.kg);
+      expect(old.customCalorieGoal, isNull);
+    });
+
+    test('updateStats always sends customCalorieGoal, null meaning AUTO', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final client = MockClient((request) async {
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/api/users/setup');
+        expect(request.headers['Authorization'], 'Bearer jwt');
+        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response(jsonEncode({'user': user(custom: bodies.last['customCalorieGoal'])}), 200);
+      });
+
+      final saved = await serviceWith(client).updateStats(
+        token: 'jwt',
+        height: 180,
+        weight: 75,
+        targetWeight: 70,
+        heightUnit: HeightUnit.ftIn,
+        weightUnit: WeightUnit.lb,
+        customCalorieGoal: 1800,
+      );
+      await serviceWith(client).updateStats(
+        token: 'jwt',
+        height: 180,
+        weight: 75,
+        targetWeight: 70,
+        heightUnit: HeightUnit.cm,
+        weightUnit: WeightUnit.kg,
+        customCalorieGoal: null,
+      );
+
+      expect(bodies[0], {
+        'height': 180.0,
+        'weight': 75.0,
+        'targetWeight': 70.0,
+        'heightUnit': 'ftin',
+        'weightUnit': 'lb',
+        'customCalorieGoal': 1800,
+      });
+      expect(saved.customCalorieGoal, 1800);
+      expect(bodies[1].containsKey('customCalorieGoal'), isTrue);
+      expect(bodies[1]['customCalorieGoal'], isNull);
+    });
+
+    test('updateUnits sends only the two units', () async {
+      late http.Request sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return http.Response(jsonEncode({'user': user(heightUnit: 'ftin', weightUnit: 'kg')}), 200);
+      });
+
+      final saved = await serviceWith(
+        client,
+      ).updateUnits(token: 't', heightUnit: HeightUnit.ftIn, weightUnit: WeightUnit.kg);
+
+      expect(sent.url.path, '/api/users/setup');
+      expect(jsonDecode(sent.body), {'heightUnit': 'ftin', 'weightUnit': 'kg'});
+      expect(saved.heightUnit, HeightUnit.ftIn);
+    });
+
+    test('updateStats surfaces the validation message on 400', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'message': 'Validation failed',
+            'errors': [
+              {'msg': 'customCalorieGoal must be between 800 and 6000'},
+            ],
+          }),
+          400,
+        ),
+      );
+
+      expect(
+        () => serviceWith(client).updateStats(
+          token: 't',
+          height: 175,
+          weight: 72,
+          targetWeight: 70,
+          heightUnit: HeightUnit.cm,
+          weightUnit: WeightUnit.kg,
+          customCalorieGoal: 7000,
+        ),
+        throwsA(isA<AuthException>().having((e) => e.statusCode, 'statusCode', 400)),
       );
     });
   });

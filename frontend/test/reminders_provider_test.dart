@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nutrix/models/meal_reminder.dart';
+import 'package:nutrix/models/notification_settings.dart';
 import 'package:nutrix/providers/reminders_provider.dart';
 
 import 'support/fake_reminder_service.dart';
@@ -164,5 +165,101 @@ void main() {
     expect(formatReminderTime(0, 5), '12:05 AM');
     expect(formatReminderTime(12, 0), '12:00 PM');
     expect(formatReminderTime(23, 59), '11:59 PM');
+  });
+
+  group('notification settings (pause only)', () {
+    const on = MealReminder(id: 'x', mealType: 'lunch', hour: 13, minute: 0, enabled: true);
+    final dob = DateTime(2000, 12, 14);
+
+    RemindersProvider withServer(FakeReminderService s) {
+      server = s;
+      return RemindersProvider(service: server, tokenStorage: tokens, notifications: phone);
+    }
+
+    test('load picks up the saved switches; paused reminders are not put on the phone', () async {
+      provider = withServer(FakeReminderService(initial: [on], settings: const NotificationSettings(enabled: false)));
+      await provider.load();
+
+      expect(provider.settings.enabled, isFalse);
+      expect(provider.reminders.single.enabled, isTrue); // kept
+      expect(phone.scheduled, isEmpty);
+    });
+
+    test('master off pauses meals and birthday; on brings both back as they were', () async {
+      provider = withServer(FakeReminderService(initial: [on]));
+      await provider.load();
+      await provider.syncBirthday(dateOfBirth: dob, name: 'Jane');
+      expect(phone.scheduled!.single.mealType, 'lunch');
+      expect(phone.birthday!.dateOfBirth, dob);
+
+      expect(await provider.updateSettings(enabled: false), ReminderSaveResult.saved);
+      expect(server.settings.enabled, isFalse);
+      expect(phone.scheduled, isEmpty);
+      expect(phone.birthday!.dateOfBirth, isNull);
+      expect(phone.permissionRequests, 0); // turning off never asks
+      expect(provider.reminders.single.enabled, isTrue);
+
+      expect(await provider.updateSettings(enabled: true), ReminderSaveResult.saved);
+      expect(phone.permissionRequests, 1);
+      expect(phone.scheduled!.single.mealType, 'lunch');
+      expect(phone.birthday!.dateOfBirth, dob);
+      expect(phone.birthday!.name, 'Jane');
+    });
+
+    test('meal reminders off keeps the birthday; birthday off keeps the meals', () async {
+      provider = withServer(FakeReminderService(initial: [on]));
+      await provider.load();
+      await provider.syncBirthday(dateOfBirth: dob, name: 'Jane');
+
+      await provider.updateSettings(mealReminders: false);
+      expect(phone.scheduled, isEmpty);
+      expect(phone.birthday!.dateOfBirth, dob);
+
+      await provider.updateSettings(mealReminders: true, birthdayWish: false);
+      expect(phone.scheduled!.single.mealType, 'lunch');
+      expect(phone.birthday!.dateOfBirth, isNull);
+      expect(server.settings, const NotificationSettings(birthdayWish: false));
+    });
+
+    test('a birthday entered while the wish is off is not scheduled and does not ask permission', () async {
+      provider = withServer(FakeReminderService(settings: const NotificationSettings(birthdayWish: false)));
+      await provider.load();
+
+      final ok = await provider.syncBirthday(dateOfBirth: dob, name: 'Jane', askPermission: true);
+
+      expect(ok, isTrue);
+      expect(phone.permissionRequests, 0);
+      expect(phone.birthday!.dateOfBirth, isNull);
+    });
+
+    test('a failed save puts the switch back and changes nothing on the phone', () async {
+      provider = withServer(FakeReminderService(initial: [on]));
+      await provider.load();
+      server.failWrites = true;
+
+      expect(await provider.updateSettings(enabled: false), ReminderSaveResult.failed);
+      expect(provider.settings.enabled, isTrue);
+      expect(phone.scheduled!.single.mealType, 'lunch');
+    });
+
+    test('turning a switch on with notifications blocked says so', () async {
+      provider = withServer(FakeReminderService(settings: const NotificationSettings(mealReminders: false)));
+      await provider.load();
+      phone.permissionGranted = false;
+
+      expect(await provider.updateSettings(mealReminders: true), ReminderSaveResult.savedButNotificationsBlocked);
+    });
+
+    test('reset goes back to everything on and forgets the birthday', () async {
+      provider = withServer(FakeReminderService(settings: const NotificationSettings(enabled: false)));
+      await provider.load();
+      await provider.syncBirthday(dateOfBirth: dob, name: 'Jane');
+      await provider.reset();
+
+      expect(provider.settings, const NotificationSettings());
+      final callsBefore = phone.birthdayCalls;
+      await provider.updateSettings(birthdayWish: false); // no birthday known any more
+      expect(phone.birthdayCalls, callsBefore);
+    });
   });
 }

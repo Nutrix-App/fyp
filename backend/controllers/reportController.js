@@ -1,8 +1,7 @@
 const sendEmail = require('../utils/sendEmail');
 const { ReportError, prepareReport, renderReportPdf, reportFileName, formatDay } = require('../services/reportService');
 
-const escapeHtml = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const escapeHtml = require('../utils/escapeHtml');
 
 const handleReportError = (res, err) => {
   if (err instanceof ReportError) return res.status(err.status).json({ message: err.message });

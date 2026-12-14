@@ -9,9 +9,13 @@ import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/models/notification_settings.dart';
+import 'package:nutrix/screens/help_support_screen.dart';
+import 'package:nutrix/screens/notification_settings_screen.dart';
 import 'package:nutrix/screens/profile_screen.dart';
 import 'package:nutrix/services/user_service.dart';
 import 'package:nutrix/utils/birthday.dart';
+import 'package:nutrix/utils/units.dart';
 import 'package:nutrix/widgets/date_of_birth_picker.dart';
 
 import 'support/fake_reminder_service.dart';
@@ -53,7 +57,7 @@ void main() {
     DateOfBirthPicker? dateOfBirthPicker,
     RemindersProvider? reminders,
   }) async {
-    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.physicalSize = const Size(420, 2000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -84,7 +88,7 @@ void main() {
     expect(find.text('Account & Security'), findsOneWidget);
     expect(find.text('Delete Account'), findsOneWidget);
     expect(find.text('About NutriX'), findsOneWidget);
-    expect(find.text('v2.4.0'), findsOneWidget);
+    expect(find.text('v1.0.0'), findsOneWidget);
     expect(find.text('Sign Out'), findsOneWidget);
   });
 
@@ -200,6 +204,92 @@ void main() {
 
       expect(find.text('Add your birthday'), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  group('notifications row', () {
+    testWidgets('shows the saved state and opens the Notifications screen', (tester) async {
+      await pumpTall(
+        tester,
+        reminders: RemindersProvider(
+          service: FakeReminderService(settings: const NotificationSettings(enabled: false)),
+          tokenStorage: FakeTokenStorage()..savedToken = 't',
+          notifications: FakeReminderNotifications(),
+        ),
+      );
+      final reminders = tester.element(find.byType(ProfileScreen)).read<RemindersProvider>();
+      await reminders.load();
+      await tester.pump();
+
+      expect(find.descendant(of: find.byKey(const Key('notifications-row')), matching: find.text('Paused')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('notifications-row')));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationSettingsScreen), findsOneWidget);
+    });
+  });
+
+  testWidgets('Help & Support opens its screen, and About shows the real app version', (tester) async {
+    await pumpTall(tester);
+
+    expect(find.text('v1.0.0'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('help-support-row')));
+    await tester.pumpAndSettle();
+    expect(find.byType(HelpSupportScreen), findsOneWidget);
+  });
+
+  group('units', () {
+    ProfileProvider profileOf(WidgetTester tester) =>
+        tester.element(find.byType(ProfileScreen)).read<ProfileProvider>();
+
+    Future<void> pickUnits(WidgetTester tester, {required String height, required String weight}) async {
+      await tester.tap(find.byKey(const Key('units-row')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('height-unit-$height')));
+      await tester.tap(find.byKey(Key('weight-unit-$weight')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('save-units')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the row shows the saved units and the stat boxes use them', (tester) async {
+      await pumpTall(tester);
+      expect(find.text('Height in cm · Weight in kg'), findsOneWidget);
+      expect(find.text('175'), findsOneWidget);
+      expect(find.text('72'), findsOneWidget);
+
+      profileOf(tester).setUnits(heightUnit: HeightUnit.ftIn, weightUnit: WeightUnit.lb);
+      await tester.pump();
+
+      expect(find.text('Height in ft/in · Weight in lb'), findsOneWidget);
+      expect(find.text("5' 9\""), findsOneWidget);
+      expect(find.text('158.7'), findsOneWidget); // 72 kg
+      expect(find.text('154.3'), findsOneWidget); // 70 kg target
+    });
+
+    testWidgets('picking new units saves them to the account', (tester) async {
+      await pumpTall(tester, userService: fakeUserService(), tokenStorage: FakeTokenStorage()..savedToken = 't');
+
+      await pickUnits(tester, height: 'ftin', weight: 'lb');
+
+      expect(find.text('Units saved.'), findsOneWidget);
+      expect(find.text('Height in ft/in · Weight in lb'), findsOneWidget);
+      expect(profileOf(tester).profile.heightUnit, HeightUnit.ftIn);
+      expect(profileOf(tester).profile.weightUnit, WeightUnit.lb);
+    });
+
+    testWidgets('a backend error keeps the old units and shows a message', (tester) async {
+      await pumpTall(
+        tester,
+        userService: failingUserService(statusCode: 500, message: 'Server error'),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+      );
+
+      await pickUnits(tester, height: 'ftin', weight: 'lb');
+
+      expect(find.text("Couldn't save your units. Server error"), findsOneWidget);
+      expect(find.text('Height in cm · Weight in kg'), findsOneWidget);
+      expect(profileOf(tester).profile.heightUnit, HeightUnit.cm);
     });
   });
 

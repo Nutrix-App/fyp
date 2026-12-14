@@ -39,6 +39,15 @@ const userSchema = new mongoose.Schema(
     },
     targetWeight: { type: Number, default: null }, // kg
 
+    // How height/weight are shown (chosen in Setup, changeable from Profile).
+    // The numbers above always stay in cm / kg.
+    heightUnit: { type: String, enum: ['cm', 'ftin'], default: 'cm' },
+    weightUnit: { type: String, enum: ['kg', 'lb'], default: 'kg' },
+
+    // Edit Stats -> Daily Calorie Goal "CUSTOM". null = AUTO (worked out
+    // from the stats). Used by Home, Insights and the Export Report.
+    customCalorieGoal: { type: Number, default: null }, // kcal, 800-6000
+
     isSetupComplete: { type: Boolean, default: false },
 
     // Forgot-password (email OTP)

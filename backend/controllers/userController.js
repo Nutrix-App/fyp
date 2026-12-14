@@ -24,6 +24,9 @@ const toUserResponse = (user) => ({
   activityLevel: user.activityLevel,
   goal: user.goal,
   targetWeight: user.targetWeight,
+  heightUnit: user.heightUnit || 'cm',
+  weightUnit: user.weightUnit || 'kg',
+  customCalorieGoal: user.customCalorieGoal ?? null,
   isSetupComplete: user.isSetupComplete,
 });
 
@@ -41,8 +44,13 @@ const getMe = async (req, res) => {
 
 // @route PUT /api/users/setup
 // Saves the onboarding data collected across Identity -> Stats -> Goal.
+// Every field is optional, so Edit Stats and Profile -> Units use it too.
 const updateSetup = async (req, res) => {
-  const { gender, height, weight, activityLevel, goal, targetWeight } = req.body;
+  const { gender, height, weight, activityLevel, goal, targetWeight, heightUnit, weightUnit } = req.body;
+  // Only touched when sent; an explicit null switches back to AUTO.
+  const customCalorieGoal = Object.prototype.hasOwnProperty.call(req.body, 'customCalorieGoal')
+    ? req.body.customCalorieGoal
+    : undefined;
   // A date of birth (validated in userRoutes.js) wins over a typed age.
   const dateOfBirth = req.body.dateOfBirth ? parseDateOnly(req.body.dateOfBirth) : undefined;
   const age = dateOfBirth ? undefined : req.body.age;
@@ -52,7 +60,19 @@ const updateSetup = async (req, res) => {
     return res.status(404).json({ message: 'User not found' });
   }
 
-  await applyProfileFields(user, { gender, age, dateOfBirth, height, weight, activityLevel, goal, targetWeight });
+  await applyProfileFields(user, {
+    gender,
+    age,
+    dateOfBirth,
+    height,
+    weight,
+    activityLevel,
+    goal,
+    targetWeight,
+    heightUnit,
+    weightUnit,
+    customCalorieGoal,
+  });
 
   res.status(200).json({
     user: toUserResponse(user),

@@ -11,6 +11,7 @@ import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/user_setup_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/utils/units.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
@@ -517,6 +518,30 @@ void main() {
     expect(dashboardData.carbsGoalG, 288);
     expect(dashboardData.proteinGoalG, 115);
     expect(dashboardData.fatsGoalG, 77);
+  });
+
+  testWidgets('the units picked in Setup are saved to the account and remembered', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+    await tester.enterText(find.byType(TextFormField).at(0), '175');
+    await tester.enterText(find.byType(TextFormField).at(1), '70');
+    await tester.tap(find.text('FT/IN'));
+    await tester.tap(find.text('LB'));
+    await tester.tap(find.text('Light'));
+    await tester.pump();
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.enterText(find.byType(TextFormField).first, '143.3'); // ~65 kg
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+
+    // The fake backend echoes what was sent, so these come from the request.
+    final profile = tester.element(find.text("Today's Meals")).read<ProfileProvider>().profile;
+    expect(profile.heightUnit, HeightUnit.ftIn);
+    expect(profile.weightUnit, WeightUnit.lb);
+    expect(profile.targetWeightKg, closeTo(65, 0.1));
   });
 
   testWidgets('completing setup saves the date of birth and schedules the birthday wish', (tester) async {

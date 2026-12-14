@@ -1,17 +1,62 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/stats_edit_screen.dart';
+import 'package:nutrix/services/user_service.dart';
+import 'package:nutrix/utils/units.dart';
+
+import 'support/fake_token_storage.dart';
+
+/// Records each PUT /api/users/setup body and answers like the backend
+/// (the saved user, echoing what was sent). [status] != 200 fails every call.
+UserService recordingUserService(List<Map<String, dynamic>> sent, {int status = 200}) {
+  return UserService(
+    baseUrl: 'http://localhost:5000',
+    client: MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      sent.add(body);
+      if (status != 200) return http.Response(jsonEncode({'message': 'Server error'}), status);
+      return http.Response(
+        jsonEncode({
+          'user': {
+            'id': '1',
+            'name': 'Scheeza',
+            'email': 'scheeza.wellness@email.com',
+            'gender': 'female',
+            'age': 28,
+            'height': body['height'],
+            'weight': body['weight'],
+            'activityLevel': 'light',
+            'goal': 'maintain_weight',
+            'targetWeight': body['targetWeight'],
+            'heightUnit': body['heightUnit'],
+            'weightUnit': body['weightUnit'],
+            'customCalorieGoal': body['customCalorieGoal'],
+            'isSetupComplete': true,
+          },
+        }),
+        200,
+      );
+    }),
+  );
+}
 
 void main() {
-  Widget wrapPushed() => MultiProvider(
+  late List<Map<String, dynamic>> sent;
+  setUp(() => sent = []);
+
+  Widget wrapPushed({UserService? userService, ProfileProvider? profile}) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
-      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => profile ?? ProfileProvider()),
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
     ],
     child: MaterialApp(
@@ -20,7 +65,12 @@ void main() {
           body: Center(
             child: ElevatedButton(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const StatsEditScreen()),
+                MaterialPageRoute(
+                  builder: (_) => StatsEditScreen(
+                    userService: userService ?? recordingUserService(sent),
+                    tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+                  ),
+                ),
               ),
               child: const Text('Open'),
             ),
@@ -30,12 +80,12 @@ void main() {
     ),
   );
 
-  Future<void> pumpAndOpen(WidgetTester tester) async {
+  Future<void> pumpAndOpen(WidgetTester tester, {UserService? userService, ProfileProvider? profile}) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrapPushed());
+    await tester.pumpWidget(wrapPushed(userService: userService, profile: profile));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }
@@ -191,13 +241,80 @@ void main() {
     expect(find.text('Should be between 20-300 kg'), findsOneWidget);
   });
 
-  testWidgets('Save button persists changes and pops back', (tester) async {
+  testWidgets('Save sends the stats, units and AUTO goal to the account, then pops back', (tester) async {
     await pumpAndOpen(tester);
 
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('175'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '180');
+    await tester.tap(find.text('Save').last);
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('save-stats')));
+    await tester.pumpAndSettle();
+
+    expect(sent, hasLength(1));
+    expect(sent.single, {
+      'height': 180.0,
+      'weight': 72.0,
+      'targetWeight': 70.0,
+      'heightUnit': 'cm',
+      'weightUnit': 'kg',
+      'customCalorieGoal': null,
+    });
     expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Your stats are saved.'), findsOneWidget);
+    final rootContext = tester.element(find.text('Open'));
+    expect(rootContext.read<ProfileProvider>().profile.heightCm, 180);
+  });
+
+  testWidgets('a failed save keeps the screen open, shows why, and changes nothing', (tester) async {
+    await pumpAndOpen(tester, userService: recordingUserService(sent, status: 500));
+
+    await tester.tap(find.text('175'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '180');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-stats')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Stats'), findsOneWidget);
+    expect(find.text("Couldn't save your stats. Server error"), findsOneWidget);
+    expect(find.text('180'), findsOneWidget); // the edit is still there to retry
+    final rootContext = tester.element(find.byType(StatsEditScreen));
+    expect(rootContext.read<ProfileProvider>().profile.heightCm, 175);
+  });
+
+  testWidgets('starts in the units the user picked', (tester) async {
+    final profile = ProfileProvider()..setUnits(heightUnit: HeightUnit.ftIn, weightUnit: WeightUnit.lb);
+    await pumpAndOpen(tester, profile: profile);
+
+    expect(find.text("5' 9\""), findsOneWidget); // 175 cm
+    expect(find.text('158.7'), findsOneWidget); // 72 kg
+    expect(find.text('154.3'), findsOneWidget); // 70 kg target
+  });
+
+  testWidgets('target weight always uses the same unit as current weight, and Save remembers it', (
+    tester,
+  ) async {
+    await pumpAndOpen(tester);
+
+    await tester.tap(find.text('lbs').last); // the Target Weight card's toggle
+    await tester.pump();
+    expect(find.text('158.7'), findsOneWidget); // current weight switched too
+    expect(find.text('154.3'), findsOneWidget);
+
+    await tester.tap(find.text('ft/in'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('save-stats')));
+    await tester.pumpAndSettle();
+
+    expect(sent.single['heightUnit'], 'ftin');
+    expect(sent.single['weightUnit'], 'lb');
+    final profile = tester.element(find.text('Open')).read<ProfileProvider>().profile;
+    expect(profile.heightUnit, HeightUnit.ftIn);
+    expect(profile.weightUnit, WeightUnit.lb);
   });
 
   testWidgets('shows the auto-calculated calorie goal by default', (tester) async {
@@ -265,8 +382,10 @@ void main() {
     // The dialog's own Save only updates local screen state — the
     // ProfileProvider/DashboardProvider don't get the new value until the
     // app-bar's Save button is tapped.
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byKey(const Key('save-stats')));
     await tester.pumpAndSettle();
+
+    expect(sent.single['customCalorieGoal'], 1800);
 
     final rootContext = tester.element(find.text('Open'));
     expect(rootContext.read<ProfileProvider>().profile.useCustomCalorieGoal, isTrue);

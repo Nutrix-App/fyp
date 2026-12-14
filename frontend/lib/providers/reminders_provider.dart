@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/meal_reminder.dart';
+import '../models/notification_settings.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/reminder_notifications.dart';
 import '../services/reminder_service.dart';
@@ -28,6 +29,12 @@ enum ReminderSaveResult {
 /// method returns [ReminderSaveResult.failed] so the screen can say so.
 /// After every successful change the phone's notifications are rebuilt.
 ///
+/// The Profile -> Notifications switches ([settings]) are saved the same
+/// way. They only pause: the phone gets no meal reminders while the master
+/// switch or "Meal reminders" is off, and no birthday wish while the master
+/// switch or "Birthday wish" is off, but every reminder keeps its own
+/// on/off, so turning a switch back on restores everything.
+///
 /// [reset] (sign-out / account deletion) clears the list and cancels every
 /// scheduled notification.
 class RemindersProvider extends ChangeNotifier {
@@ -44,6 +51,15 @@ class RemindersProvider extends ChangeNotifier {
 
   final List<MealReminder> _reminders = [];
   List<MealReminder> get reminders => List.unmodifiable(_reminders);
+
+  NotificationSettings _settings = const NotificationSettings();
+  NotificationSettings get settings => _settings;
+
+  // The last birthday handed to [syncBirthday], so a settings change can
+  // put the wish back (or take it off) without asking the screens again.
+  bool _birthdayKnown = false;
+  DateTime? _birthdayDob;
+  String _birthdayName = '';
 
   bool _loaded = false;
   bool _isLoading = false;
@@ -70,15 +86,16 @@ class RemindersProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final token = await _token();
-      List<MealReminder> saved;
+      RemindersSnapshot saved;
       var attempts = 0;
       do {
         final revisionAtStart = _revision;
-        saved = await service.getReminders(token: token);
+        saved = await service.getAll(token: token);
         attempts += 1;
         if (revisionAtStart == _revision) break;
       } while (attempts < 2);
-      _replaceAll(saved);
+      _replaceAll(saved.reminders);
+      _settings = saved.settings;
       _loaded = true;
       await _reschedule();
     } on AuthException catch (e) {
@@ -105,12 +122,25 @@ class RemindersProvider extends ChangeNotifier {
 
   void _sort() => _reminders.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
 
-  /// Rebuilds the phone's notifications. A failure here never undoes a save.
+  /// Rebuilds the phone's notifications from the reminders and the
+  /// switches. A failure here never undoes a save.
   Future<void> _reschedule() async {
     try {
-      await _notifications?.scheduleAll(reminders);
+      await _notifications?.scheduleAll(_settings.mealRemindersActive ? reminders : const []);
     } catch (e) {
       debugPrint('Could not schedule reminder notifications: $e');
+    }
+    if (_birthdayKnown) await _scheduleBirthday();
+  }
+
+  Future<void> _scheduleBirthday() async {
+    try {
+      await _notifications?.scheduleBirthday(
+        dateOfBirth: _settings.birthdayWishActive ? _birthdayDob : null,
+        name: _birthdayName,
+      );
+    } catch (e) {
+      debugPrint('Could not schedule the birthday notification: $e');
     }
   }
 
@@ -193,21 +223,55 @@ class RemindersProvider extends ChangeNotifier {
     );
   }
 
+  /// Changes the Notifications switches (only the ones given) and returns
+  /// how it went. Turning one on asks for permission to show notifications.
+  Future<ReminderSaveResult> updateSettings({bool? enabled, bool? mealReminders, bool? birthdayWish}) async {
+    final before = _settings;
+    _settings = before.copyWith(enabled: enabled, mealReminders: mealReminders, birthdayWish: birthdayWish);
+    if (_settings == before) return ReminderSaveResult.saved;
+    final turnedOn =
+        (enabled ?? false) && !before.enabled ||
+        (mealReminders ?? false) && !before.mealReminders ||
+        (birthdayWish ?? false) && !before.birthdayWish;
+    _revision += 1;
+    notifyListeners();
+    final service = _service;
+    if (service != null) {
+      try {
+        _settings = await service.updateSettings(
+          token: await _token(),
+          enabled: enabled,
+          mealReminders: mealReminders,
+          birthdayWish: birthdayWish,
+        );
+        notifyListeners();
+      } catch (_) {
+        _settings = before;
+        notifyListeners();
+        return ReminderSaveResult.failed;
+      }
+    }
+    final allowed = turnedOn ? await _askPermission() : true;
+    await _reschedule();
+    return allowed ? ReminderSaveResult.saved : ReminderSaveResult.savedButNotificationsBlocked;
+  }
+
   /// Schedules (or, for a null [dateOfBirth], cancels) the yearly birthday
-  /// wish on this phone. With [askPermission] it first asks for permission
-  /// to show notifications (used when the user just entered the date) and
-  /// returns false if the phone blocks them; otherwise it never prompts.
+  /// wish on this phone — unless the Notifications switches have it off.
+  /// With [askPermission] it first asks for permission to show
+  /// notifications (used when the user just entered the date) and returns
+  /// false if the phone blocks them; otherwise it never prompts.
   Future<bool> syncBirthday({
     required DateTime? dateOfBirth,
     required String name,
     bool askPermission = false,
   }) async {
-    final allowed = askPermission && dateOfBirth != null ? await _askPermission() : true;
-    try {
-      await _notifications?.scheduleBirthday(dateOfBirth: dateOfBirth, name: name);
-    } catch (e) {
-      debugPrint('Could not schedule the birthday notification: $e');
-    }
+    _birthdayKnown = true;
+    _birthdayDob = dateOfBirth;
+    _birthdayName = name;
+    final wanted = dateOfBirth != null && _settings.birthdayWishActive;
+    final allowed = askPermission && wanted ? await _askPermission() : true;
+    await _scheduleBirthday();
     return allowed;
   }
 
@@ -216,6 +280,10 @@ class RemindersProvider extends ChangeNotifier {
   Future<void> reset() async {
     _reminders.clear();
     if (_service == null) _reminders.addAll(defaultMealReminders);
+    _settings = const NotificationSettings();
+    _birthdayKnown = false;
+    _birthdayDob = null;
+    _birthdayName = '';
     _loaded = false;
     _loadError = null;
     _revision += 1;

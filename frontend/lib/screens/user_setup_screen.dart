@@ -16,6 +16,7 @@ import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
+import '../utils/units.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
@@ -416,6 +417,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         activityLevel: activityLevel.storageValue,
         goal: goal,
         targetWeight: targetWeightKg,
+        // Remembered from now on (changeable later in Profile -> Units).
+        heightUnit: _useImperialHeight ? HeightUnit.ftIn : HeightUnit.cm,
+        weightUnit: _useImperialWeight ? WeightUnit.lb : WeightUnit.kg,
       );
       if (!mounted) return;
 
@@ -434,7 +438,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           dateOfBirth: dateOfBirth,
           activityLevel: activityLevel.storageValue,
           goal: goal,
-        );
+        )
+        ..setUnits(heightUnit: saved.heightUnit, weightUnit: saved.weightUnit);
 
       final calorieGoal = calculateCalorieGoal(
         heightCm: _heightCm,

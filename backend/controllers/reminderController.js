@@ -1,6 +1,10 @@
 const ReminderList = require('../models/ReminderList');
 
-const { MAX_REMINDERS, DEFAULT_REMINDERS } = ReminderList;
+const { MAX_REMINDERS, DEFAULT_REMINDERS, SETTING_KEYS } = ReminderList;
+
+// Missing on lists saved before the settings existed -> on.
+const settingsOf = (list) =>
+  Object.fromEntries(SETTING_KEYS.map((key) => [key, list.settings?.[key] ?? true]));
 
 // Sorted by time of day, so the app shows them in order.
 const toResponse = (list) => ({
@@ -13,6 +17,7 @@ const toResponse = (list) => ({
       minute: r.minute,
       enabled: r.enabled,
     })),
+  settings: settingsOf(list),
 });
 
 // The user's list; created with the defaults (all OFF) on first use.
@@ -73,4 +78,17 @@ const deleteReminder = async (req, res) => {
   res.json(toResponse(list));
 };
 
-module.exports = { getReminders, addReminder, updateReminder, deleteReminder };
+// @route PUT /api/reminders/settings
+// Any of notificationsEnabled / mealReminders / birthdayWish; the rest stay.
+const updateSettings = async (req, res) => {
+  const list = await findOrCreate(req.user._id);
+  const settings = settingsOf(list);
+  for (const key of SETTING_KEYS) {
+    if (req.body[key] !== undefined) settings[key] = req.body[key];
+  }
+  list.settings = settings;
+  await list.save();
+  res.json(toResponse(list));
+};
+
+module.exports = { getReminders, addReminder, updateReminder, deleteReminder, updateSettings };

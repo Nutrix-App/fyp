@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_profile.dart';
 import '../services/user_service.dart';
+import '../utils/units.dart';
 
 const String _kDarkThemePrefsKey = 'nutrix_dark_theme';
 
@@ -79,7 +80,19 @@ class ProfileProvider extends ChangeNotifier {
       activityLevel: data.activityLevel,
       goal: data.goal,
       targetWeightKg: data.targetWeightKg,
+      heightUnit: data.heightUnit,
+      weightUnit: data.weightUnit,
+      // The account's own calorie goal setting (AUTO when null).
+      useCustomCalorieGoal: data.customCalorieGoal != null,
+      customCalorieGoalKcal: data.customCalorieGoal?.toDouble(),
+      clearCustomCalorieGoal: data.customCalorieGoal == null,
     );
+    notifyListeners();
+  }
+
+  /// Setup / Edit Stats / Profile -> Units.
+  void setUnits({HeightUnit? heightUnit, WeightUnit? weightUnit}) {
+    _profile = _profile.copyWith(heightUnit: heightUnit, weightUnit: weightUnit);
     notifyListeners();
   }
 

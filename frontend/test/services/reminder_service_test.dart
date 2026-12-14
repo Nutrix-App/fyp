@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:nutrix/services/auth_service.dart' show AuthException;
+import 'package:nutrix/models/notification_settings.dart';
 import 'package:nutrix/services/reminder_service.dart';
 
 void main() {
@@ -80,5 +81,43 @@ void main() {
       () => service.getReminders(token: 't'),
       throwsA(isA<AuthException>().having((e) => e.message, 'message', contains('Could not connect'))),
     );
+  });
+
+  group('notification settings', () {
+    test('getAll returns the reminders and the switches; missing switches read as on', () async {
+      final withSettings = await serviceReturning(200, {
+        ...listJson,
+        'settings': {'notificationsEnabled': false, 'mealReminders': true, 'birthdayWish': false},
+      }).getAll(token: 't');
+      expect(withSettings.reminders, hasLength(2));
+      expect(withSettings.settings, const NotificationSettings(enabled: false, birthdayWish: false));
+
+      final old = await serviceReturning(200, listJson).getAll(token: 't');
+      expect(old.settings, const NotificationSettings());
+    });
+
+    test('updateSettings PUTs only the switches given', () async {
+      final service = serviceReturning(200, {
+        ...listJson,
+        'settings': {'notificationsEnabled': true, 'mealReminders': false, 'birthdayWish': true},
+      });
+
+      final saved = await service.updateSettings(token: 't', mealReminders: false);
+
+      expect(sent.single.method, 'PUT');
+      expect(sent.single.url.toString(), 'http://localhost:5000/api/reminders/settings');
+      expect(sent.single.headers['Authorization'], 'Bearer t');
+      expect(jsonDecode(sent.single.body), {'mealReminders': false});
+      expect(saved.mealReminders, isFalse);
+      expect(saved.mealRemindersActive, isFalse);
+    });
+
+    test('updateSettings surfaces a server error', () async {
+      final service = serviceReturning(500, {'message': 'Server error'});
+      expect(
+        () => service.updateSettings(token: 't', enabled: false),
+        throwsA(isA<AuthException>().having((e) => e.statusCode, 'statusCode', 500)),
+      );
+    });
   });
 }

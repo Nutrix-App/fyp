@@ -1,3 +1,5 @@
+import '../utils/units.dart';
+
 class UserProfile {
   const UserProfile({
     required this.name,
@@ -12,6 +14,8 @@ class UserProfile {
     required this.goal,
     required this.useCustomCalorieGoal,
     this.customCalorieGoalKcal,
+    this.heightUnit = HeightUnit.cm,
+    this.weightUnit = WeightUnit.kg,
     required this.darkTheme,
   });
 
@@ -36,6 +40,10 @@ class UserProfile {
   final bool useCustomCalorieGoal;
   final double? customCalorieGoalKcal;
 
+  /// How height / weight are shown (Setup, changeable in Profile -> Units).
+  final HeightUnit heightUnit;
+  final WeightUnit weightUnit;
+
   final bool darkTheme;
 
   UserProfile copyWith({
@@ -53,6 +61,8 @@ class UserProfile {
     bool? useCustomCalorieGoal,
     double? customCalorieGoalKcal,
     bool clearCustomCalorieGoal = false,
+    HeightUnit? heightUnit,
+    WeightUnit? weightUnit,
     bool? darkTheme,
   }) {
     return UserProfile(
@@ -70,6 +80,8 @@ class UserProfile {
       customCalorieGoalKcal: clearCustomCalorieGoal
           ? null
           : (customCalorieGoalKcal ?? this.customCalorieGoalKcal),
+      heightUnit: heightUnit ?? this.heightUnit,
+      weightUnit: weightUnit ?? this.weightUnit,
       darkTheme: darkTheme ?? this.darkTheme,
     );
   }

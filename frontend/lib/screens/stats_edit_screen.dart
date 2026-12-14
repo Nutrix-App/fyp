@@ -4,23 +4,30 @@ import 'package:provider/provider.dart';
 import '../navigation/route_names.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
+import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/health_metrics.dart';
+import '../utils/units.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import 'exercise_screen.dart';
 
 class StatsEditScreen extends StatefulWidget {
-  const StatsEditScreen({super.key, this.mealService, this.tokenStorage});
+  const StatsEditScreen({super.key, this.mealService, this.tokenStorage, this.userService});
 
   /// Forwarded to History/NutriBot (which eager-fetch on open), same
   /// reasoning as HomeScreen's own DI chain.
   final MealService? mealService;
   final TokenStorage? tokenStorage;
+
+  /// Saves the stats, units and calorie goal to the account (injectable for
+  /// tests).
+  final UserService? userService;
 
   @override
   State<StatsEditScreen> createState() => _StatsEditScreenState();
@@ -31,9 +38,15 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   late double _weightKg;
   late double _targetWeightKg;
 
-  bool _heightImperial = false;
-  bool _weightImperial = false;
-  bool _targetWeightImperial = false;
+  // Start in the units the user picked (Setup / Profile -> Units). Target
+  // weight always uses the same unit as current weight.
+  late bool _heightImperial;
+  late bool _weightImperial;
+
+  bool _isSaving = false;
+
+  late final UserService _userService = widget.userService ?? UserService();
+  late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
 
   // Demographics needed for the auto calorie-goal calculation — not
   // editable on this screen (User Setup collects them), just read once.
@@ -57,6 +70,8 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
     _heightCm = profile.heightCm;
     _weightKg = profile.weightKg;
     _targetWeightKg = profile.targetWeightKg;
+    _heightImperial = profile.heightUnit == HeightUnit.ftIn;
+    _weightImperial = profile.weightUnit == WeightUnit.lb;
     _age = profile.age;
     _gender = profile.gender;
     _activityLevel = activityLevelFromStorage(profile.activityLevel);
@@ -277,23 +292,42 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
   );
 
   Future<void> _editTargetWeight() => _editValue(
-    title: _targetWeightImperial ? 'Target Weight (lb)' : 'Target Weight (kg)',
-    currentValue: _targetWeightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
-    min: _targetWeightImperial ? _minWeightKg / _kgPerLb : _minWeightKg,
-    max: _targetWeightImperial ? _maxWeightKg / _kgPerLb : _maxWeightKg,
-    rangeUnitLabel: _targetWeightImperial ? 'lb' : 'kg',
-    onSaved: (v) => _targetWeightKg = _targetWeightImperial ? v * _kgPerLb : v,
+    title: _weightImperial ? 'Target Weight (lb)' : 'Target Weight (kg)',
+    currentValue: _weightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
+    min: _weightImperial ? _minWeightKg / _kgPerLb : _minWeightKg,
+    max: _weightImperial ? _maxWeightKg / _kgPerLb : _maxWeightKg,
+    rangeUnitLabel: _weightImperial ? 'lb' : 'kg',
+    onSaved: (v) => _targetWeightKg = _weightImperial ? v * _kgPerLb : v,
   );
 
-  void _save(BuildContext context) {
-    context.read<ProfileProvider>()
-      ..updateStats(heightCm: _heightCm, weightKg: _weightKg, targetWeightKg: _targetWeightKg)
-      ..setCalorieGoalOverride(useCustom: _useCustomCalorieGoal, customKcal: _customCalorieGoalKcal);
-    context.read<DashboardProvider>().setCalorieGoal(_effectiveCalorieGoal.round());
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Looks good! Backend integration comes in Phase 4.')),
-    );
-    Navigator.of(context).pop();
+  /// Saves to the account first; the screen only closes once that worked,
+  /// so a failed save never shows numbers the account doesn't have.
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      final saved = await _userService.updateStats(
+        token: token,
+        height: _heightCm,
+        weight: _weightKg,
+        targetWeight: _targetWeightKg,
+        heightUnit: _heightImperial ? HeightUnit.ftIn : HeightUnit.cm,
+        weightUnit: _weightImperial ? WeightUnit.lb : WeightUnit.kg,
+        customCalorieGoal: _useCustomCalorieGoal ? _effectiveCalorieGoal.round() : null,
+      );
+      if (!mounted) return;
+      context.read<ProfileProvider>().applyBackendProfile(saved);
+      context.read<DashboardProvider>().setCalorieGoal(_effectiveCalorieGoal.round());
+      messenger.showSnackBar(const SnackBar(content: Text('Your stats are saved.')));
+      Navigator.of(context).pop();
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      messenger.showSnackBar(SnackBar(content: Text("Couldn't save your stats. ${e.message}")));
+    }
   }
 
   @override
@@ -341,11 +375,18 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => _save(context),
-                    child: const Text(
-                      'Save',
-                      style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
-                    ),
+                    key: const Key('save-stats'),
+                    onPressed: _isSaving ? null : _save,
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                          )
+                        : const Text(
+                            'Save',
+                            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
+                          ),
                   ),
                 ],
               ),
@@ -384,14 +425,14 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
               _StatEditCard(
                 label: 'Target Weight',
                 displayValue: _formatNumber(
-                  _targetWeightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
+                  _weightImperial ? _targetWeightKg / _kgPerLb : _targetWeightKg,
                 ),
-                unit: _targetWeightImperial ? 'lbs' : 'kg',
+                unit: _weightImperial ? 'lbs' : 'kg',
                 primaryUnitLabel: 'kg',
                 secondaryUnitLabel: 'lbs',
-                isImperial: _targetWeightImperial,
+                isImperial: _weightImperial,
                 onTapValue: _editTargetWeight,
-                onToggleUnit: (imperial) => setState(() => _targetWeightImperial = imperial),
+                onToggleUnit: (imperial) => setState(() => _weightImperial = imperial),
               ),
               const SizedBox(height: 16),
               Container(

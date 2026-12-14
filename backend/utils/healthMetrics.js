@@ -114,6 +114,12 @@ const goalsForUser = (user) => {
   const age = effectiveAge(user);
   if (!height || !weight || !age || !gender || !goal) return null;
 
+  // Edit Stats -> Daily Calorie Goal "CUSTOM" wins over the worked-out goal.
+  if (user.customCalorieGoal != null) {
+    const calorieGoal = Math.round(user.customCalorieGoal);
+    return { calorieGoal, ...calculateMacroGoals(calorieGoal) };
+  }
+
   const calorieGoal = Math.round(
     calculateCalorieGoal({
       heightCm: height,

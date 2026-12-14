@@ -1,4 +1,5 @@
 import 'package:nutrix/models/meal_reminder.dart';
+import 'package:nutrix/models/notification_settings.dart';
 import 'package:nutrix/services/auth_service.dart' show AuthException;
 import 'package:nutrix/services/reminder_notifications.dart';
 import 'package:nutrix/services/reminder_service.dart';
@@ -7,13 +8,16 @@ import 'package:nutrix/services/reminder_service.dart';
 /// starts with the 4 default reminders, all OFF. Set [failWrites] /
 /// [failReads] to simulate a lost connection.
 class FakeReminderService extends ReminderService {
-  FakeReminderService({List<MealReminder>? initial})
+  FakeReminderService({List<MealReminder>? initial, this.settings = const NotificationSettings()})
     : _list = [
         for (final (i, r) in (initial ?? defaultMealReminders).indexed) r.copyWith(id: 'srv-$i'),
       ];
 
   final List<MealReminder> _list;
   List<MealReminder> get saved => List.unmodifiable(_list);
+
+  /// The saved Notifications switches.
+  NotificationSettings settings;
 
   bool failWrites = false;
   bool failReads = false;
@@ -39,6 +43,22 @@ class FakeReminderService extends ReminderService {
     if (failReads) throw _offline;
     reads += 1;
     return _sorted();
+  }
+
+  @override
+  Future<RemindersSnapshot> getAll({required String token}) async =>
+      RemindersSnapshot(await getReminders(token: token), settings);
+
+  @override
+  Future<NotificationSettings> updateSettings({
+    required String token,
+    bool? enabled,
+    bool? mealReminders,
+    bool? birthdayWish,
+  }) async {
+    _write(token);
+    settings = settings.copyWith(enabled: enabled, mealReminders: mealReminders, birthdayWish: birthdayWish);
+    return settings;
   }
 
   @override

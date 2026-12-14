@@ -14,6 +14,7 @@ import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import '../widgets/meal_type_chip.dart' show kMealTypeLabels;
 import 'exercise_screen.dart';
+import 'notification_settings_screen.dart';
 
 const reminderSaveFailedMessage = "Couldn't save your reminder. Check your internet and try again.";
 const notificationsBlockedMessage =
@@ -278,6 +279,17 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 ],
               ),
               const SizedBox(height: 10),
+              if (!reminders.settings.mealRemindersActive)
+                _PausedCard(
+                  message: reminders.settings.enabled
+                      ? 'Meal reminders are turned off, so none of these will ring.'
+                      : 'All notifications are paused, so none of these will ring.',
+                  onOpenSettings: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => NotificationSettingsScreen(mealService: mealService, tokenStorage: tokenStorage),
+                    ),
+                  ),
+                ),
               if (reminders.loadError != null)
                 _LoadErrorCard(message: reminders.loadError!, onRetry: reminders.load)
               else if (reminders.isLoading && reminders.reminders.isEmpty)
@@ -423,6 +435,36 @@ class _RemindersScreenState extends State<RemindersScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PausedCard extends StatelessWidget {
+  const _PausedCard({required this.message, required this.onOpenSettings});
+
+  final String message;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('reminders-paused'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.notifications_paused_outlined, color: AppColors.warning, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message, style: TextStyle(fontSize: 13, color: AppColors.textPrimaryOf(context))),
+          ),
+          TextButton(onPressed: onOpenSettings, child: const Text('Settings')),
+        ],
       ),
     );
   }

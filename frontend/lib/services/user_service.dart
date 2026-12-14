@@ -7,6 +7,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import '../utils/birthday.dart' show parseDateOnly, toDateOnlyString;
+import '../utils/units.dart';
 import 'auth_service.dart' show AuthException;
 
 /// Mirrors the `user` object `backend/controllers/userController.js`
@@ -26,6 +27,9 @@ class UserProfileData {
     this.activityLevel,
     this.goal,
     this.targetWeightKg,
+    this.heightUnit = HeightUnit.cm,
+    this.weightUnit = WeightUnit.kg,
+    this.customCalorieGoal,
     required this.isSetupComplete,
   });
 
@@ -42,6 +46,13 @@ class UserProfileData {
   final String? activityLevel;
   final String? goal;
   final double? targetWeightKg;
+
+  /// How height / weight are shown (picked in Setup, changeable in Profile).
+  final HeightUnit heightUnit;
+  final WeightUnit weightUnit;
+
+  /// Edit Stats "CUSTOM" daily calorie goal; null = AUTO (from the stats).
+  final int? customCalorieGoal;
   final bool isSetupComplete;
 
   factory UserProfileData.fromJson(Map<String, dynamic> json) {
@@ -57,6 +68,9 @@ class UserProfileData {
       activityLevel: json['activityLevel'] as String?,
       goal: json['goal'] as String?,
       targetWeightKg: (json['targetWeight'] as num?)?.toDouble(),
+      heightUnit: HeightUnit.fromApi(json['heightUnit'] as String?),
+      weightUnit: WeightUnit.fromApi(json['weightUnit'] as String?),
+      customCalorieGoal: (json['customCalorieGoal'] as num?)?.round(),
       isSetupComplete: json['isSetupComplete'] as bool? ?? false,
     );
   }
@@ -92,12 +106,16 @@ class UserService {
     String? activityLevel,
     String? goal,
     double? targetWeight,
+    HeightUnit? heightUnit,
+    WeightUnit? weightUnit,
   }) async {
     final json = await _send(
       'PUT',
       '/api/users/setup',
       token: token,
       body: {
+        if (heightUnit != null) 'heightUnit': heightUnit.apiValue,
+        if (weightUnit != null) 'weightUnit': weightUnit.apiValue,
         if (gender != null) 'gender': gender,
         if (age != null) 'age': age,
         if (dateOfBirth != null) 'dateOfBirth': toDateOnlyString(dateOfBirth),
@@ -107,6 +125,48 @@ class UserService {
         if (goal != null) 'goal': goal,
         if (targetWeight != null) 'targetWeight': targetWeight,
       },
+    );
+    return UserProfileData.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  /// Edit Stats -> Save. Sends `customCalorieGoal` every time — `null`
+  /// switches the goal back to AUTO.
+  Future<UserProfileData> updateStats({
+    required String token,
+    required double height,
+    required double weight,
+    required double targetWeight,
+    required HeightUnit heightUnit,
+    required WeightUnit weightUnit,
+    required int? customCalorieGoal,
+  }) async {
+    final json = await _send(
+      'PUT',
+      '/api/users/setup',
+      token: token,
+      body: {
+        'height': height,
+        'weight': weight,
+        'targetWeight': targetWeight,
+        'heightUnit': heightUnit.apiValue,
+        'weightUnit': weightUnit.apiValue,
+        'customCalorieGoal': customCalorieGoal,
+      },
+    );
+    return UserProfileData.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  /// Profile -> Units. Only the units change; the stats stay as they are.
+  Future<UserProfileData> updateUnits({
+    required String token,
+    required HeightUnit heightUnit,
+    required WeightUnit weightUnit,
+  }) async {
+    final json = await _send(
+      'PUT',
+      '/api/users/setup',
+      token: token,
+      body: {'heightUnit': heightUnit.apiValue, 'weightUnit': weightUnit.apiValue},
     );
     return UserProfileData.fromJson(json['user'] as Map<String, dynamic>);
   }

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import '../models/meal_reminder.dart';
+import '../models/notification_settings.dart';
 import 'auth_service.dart' show AuthException;
 
 /// Result of adding a reminder: the whole list, plus the new reminder's id.
@@ -12,6 +13,13 @@ class AddReminderResult {
   const AddReminderResult(this.reminders, this.createdId);
   final List<MealReminder> reminders;
   final String? createdId;
+}
+
+/// Everything `GET /api/reminders` returns.
+class RemindersSnapshot {
+  const RemindersSnapshot(this.reminders, this.settings);
+  final List<MealReminder> reminders;
+  final NotificationSettings settings;
 }
 
 /// Meal reminders saved on the Node backend (`backend/routes/reminderRoutes.js`).
@@ -27,7 +35,36 @@ class ReminderService {
   final String _baseUrl;
 
   Future<List<MealReminder>> getReminders({required String token}) async =>
-      _parseList(await _send('GET', '/api/reminders', token: token));
+      (await getAll(token: token)).reminders;
+
+  /// The reminders and the notification settings, in one request.
+  Future<RemindersSnapshot> getAll({required String token}) async {
+    final json = await _send('GET', '/api/reminders', token: token);
+    return RemindersSnapshot(_parseList(json), _parseSettings(json));
+  }
+
+  /// `PUT /api/reminders/settings` — only the switches given change.
+  Future<NotificationSettings> updateSettings({
+    required String token,
+    bool? enabled,
+    bool? mealReminders,
+    bool? birthdayWish,
+  }) async {
+    final json = await _send(
+      'PUT',
+      '/api/reminders/settings',
+      token: token,
+      body: {
+        'notificationsEnabled': ?enabled,
+        'mealReminders': ?mealReminders,
+        'birthdayWish': ?birthdayWish,
+      },
+    );
+    return _parseSettings(json);
+  }
+
+  NotificationSettings _parseSettings(Map<String, dynamic> json) =>
+      NotificationSettings.fromJson(json['settings'] as Map<String, dynamic>?);
 
   Future<AddReminderResult> addReminder({
     required String token,

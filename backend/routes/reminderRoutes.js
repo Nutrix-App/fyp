@@ -2,12 +2,13 @@ const express = require('express');
 const { body, param } = require('express-validator');
 const protect = require('../middleware/authMiddleware');
 const validateRequest = require('../middleware/validateRequest');
-const { MEAL_TYPES } = require('../models/ReminderList');
+const { MEAL_TYPES, SETTING_KEYS } = require('../models/ReminderList');
 const {
   getReminders,
   addReminder,
   updateReminder,
   deleteReminder,
+  updateSettings,
 } = require('../controllers/reminderController');
 
 const router = express.Router();
@@ -46,6 +47,16 @@ router.patch(
   ],
   validateRequest,
   updateReminder
+);
+
+router.put(
+  '/settings',
+  protect,
+  SETTING_KEYS.map((key) =>
+    body(key).optional().isBoolean({ strict: true }).withMessage(`${key} must be true or false`)
+  ),
+  validateRequest,
+  updateSettings
 );
 
 router.delete('/:id', protect, [reminderId], validateRequest, deleteReminder);

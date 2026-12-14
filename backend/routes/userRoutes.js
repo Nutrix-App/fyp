@@ -14,6 +14,8 @@ const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
 const { uploadSinglePhoto } = require('../middleware/upload');
 const { dateOfBirthError } = require('../utils/age');
+const { HEIGHT_UNITS, WEIGHT_UNITS } = require('../utils/units');
+const { MIN_CALORIE_GOAL, MAX_CALORIE_GOAL } = require('../utils/healthMetrics');
 
 // "YYYY-MM-DD", a real date, not in the future, age 1-120.
 const dateOfBirthRule = (field) =>
@@ -44,6 +46,12 @@ router.put(
     body('activityLevel').optional().isIn(['sedentary', 'light', 'moderate', 'active']),
     body('goal').optional().isIn(['lose_weight', 'maintain_weight', 'gain_weight']),
     body('targetWeight').optional().isFloat({ min: 1 }),
+    body('heightUnit').optional().isIn(HEIGHT_UNITS).withMessage('heightUnit must be cm or ftin'),
+    body('weightUnit').optional().isIn(WEIGHT_UNITS).withMessage('weightUnit must be kg or lb'),
+    body('customCalorieGoal')
+      .optional({ values: 'null' })
+      .isFloat({ min: MIN_CALORIE_GOAL, max: MAX_CALORIE_GOAL })
+      .withMessage(`customCalorieGoal must be between ${MIN_CALORIE_GOAL} and ${MAX_CALORIE_GOAL} kcal`),
   ],
   validateRequest,
   updateSetup

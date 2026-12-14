@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/models/notification_settings.dart';
 import 'package:nutrix/providers/reminders_provider.dart';
+import 'package:nutrix/screens/notification_settings_screen.dart';
 import 'package:nutrix/screens/reminders_screen.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
 
@@ -233,6 +235,33 @@ void main() {
 
       expect(find.textContaining('Reminders not loaded.'), findsNothing);
       expect(find.byType(Switch), findsNWidgets(4));
+    });
+  });
+
+  group('paused by the Notifications settings', () {
+    RemindersProvider loadedWith(NotificationSettings settings) => RemindersProvider(
+      service: FakeReminderService(settings: settings),
+      tokenStorage: FakeTokenStorage()..savedToken = 't',
+      notifications: FakeReminderNotifications(),
+    );
+
+    testWidgets('no banner while meal reminders can ring', (tester) async {
+      await pumpAndOpen(tester, loadedWith(const NotificationSettings()));
+      expect(find.byKey(const Key('reminders-paused')), findsNothing);
+    });
+
+    testWidgets('says when all notifications are paused, and Settings opens them', (tester) async {
+      await pumpAndOpen(tester, loadedWith(const NotificationSettings(enabled: false)));
+
+      expect(find.text('All notifications are paused, so none of these will ring.'), findsOneWidget);
+      await tester.tap(find.descendant(of: find.byKey(const Key('reminders-paused')), matching: find.text('Settings')));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationSettingsScreen), findsOneWidget);
+    });
+
+    testWidgets('says when only meal reminders are off', (tester) async {
+      await pumpAndOpen(tester, loadedWith(const NotificationSettings(mealReminders: false)));
+      expect(find.text('Meal reminders are turned off, so none of these will ring.'), findsOneWidget);
     });
   });
 }

@@ -5,7 +5,19 @@ const { ageFromDob } = require('./age');
 // one source of truth for "how a Setup field gets written" and "what
 // counts as a complete setup", so the two paths can never drift apart.
 const applyProfileFields = async (user, fields) => {
-  const { gender, age, dateOfBirth, height, weight, activityLevel, goal, targetWeight } = fields;
+  const {
+    gender,
+    age,
+    dateOfBirth,
+    height,
+    weight,
+    activityLevel,
+    goal,
+    targetWeight,
+    heightUnit,
+    weightUnit,
+    customCalorieGoal,
+  } = fields;
 
   if (gender !== undefined) user.gender = gender;
   if (age !== undefined) user.age = age;
@@ -17,6 +29,12 @@ const applyProfileFields = async (user, fields) => {
   if (activityLevel !== undefined) user.activityLevel = activityLevel;
   if (goal !== undefined) user.goal = goal;
   if (targetWeight !== undefined) user.targetWeight = targetWeight;
+  if (heightUnit !== undefined) user.heightUnit = heightUnit;
+  if (weightUnit !== undefined) user.weightUnit = weightUnit;
+  // null switches back to AUTO.
+  if (customCalorieGoal !== undefined) {
+    user.customCalorieGoal = customCalorieGoal == null ? null : Math.round(customCalorieGoal);
+  }
 
   if (
     user.gender &&

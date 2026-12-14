@@ -124,7 +124,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
 
       final dashboard = context.read<DashboardProvider>()
         ..setUserName(profileData.name);
-      if (profileData.heightCm != null &&
+      if (profileData.customCalorieGoal != null) {
+        // Edit Stats -> Daily Calorie Goal "CUSTOM", saved on the account.
+        dashboard.setCalorieGoal(profileData.customCalorieGoal!);
+      } else if (profileData.heightCm != null &&
           profileData.weightKg != null &&
           profileData.targetWeightKg != null &&
           profileData.age != null &&
