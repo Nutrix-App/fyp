@@ -847,6 +847,29 @@ Authorized JavaScript origins, aur `signInSilently` +
 `google_sign_in_web`'s `renderButton()` widget (custom button ki jagah)
 use karna hoga — abhi scope mein nahi tha.
 
+**UPDATE (2026-12-14) — Chrome/web pe ab Google ka apna button.** User ka faisla:
+web pe hamare "Google" button ki jagah Google ka official "Sign in with Google"
+button (Android/iOS pe hamara button waisa hi). Backend nahi badla — is button se
+asli **ID token** milta hai (`aud` = wahi Web Client ID).
+- `GoogleAuthService` mein 2 naye members: `webButton({dark, signup})` (web pe
+  `google_sign_in_web`'s `renderButton()`, baaki jagah `null`) aur `webIdTokens`
+  (`GoogleSignIn.onCurrentUserChanged` → idToken; web ke ilawa kabhi emit nahi).
+  Button `google_web_button_web.dart` mein hai, conditional import
+  (`if (dart.library.js_interop)`) se — mobile build mein `_stub.dart`.
+  `google_sign_in_web: ^0.12.4+4` ab direct dependency (wahi version).
+- Web pe `serverClientId` ab nahi bheja jata (web plugin isay assert se rokta hai).
+- Login/Signup `initState` mein `webIdTokens` sunte hain → wahi backend call
+  (`_runGoogleSignIn`). Sirf **upar wali screen** react karti hai
+  (`ModalRoute.isCurrent`), kyunke Signup Login ke upar ho sakti hai aur dono ek hi
+  Google event sunti hain. Backend call ke dauran button ki jagah spinner.
+- **Zaroori (Cloud Console):** Web Client ID ke "Authorized JavaScript origins"
+  mein `http://localhost:8080` (aur `http://localhost`) hona chahiye, warna Google
+  ka button nahi chalega. App isi liye `flutter run -d chrome --web-port 8080` se
+  chalani hai (fixed port).
+- iOS abhi bhi sirf config (Mac nahi).
+- Tests: Login +6 web tests, Signup +2 (`FakeGoogleAuthService.web()` +
+  `emitWebIdToken`), full suite **704 pass**, analyze clean.
+
 ## User Setup + Home Dashboard Real Backend Se Connect
 
 **Add ho gaya (2026-08-20).** Phase 4 ka agla hissa — `PUT /api/users/setup`
@@ -3992,8 +4015,10 @@ Backend **201/201 pass**.
       test-image bhi repo mein nahi hai.
 - [ ] **Macros reference values** — `reference_data.py` mein macros ka
       research/source-verification baaki (purana Open Item).
-- [ ] **Google Sign-In on Chrome/web** — sirf clean error deta hai (GIS web
-      idToken nahi deta). iOS sirf config-level verified hai (Mac nahi tha).
+- [~] **Google Sign-In on Chrome/web** — 2026-12-14 se web pe Google ka apna
+      button (ID token deta hai), code + tests ho gaye; Chrome mein asli login
+      user ne check karna hai (Cloud Console origin `http://localhost:8080`).
+      iOS sirf config-level verified hai (Mac nahi tha).
 - [ ] **Untested on real device**: `barcode_scanner_screen.dart` (camera
       widget), Exercise timer TTS, NutriBot centered-overlay — sab widget-tests
       se hi verify hue, real device/emulator click-through baaki.
@@ -4144,6 +4169,11 @@ kiya hai, kuch replace nahi.
 - **Known (pre-existing, not touched)**: `app_bottom_nav.dart` aur `body_part_card.dart`
   test-font (Ahem) ke saath 360px se kam width pe overflow report karte hain — har screen pe,
   is feature se pehle bhi. Real fonts ke saath 400px pe visually check kiya, theek hai.
+  **UPDATE (2026-12-14):** bottom nav theek ho gaya — Chrome ki patli window mein bhi
+  65px overflow aa raha tha. Ab har item `Expanded` (barabar hissa) + `FittedBox`
+  (scaleDown), beech mein "+" ke liye 64px. `test/widgets/app_bottom_nav_test.dart`
+  240/320/400/1200px pe check karta hai (purane code pe 240 aur 320 fail hote the).
+  `body_part_card.dart` abhi bhi waisa hi hai.
 
 ## 47-Class Classifier + U-Net v2 + Photo-Suggests-User-Confirms Portions
 

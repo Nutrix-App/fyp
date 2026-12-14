@@ -486,4 +486,33 @@ void main() {
       await tester.pumpAndSettle();
     });
   });
+
+  group('Google sign-in on web (Google\'s own button)', () {
+    testWidgets('shows Google\'s own "sign up with" button instead of ours', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      await pumpTall(tester, tokenStorage: FakeTokenStorage(), googleAuthService: google);
+
+      expect(find.byKey(FakeGoogleAuthService.webButtonKey), findsOneWidget);
+      expect(find.text('Google'), findsNothing);
+      expect(google.lastWebButtonSignup, isTrue);
+    });
+
+    testWidgets('a sign-in on Google\'s button saves the JWT and goes to Setup', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      final tokenStorage = FakeTokenStorage();
+      await pumpTall(
+        tester,
+        authService: mockGoogleSignInSuccess(),
+        tokenStorage: tokenStorage,
+        googleAuthService: google,
+      );
+
+      google.emitWebIdToken('web-id-token');
+      await tester.pumpAndSettle();
+
+      expect(tokenStorage.savedToken, isNotNull);
+      expect(find.text('Tell us about yourself'), findsOneWidget);
+      expect(google.signInCalls, 0);
+    });
+  });
 }

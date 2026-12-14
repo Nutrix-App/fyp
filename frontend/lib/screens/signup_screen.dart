@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../navigation/route_names.dart';
@@ -66,8 +68,21 @@ class _SignupScreenState extends State<SignupScreen> {
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
+  /// Web: ID tokens from Google's own button.
+  StreamSubscription<String>? _googleWebSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _googleWebSub = _googleAuthService.webIdTokens.listen(
+      _onGoogleWebIdToken,
+      onError: (Object _) => _onGoogleWebError(),
+    );
+  }
+
   @override
   void dispose() {
+    _googleWebSub?.cancel();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -125,13 +140,29 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
-  Future<void> _onGoogleSignInPressed() async {
+  Future<void> _onGoogleSignInPressed() => _runGoogleSignIn(_googleAuthService.signIn);
+
+  /// Only the screen on top reacts — Login can sit above Signup in the stack,
+  /// and both hear the same Google button events.
+  bool get _isTopScreen => ModalRoute.of(context)?.isCurrent ?? true;
+
+  void _onGoogleWebIdToken(String idToken) {
+    if (!mounted || !_isTopScreen || _isLoading || _isGoogleLoading) return;
+    _runGoogleSignIn(() async => idToken);
+  }
+
+  void _onGoogleWebError() {
+    if (!mounted || !_isTopScreen) return;
+    setState(() => _errorMessage = 'Google sign-in failed. Please try again.');
+  }
+
+  Future<void> _runGoogleSignIn(Future<String?> Function() getIdToken) async {
     setState(() {
       _isGoogleLoading = true;
       _errorMessage = null;
     });
     try {
-      final idToken = await _googleAuthService.signIn();
+      final idToken = await getIdToken();
       if (idToken == null) return; // user cancelled — not an error
 
       final response = await _authService.googleSignIn(idToken: idToken);
@@ -309,6 +340,10 @@ class _SignupScreenState extends State<SignupScreen> {
                         onGooglePressed: _onGoogleSignInPressed,
                         isLoading: _isGoogleLoading,
                         isDisabled: _isLoading,
+                        webButton: _googleAuthService.webButton(
+                          dark: Theme.of(context).brightness == Brightness.dark,
+                          signup: true,
+                        ),
                       ),
                     ],
                   ),

@@ -28,33 +28,44 @@ class AppBottomNav extends StatelessWidget {
       shape: const CircularNotchedRectangle(),
       notchMargin: 8,
       color: AppColors.cardOf(context),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      // Each item gets an equal share of the width (and shrinks to fit), so
+      // the bar never overflows on a narrow phone or browser window.
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _NavItem(
-            icon: Icons.home_rounded,
-            label: 'Home',
-            selected: current == AppTab.home,
-            onTap: onHomeTap,
+          Expanded(
+            child: _NavItem(
+              icon: Icons.home_rounded,
+              label: 'Home',
+              selected: current == AppTab.home,
+              onTap: onHomeTap,
+            ),
           ),
-          _NavItem(
-            icon: Icons.history_rounded,
-            label: 'History',
-            selected: current == AppTab.history,
-            onTap: onHistoryTap,
+          Expanded(
+            child: _NavItem(
+              icon: Icons.history_rounded,
+              label: 'History',
+              selected: current == AppTab.history,
+              onTap: onHistoryTap,
+            ),
           ),
-          const SizedBox(width: 40),
-          _NavItem(
-            icon: Icons.fitness_center_rounded,
-            label: 'Exercise',
-            selected: current == AppTab.exercise,
-            onTap: onExerciseTap,
+          // Room for the centre "+" button's notch.
+          const SizedBox(width: 64),
+          Expanded(
+            child: _NavItem(
+              icon: Icons.fitness_center_rounded,
+              label: 'Exercise',
+              selected: current == AppTab.exercise,
+              onTap: onExerciseTap,
+            ),
           ),
-          _NavItem(
-            icon: Icons.person_outline_rounded,
-            label: 'Profile',
-            selected: current == AppTab.profile,
-            onTap: onProfileTap,
+          Expanded(
+            child: _NavItem(
+              icon: Icons.person_outline_rounded,
+              label: 'Profile',
+              selected: current == AppTab.profile,
+              onTap: onProfileTap,
+            ),
           ),
         ],
       ),
@@ -83,16 +94,20 @@ class _NavItem extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
-            ),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+              ),
+            ],
+          ),
         ),
       ),
     );

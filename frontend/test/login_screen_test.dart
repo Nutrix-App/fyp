@@ -423,4 +423,114 @@ void main() {
       await tester.pumpAndSettle();
     });
   });
+
+  group('Google sign-in on web (Google\'s own button)', () {
+    testWidgets('shows Google\'s own button instead of ours', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      await pumpTall(tester, tokenStorage: FakeTokenStorage(), googleAuthService: google);
+
+      expect(find.byKey(FakeGoogleAuthService.webButtonKey), findsOneWidget);
+      expect(find.text('Google'), findsNothing);
+      expect(google.lastWebButtonSignup, isFalse);
+    });
+
+    testWidgets('a sign-in on Google\'s button posts that ID token, saves the JWT, and goes Home', (
+      tester,
+    ) async {
+      final google = FakeGoogleAuthService.web();
+      final tokenStorage = FakeTokenStorage();
+      String? postedIdToken;
+      final authService = AuthService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          postedIdToken = (jsonDecode(request.body) as Map<String, dynamic>)['idToken'] as String?;
+          return http.Response(
+            jsonEncode({
+              'token': 'jwt-token',
+              'user': {'id': '1', 'name': 'Jane', 'email': 'jane@nutrix.com', 'isSetupComplete': true},
+            }),
+            200,
+          );
+        }),
+      );
+      await pumpTall(tester, authService: authService, tokenStorage: tokenStorage, googleAuthService: google);
+
+      google.emitWebIdToken('web-id-token');
+      await tester.pumpAndSettle();
+
+      expect(postedIdToken, 'web-id-token');
+      expect(tokenStorage.savedToken, 'jwt-token');
+      expect(find.text('Welcome Back'), findsNothing);
+      expect(google.signInCalls, 0);
+    });
+
+    testWidgets('a spinner takes the button\'s place while the backend call runs', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      await pumpTall(
+        tester,
+        authService: mockGoogleSignInSuccess(isSetupComplete: true, delay: const Duration(milliseconds: 200)),
+        tokenStorage: FakeTokenStorage(),
+        googleAuthService: google,
+      );
+
+      google.emitWebIdToken('web-id-token');
+      await tester.pump();
+
+      expect(find.byKey(FakeGoogleAuthService.webButtonKey), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a backend rejection shows the error banner and keeps the form', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      final authService = AuthService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient(
+          (request) async => http.Response(jsonEncode({'message': 'Invalid Google token'}), 401),
+        ),
+      );
+      await pumpTall(tester, authService: authService, tokenStorage: FakeTokenStorage(), googleAuthService: google);
+
+      google.emitWebIdToken('bad-token');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Invalid Google token'), findsOneWidget);
+      expect(find.text('Welcome Back'), findsOneWidget);
+      expect(find.byKey(FakeGoogleAuthService.webButtonKey), findsOneWidget);
+    });
+
+    testWidgets('ignores a Google sign-in while another screen is on top of it', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      var posts = 0;
+      final authService = AuthService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          posts++;
+          return http.Response('{}', 500);
+        }),
+      );
+      await pumpTall(tester, authService: authService, tokenStorage: FakeTokenStorage(), googleAuthService: google);
+      Navigator.of(tester.element(find.byType(LoginScreen))).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Other screen'))),
+      );
+      await tester.pumpAndSettle();
+
+      google.emitWebIdToken('web-id-token');
+      await tester.pumpAndSettle();
+
+      expect(posts, 0);
+      expect(find.text('Other screen'), findsOneWidget);
+    });
+
+    testWidgets('an error from Google\'s button shows a plain error banner', (tester) async {
+      final google = FakeGoogleAuthService.web();
+      await pumpTall(tester, tokenStorage: FakeTokenStorage(), googleAuthService: google);
+
+      google.emitWebError();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Google sign-in failed. Please try again.'), findsOneWidget);
+    });
+  });
 }

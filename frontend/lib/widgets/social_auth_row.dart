@@ -11,7 +11,13 @@ class SocialAuthRow extends StatelessWidget {
     required this.onGooglePressed,
     this.isLoading = false,
     this.isDisabled = false,
+    this.webButton,
   });
+
+  /// Web only: Google's own sign-in button, shown instead of ours (on web
+  /// only Google's button can give the backend an ID token). While the
+  /// Google request is in flight a spinner takes its place.
+  final Widget? webButton;
 
   /// Owned by the parent screen — it already has the AuthService/
   /// TokenStorage/navigation logic for the email+password flow, so Google
@@ -45,14 +51,32 @@ class SocialAuthRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          child: _SocialButton(
-            label: 'Google',
-            onPressed: (isLoading || isDisabled) ? null : onGooglePressed,
-            isLoading: isLoading,
+        if (webButton != null)
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: isLoading
+                ? Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: AppColors.accentOf(context),
+                      ),
+                    ),
+                  )
+                : webButton,
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: _SocialButton(
+              label: 'Google',
+              onPressed: (isLoading || isDisabled) ? null : onGooglePressed,
+              isLoading: isLoading,
+            ),
           ),
-        ),
       ],
     );
   }
