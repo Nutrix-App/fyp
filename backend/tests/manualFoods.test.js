@@ -85,7 +85,7 @@ withXlsx('import of final_consolidated_dataset.xlsx', () => {
 
   test('keeps the source columns and the empty-source rows', async () => {
     // 1322 before NutriX_Fixed_Rows_v3; rows 1887 and 2018 now name their source.
-    expect(await ManualFood.countDocuments({ matchedDataset: null })).toBe(1320);
+    expect(await ManualFood.countDocuments({ matchedDataset: null })).toBe(1305);
     expect(await ManualFood.countDocuments({ nutrixKey: { $ne: null } })).toBe(46);
     expect(await ManualFood.countDocuments({ matchType: 'Proxy' })).toBe(18);
     expect(await ManualFood.countDocuments({ matchType: 'Close' })).toBe(18);
@@ -99,7 +99,7 @@ withXlsx('import of final_consolidated_dataset.xlsx', () => {
     [
       1736,
       'Garden Harvest Summer Salad',
-      'Mixed Greens, Lime, Lettuce, Salt, Cucumbers, Onions, Olive Oil, Pepper, Vinegar, Corn On The Cob, Green Beans, Cherry Tomatoes',
+      'Garden Summer Salad',
       93.96,
       10.0,
       1.98,

@@ -208,7 +208,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     super.dispose();
   }
 
-  String? _validateDateOfBirth(String? _) => dateOfBirthError(_dateOfBirth, DateTime.now());
+  String? _validateDateOfBirth(String? _) => signupAgeError(_dateOfBirth, DateTime.now());
 
   int get _age => ageOn(_dateOfBirth!, DateTime.now());
 
@@ -344,39 +344,12 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     });
   }
 
-  Future<void> _onIdentityNext() async {
+  void _onIdentityNext() {
     final formValid = _identityFormKey.currentState!.validate();
     setState(() => _showGenderError = _gender == null);
     if (!formValid || _gender == null) return;
 
-    if (_age < 13) {
-      await _showMinorAgeNotice();
-    }
-
     setState(() => _step = 2);
-  }
-
-  /// Informational only — never blocks account creation, just a heads-up
-  /// for users under 13. A single "OK, Continue" action always lets them
-  /// proceed (there's nothing to "decline").
-  Future<void> _showMinorAgeNotice() {
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('A Quick Note'),
-        content: const Text(
-          'This app is designed for users 13 years and older. If you are a '
-          "minor, please use it under a parent or guardian's supervision.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK, Continue'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _onStatsNext() {

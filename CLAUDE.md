@@ -4481,10 +4481,12 @@ mel nahi khata tha) se dataset theek kiya. Backup pehle liya:
 
 User ki `NutriX_Saari_Food_List_Cross_Check_Updated.xlsx` dataset pe lagayi: **358** Roman
 Urdu naam, **1** English naam (row 1625 -> "Salty Savory Beef Millet Skillet") aur **175**
-rows ki kcal (source aur bharosa har row ke `notes` mein). In 175 rows ke carbs/protein/fat
-**abhi purane hain** — `NutriX_Macros_Check.xlsx` user ko di hai, values wapas aane pe
-lagani hain. Backup: `Desktop/NutriX_backups/final_consolidated_dataset_before_crosscheck_2026-12-15.xlsx`.
-Atlas re-import abhi nahi hua (row 1625 ka purana naam re-import ke waqt hatana hai).
+rows ki kcal (source aur bharosa har row ke `notes` mein). Phir `NutriX_Macros_Check.xlsx` se un 175 rows ke carbs/protein/fat aur source bhi lag
+gaye (bina-source rows 1320 -> **1305**). **Atlas re-import ho gaya** (650 docs badle, row 1625
+ka naam Atlas mein rename kiya taake duplicate na bane); Atlas aur xlsx 2,488/2,488 match.
+Manual Log aur NutriBot yahin se parhte hain. Photo dishes (CSV) nahi badli. Backups:
+`Desktop/NutriX_backups/` (`..._before_crosscheck_...`, `..._before_macros_...`, aur Atlas
+ka `manual_foods_backup_2026-12-14T...json`). Node 339 tests pass.
 
 ## Commit cb7586b ke baad: NutriBot Food List, Language, Dark Theme, History Test
 
@@ -4897,6 +4899,16 @@ nahi khulti) — koi naya package nahi.
   AUTO, reminders settings default on + pause, support 400 chhote message pe, account
   delete → 401. **Asli support email abhi bheji nahi** — user app se ek dafa bhej kar
   nutrixapp.fyp@gmail.com inbox check kare.
+
+## 18+ Only (Gemini Terms Ki Wajah Se) — 2026-12-15
+
+- Setup mein age **18 se kam** ho to Next Step block hota hai (`signupAgeError` in
+  `utils/birthday.dart`); pehle 13+ ka "A Quick Note" dialog tha, ab hata diya.
+- Backend: `PUT /api/users/setup` mein `dateOfBirth` ab `adultDateOfBirthError`
+  (`utils/age.js`, `MIN_SIGNUP_AGE = 18`) se check hota hai. `PUT /api/users/birthday`
+  pe purana 1-120 check hi hai (existing accounts ka birthday edit chalta rahe).
+- Terms aur Privacy Policy mein "18 and over" likha hai.
+- Tests: backend 339 pass, Flutter 763 pass.
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

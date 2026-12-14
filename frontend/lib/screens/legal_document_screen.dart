@@ -74,7 +74,7 @@ These Terms & Conditions ("Terms") apply to the NutriX app. NutriX is a Final Ye
 By creating an account or using NutriX, you agree to these Terms and to our Privacy Policy. If you do not agree, please do not use the app.
 
 1. WHO CAN USE NUTRIX
-NutriX is designed for people aged 13 and over. If you are under 13, please use it only with a parent or guardian. You must give true information when you sign up and set up your profile.
+NutriX is for people aged 18 and over. You must be 18 or older to create an account. You must give true information when you sign up and set up your profile.
 
 2. YOUR ACCOUNT
 - Keep your password private. You are responsible for what happens in your account.
@@ -202,7 +202,7 @@ For anything else, email nutrixapp.fyp@gmail.com.
 Passwords are hashed and never stored in plain text. Your data can only be reached with your login, and repeated login attempts are limited. No system is completely secure, so please use a strong password that you do not use anywhere else.
 
 10. CHILDREN
-NutriX is designed for people aged 13 and over. If you are under 13, please use it with a parent or guardian. If you think a child has given us information without a parent's knowledge, contact us and we will delete it.
+NutriX is for people aged 18 and over, and we do not knowingly collect information from anyone under 18. If you think someone under 18 has created an account or given us information, contact us and we will delete it.
 
 11. CHANGES TO THIS POLICY
 If we change how NutriX uses your information, we will update this policy and the date at the top.

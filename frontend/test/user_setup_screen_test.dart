@@ -173,36 +173,28 @@ void main() {
     expect(find.text('Step 2 of 3'), findsNothing);
   });
 
-  testWidgets('age under 13 shows an informational notice but does not block advancing', (
-    tester,
-  ) async {
+  testWidgets('under 18 is blocked at Setup: a clear message, no advancing, no notice dialog', (tester) async {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Male'));
-    await pickAge(tester, 10);
+    await pickAge(tester, 17);
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
 
-    expect(find.text('A Quick Note'), findsOneWidget);
-    expect(find.textContaining('13 years and older'), findsOneWidget);
-    expect(find.text('Step 2 of 3'), findsNothing); // still on the dialog, not advanced yet
-
-    await tester.tap(find.text('OK, Continue'));
-    await tester.pumpAndSettle();
-
+    expect(find.text('NutriX is for people aged 18 and older'), findsOneWidget);
+    expect(find.text('Step 2 of 3'), findsNothing);
     expect(find.text('A Quick Note'), findsNothing);
-    expect(find.text('Step 2 of 3'), findsOneWidget); // now advanced
   });
 
-  testWidgets('age 13 and above does not show the minor-age notice', (tester) async {
+  testWidgets('exactly 18 is allowed to advance', (tester) async {
     await pumpTallAndOpen(tester);
 
     await tester.tap(find.text('Male'));
-    await pickAge(tester, 13);
+    await pickAge(tester, 18);
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
 
-    expect(find.text('A Quick Note'), findsNothing);
+    expect(find.text('NutriX is for people aged 18 and older'), findsNothing);
     expect(find.text('Step 2 of 3'), findsOneWidget);
   });
 

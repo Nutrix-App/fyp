@@ -13,14 +13,14 @@ const { MAX_PHOTO_BYTES } = require('../models/ProfilePhoto');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
 const { uploadSinglePhoto } = require('../middleware/upload');
-const { dateOfBirthError } = require('../utils/age');
+const { dateOfBirthError, adultDateOfBirthError } = require('../utils/age');
 const { HEIGHT_UNITS, WEIGHT_UNITS } = require('../utils/units');
 const { MIN_CALORIE_GOAL, MAX_CALORIE_GOAL } = require('../utils/healthMetrics');
 
 // "YYYY-MM-DD", a real date, not in the future, age 1-120.
-const dateOfBirthRule = (field) =>
+const dateOfBirthRule = (field, check = dateOfBirthError) =>
   field.custom((value) => {
-    const error = dateOfBirthError(value);
+    const error = check(value);
     if (error) throw new Error(error);
     return true;
   });
@@ -40,7 +40,8 @@ router.put(
   [
     body('gender').optional().isIn(['male', 'female', 'other']),
     body('age').optional().isInt({ min: 1, max: 120 }),
-    dateOfBirthRule(body('dateOfBirth').optional({ values: 'null' })),
+    // Setup creates the account, so it needs an adult date of birth.
+    dateOfBirthRule(body('dateOfBirth').optional({ values: 'null' }), adultDateOfBirthError),
     body('height').optional().isFloat({ min: 1 }),
     body('weight').optional().isFloat({ min: 1 }),
     body('activityLevel').optional().isIn(['sedentary', 'light', 'moderate', 'active']),

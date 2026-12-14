@@ -6,6 +6,10 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 
 /// Same 1-120 range Setup always used for the typed age.
 const minAgeYears = 1;
+
+/// NutriX is for adults only (Gemini's terms need 18+ users). Checked when a
+/// new account is set up; existing accounts keep working.
+const minSignupAgeYears = 18;
 const maxAgeYears = 120;
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -37,6 +41,14 @@ String? dateOfBirthError(DateTime? dob, DateTime today) {
   if (dateOnly(dob).isAfter(dateOnly(today))) return 'Date of birth cannot be in the future';
   final age = ageOn(dob, today);
   if (age < minAgeYears || age > maxAgeYears) return 'Enter a date of birth for an age between 1 and 120';
+  return null;
+}
+
+/// Setup-only: a new account must be 18 or older.
+String? signupAgeError(DateTime? dob, DateTime today) {
+  final error = dateOfBirthError(dob, today);
+  if (error != null) return error;
+  if (ageOn(dob!, today) < minSignupAgeYears) return 'NutriX is for people aged 18 and older';
   return null;
 }
 

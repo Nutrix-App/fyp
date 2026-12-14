@@ -4,7 +4,7 @@ const { connect, closeDatabase, clearDatabase } = require('./testDb');
 const app = require('../app');
 const User = require('../models/User');
 const generateToken = require('../utils/generateToken');
-const { ageFromDob, parseDateOnly, dateOfBirthError, effectiveAge } = require('../utils/age');
+const { ageFromDob, parseDateOnly, dateOfBirthError, effectiveAge, adultDateOfBirthError } = require('../utils/age');
 const { goalsForUser } = require('../utils/healthMetrics');
 const { validateProfileUpdate } = require('../services/chatService');
 
@@ -42,6 +42,11 @@ describe('age from date of birth', () => {
     expect(dateOfBirthError('2026-12-01', '2026-12-14')).toMatch(/between 1 and 120/);
     expect(dateOfBirthError('1900-01-01', '2026-12-14')).toMatch(/between 1 and 120/);
     expect(dateOfBirthError('2000-12-14', '2026-12-14')).toBeNull();
+    // Signup needs 18+: 17 years 364 days is out, 18 on the day is in.
+    expect(adultDateOfBirthError('2008-12-15', '2026-12-14')).toMatch(/18 and older/);
+    expect(adultDateOfBirthError('2008-12-14', '2026-12-14')).toBeNull();
+    expect(adultDateOfBirthError('2026-12-01', '2026-12-14')).toMatch(/between 1 and 120/);
+    expect(adultDateOfBirthError('2001-02-30', '2026-12-14')).toMatch(/real date/);
   });
 
   test('effectiveAge prefers the date of birth over a typed age', () => {

@@ -42,4 +42,24 @@ const dateOfBirthError = (value, today = todayInPkt()) => {
   return null;
 };
 
-module.exports = { parseDateOnly, toDateOnlyString, ageFromDob, effectiveAge, dateOfBirthError };
+/// NutriX is for adults only (Gemini's terms need 18+ users). Used when a
+/// new account's Setup sends a date of birth; existing accounts keep working.
+const MIN_SIGNUP_AGE = 18;
+const adultDateOfBirthError = (value, today = todayInPkt()) => {
+  const error = dateOfBirthError(value, today);
+  if (error) return error;
+  if (ageFromDob(parseDateOnly(value), today) < MIN_SIGNUP_AGE) {
+    return `NutriX is for people aged ${MIN_SIGNUP_AGE} and older`;
+  }
+  return null;
+};
+
+module.exports = {
+  parseDateOnly,
+  toDateOnlyString,
+  ageFromDob,
+  effectiveAge,
+  dateOfBirthError,
+  adultDateOfBirthError,
+  MIN_SIGNUP_AGE,
+};
