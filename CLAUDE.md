@@ -3990,8 +3990,17 @@ Backend **201/201 pass**.
       "FYP Report Mein Kya Likhna Hai").
 - [x] **"Export Personal Data"** — ho gaya (2026-12-14) as **Export Report** (PDF,
       download + email). Dekho "Export Report — Diet PDF" section. Diseases abhi nahi.
-- [ ] **Terms & Conditions / Privacy Policy** — placeholder text hai
-      (`legal_document_screen.dart`), real/reviewed legal copy chahiye.
+- [x] **Terms & Conditions / Privacy Policy** — ho gaya (2026-12-15). Asli text
+      `legal_document_screen.dart` mein, app ke asal behaviour se (photos save
+      nahi, kya store hota hai, Gemini / Atlas / Gmail / Open Food Facts, delete
+      account). Team ne likha, lawyer ne review nahi kiya. Data ka tareeqa badle
+      to text aur "Last updated" date bhi badlo.
+- [ ] **Gemini API ki umar ki shart vs app 13+** (2026-12-15,
+      ai.google.dev/gemini-api/terms, "Effective March 23, 2026"): API use karne
+      wala 18+ ho, aur service under-18 ke liye directed / likely accessed na ho.
+      NutriX 13+ kehta hai. User ka faisla (2026-12-15): **end pe decide karenge**. Free tier pe Google content se
+      products improve kar sakta hai aur human review ho sakta hai (Privacy Policy
+      mein likha hai); key free hai ya paid, check nahi hua.
 - [x] **NutriBot `APP_FEATURES_KNOWLEDGE` outdated** — ho gaya (2026-12-13), Barcode
       Scan, "+ Add More Food", food lookup aur Monthly Plan add hue. — `backend/services/
       chatService.js` mein Barcode Scan feature (aur "+ Add More Food") ka
@@ -4056,6 +4065,8 @@ Backend **201/201 pass**.
       ke baad PDF mein add karni hain.
 - [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
       QA + FYP report ke liye final evaluation numbers.
+      - Help & Support se ek test message bhejo aur check karo ke
+        nutrixapp.fyp@gmail.com inbox mein aaya (asli email abhi nahi bheji gayi).
 
 ## Status Tracker
 
@@ -4465,6 +4476,15 @@ mel nahi khata tha) se dataset theek kiya. Backup pehle liya:
 - English `dish_name` badalna = import nayi entry banayega aur purani Atlas mein reh jayegi
   (import `dishName` pe upsert karta hai) — naam badle to purani entries bhi hatani hongi.
 - Atlas mein dobara import **abhi nahi hua**.
+
+### Full Cross-Check (2026-12-15)
+
+User ki `NutriX_Saari_Food_List_Cross_Check_Updated.xlsx` dataset pe lagayi: **358** Roman
+Urdu naam, **1** English naam (row 1625 -> "Salty Savory Beef Millet Skillet") aur **175**
+rows ki kcal (source aur bharosa har row ke `notes` mein). In 175 rows ke carbs/protein/fat
+**abhi purane hain** — `NutriX_Macros_Check.xlsx` user ko di hai, values wapas aane pe
+lagani hain. Backup: `Desktop/NutriX_backups/final_consolidated_dataset_before_crosscheck_2026-12-15.xlsx`.
+Atlas re-import abhi nahi hua (row 1625 ka purana naam re-import ke waqt hatana hai).
 
 ## Commit cb7586b ke baad: NutriBot Food List, Language, Dark Theme, History Test
 
