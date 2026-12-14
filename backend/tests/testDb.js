@@ -1,3 +1,4 @@
+const os = require('os');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -14,7 +15,12 @@ const connect = async () => {
   process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
   mongoServer = await MongoMemoryServer.create();
-  await mongoose.connect(mongoServer.getUri());
+  // MongoDB driver 7.9+ loads Node's `os` module with a dynamic import(),
+  // which Jest can't run (no --experimental-vm-modules). The handshake then
+  // goes out without its 'driver' metadata and the server refuses it
+  // ("Missing required sub-document 'driver'"). Handing the driver `os`
+  // directly avoids the import. Tests only — plain Node (index.js) is fine.
+  await mongoose.connect(mongoServer.getUri(), { runtimeAdapters: { os } });
 };
 
 const closeDatabase = async () => {

@@ -4307,6 +4307,8 @@ Atlas ki `foodnutritions` collection aur purane `.pth` backups ko chheda nahi.
   Jest ke liye `mongoose` **9.9.3** aur `mongodb-memory-server` **11.2.0** exact pin
   kiye — `e788c8d` ke update ke baad 9.13.1 + 11.4.0 saath mein in-memory DB start
   nahi karte the ("Missing required sub-document 'driver'"), 151 tests gir rahe the.
+  **UPDATE (2026-12-14):** mongoose ab **9.13.4** hai (security fix) — asal wajah mili
+  aur `tests/testDb.js` mein theek hui, dekho "Security Alerts Fix" section.
 
 ### Future work
 
@@ -4333,8 +4335,8 @@ karta hai. xlsx git mein commit nahi hoti, aur sirf user ke kehne pe edit hoti h
   Urdu), calories/carbs/protein/fats, `matchedDataset` (source — **1,322 rows mein
   khaali**), `matchType` (Exact/Close/Proxy), `nutrixKey`. Jin rows ka `nutrixKey` hai
   woh 46 photo dishes hain — unki values `NutriX_Dish_Data_Final.csv` se match karti hain.
-- **`backend/scripts/import_manual_foods.js`** — xlsx parhta hai (`exceljs`
-  devDependency), `dishName` pe upsert. Atlas mein chalaya: **2,488 documents**.
+- **`backend/scripts/import_manual_foods.js`** — xlsx parhta hai (pehle `exceljs`,
+  **2026-12-14 se** apna `scripts/xlsxReader.js` — `fflate` devDependency), `dishName` pe upsert. Atlas mein chalaya: **2,488 documents**.
   Dobara chalane pe sirf badli hui rows update hoti hain (isliye schema mein timestamps
   nahi).
 - **`GET /api/foods/search?q=`** (`foodController.js` + `foodRoutes.js`, `protect`) —
@@ -4696,3 +4698,32 @@ ek "Export Report" row hai.
   rows ab text ke hisaab se lambi hoti hain. **Asli email send live test
   nahi kiya** (throwaway account ka address fake tha) — apne account se
   "Email to me" try karna hai; phone pe share menu bhi (D items).
+
+## Security Alerts Fix (Dependencies)
+
+**Ho gaya (2026-12-14).** GitHub security alerts ke liye teeno hisson ke packages
+check kiye (`gh` CLI is machine pe nahi, isliye alerts seedha nahi parhe — local
+`npm audit` aur OSV database se check kiya). Ab **teeno mein 0 known vulnerabilities**.
+
+- **Backend (npm audit: 29 → 0):**
+  - `mongoose` 9.9.3 → **9.13.4** (critical). Jest mein driver 7.9 `os` ko dynamic
+    `import()` se load karta hai jo Jest mein fail hota hai → "Missing required
+    sub-document 'driver'". Fix sirf `tests/testDb.js` mein:
+    `mongoose.connect(uri, { runtimeAdapters: { os } })`. App code nahi badla.
+  - `nodemailer` 9 → **10.6.7** (high). Asli SMTP se PDF attachment wali email bhej
+    kar check kiya.
+  - `exceljs` **hata diya** (high, `unzipper` ki wajah se). Uski jagah apna chhota
+    `scripts/xlsxReader.js` (`fflate` devDependency) — sirf pehli sheet parhta hai.
+    Asli `final_consolidated_dataset.xlsx` pe purane aur naye reader ka result
+    match kiya: 2,488 rows, 0 farq (xlsx sirf parhi, badli nahi).
+  - jest aur nodemon ke andar `glob`/`minimatch` (moderate, sirf dev tools) —
+    `package.json` mein `overrides`: glob `^14.0.6`, minimatch `^11.0.8`. Jest
+    coverage ke saath aur nodemon ka watch/ignore dono check kiye.
+- **ml_service (OSV):** `pillow` 12.3.0 → **13.0.0** (60+ advisories, image decoding
+  mein heap overflow — zaroori, kyunke users ki photos yahi kholta hai), `certifi` →
+  **2026.11.20**, `filelock` → **4.5.3**. `pip check` theek, pytest **120 pass**
+  (asli models ke saath). Dusri machine pe: `pip install -r requirements.txt`.
+- **Flutter (OSV, 103 packages):** koi masla nahi.
+- **Tests:** Node **317 pass**, ml_service **120 pass**.
+- GitHub ke alerts push ke baad khud band ho jate hain (Dependabot dobara scan karta
+  hai). Android gradle dependencies check nahi kin (koi local tool nahi).

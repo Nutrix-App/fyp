@@ -17,7 +17,7 @@
 //   repo, outside git).
 const fs = require('fs');
 const path = require('path');
-const ExcelJS = require('exceljs');
+const { readFirstSheet } = require('./xlsxReader');
 const mongoose = require('mongoose');
 const ManualFood = require('../models/ManualFood');
 
@@ -45,43 +45,31 @@ const COLUMNS = {
 const NUMBER_FIELDS = ['calories', 'carbs', 'protein', 'fats', 'matchedExcelRow'];
 const REQUIRED_FIELDS = ['dishName', 'urduName', 'calories', 'carbs', 'protein', 'fats'];
 
-// exceljs cell value -> plain value (formula results, rich text, empty cells).
-const plainValue = (value) => {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'object') {
-    if ('result' in value) return plainValue(value.result);
-    if (Array.isArray(value.richText)) return value.richText.map((part) => part.text).join('');
-    if ('text' in value) return value.text;
-  }
-  return value;
-};
-
 // Reads every food row of the sheet. Throws on a missing column or a row
 // whose required values are missing / not numbers — nothing is written then.
 const readFoods = async (xlsxPath) => {
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(xlsxPath);
-  if (workbook.worksheets.length !== 1) {
-    throw new Error(`Expected one sheet, found ${workbook.worksheets.length}`);
+  const { sheetCount, rows } = readFirstSheet(xlsxPath);
+  if (sheetCount !== 1) {
+    throw new Error(`Expected one sheet, found ${sheetCount}`);
   }
-  const sheet = workbook.worksheets[0];
 
   const header = {};
-  sheet.getRow(1).eachCell((cell, col) => {
-    header[col] = plainValue(cell.value);
-  });
+  for (const [col, value] of rows.get(1) || []) {
+    if (value !== null) header[col] = value;
+  }
   const missing = Object.keys(COLUMNS).filter((name) => !Object.values(header).includes(name));
   if (missing.length) throw new Error(`Missing columns: ${missing.join(', ')}`);
 
   const foods = [];
-  sheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
+  const rowNumbers = [...rows.keys()].filter((n) => n !== 1).sort((a, b) => a - b);
+  for (const rowNumber of rowNumbers) {
+    const row = rows.get(rowNumber);
     const food = {};
     for (const [col, name] of Object.entries(header)) {
       const field = COLUMNS[name];
-      if (field) food[field] = plainValue(row.getCell(Number(col)).value);
+      if (field) food[field] = row.get(Number(col)) ?? null;
     }
-    if (Object.values(food).every((v) => v === null)) return; // trailing empty row
+    if (Object.values(food).every((v) => v === null)) continue; // trailing empty row
     for (const field of REQUIRED_FIELDS) {
       if (food[field] === null) throw new Error(`Row ${rowNumber}: ${field} is empty`);
     }
@@ -92,7 +80,7 @@ const readFoods = async (xlsxPath) => {
     }
     for (const field of ['dishName', 'urduName']) food[field] = String(food[field]);
     foods.push(food);
-  });
+  }
   return foods;
 };
 
