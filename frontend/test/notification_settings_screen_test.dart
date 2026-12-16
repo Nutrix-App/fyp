@@ -85,7 +85,7 @@ void main() {
     expect(server.settings.enabled, isFalse);
     expect(phone.scheduled, isEmpty);
     expect(find.text('All notifications are paused'), findsOneWidget);
-    expect(find.textContaining('Paused. Your meal reminders and their times are kept'), findsOneWidget);
+    expect(find.textContaining('Paused. Your reminders and their times are kept'), findsOneWidget);
     expect(switchIn(tester, 'notifications-meals').onChanged, isNull);
     expect(switchIn(tester, 'notifications-meals').value, isTrue); // the choice is kept
     expect(reminders.reminders.single.enabled, isTrue);

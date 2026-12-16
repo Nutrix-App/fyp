@@ -1,4 +1,5 @@
 import '../data/exercise_data.dart';
+import '../models/saved_exercise_progress.dart';
 import '../models/user_profile.dart';
 import 'exercise_personalization.dart';
 import 'health_metrics.dart';
@@ -42,6 +43,29 @@ extension PlanLevelInfo on PlanLevel {
 
   WorkoutTiming get timing => workoutTimingForLevel(exerciseLevel);
 }
+
+/// The level [exerciseLevel] belongs to ('beginner' -> light).
+PlanLevel planLevelFor(String exerciseLevel) =>
+    PlanLevel.values.firstWhere((l) => l.exerciseLevel == exerciseLevel, orElse: () => PlanLevel.light);
+
+/// The user's answer after a plan workout; [effortChange] exercises are
+/// added to (or taken from) the coming days.
+enum WorkoutFeedback {
+  easy(1, 'Too easy'),
+  good(0, 'Just right'),
+  hard(-1, 'Too hard');
+
+  const WorkoutFeedback(this.effortChange, this.label);
+  final int effortChange;
+  final String label;
+}
+
+const minEffort = -2;
+const maxEffort = 2;
+
+/// Joint-friendly moves only for the light level, age > 40 or BMI >= 30.
+bool needsLowImpact({required PlanLevel level, required int age, required double bmi}) =>
+    level == PlanLevel.light || age > 40 || bmi >= 30;
 
 /// Why a level was suggested — shown to the user so the suggestion is
 /// transparent, not a black box.
@@ -110,11 +134,15 @@ PlanSuggestion suggestPlanLevel({
 
 /// One day of the monthly plan. Empty [exercises] means a rest day.
 class PlanDay {
-  const PlanDay({required this.day, required this.focus, required this.exercises});
+  const PlanDay({required this.day, required this.focus, required this.exercises, this.originalIds = const []});
 
   final int day; // 1-based
   final String focus; // e.g. "Cardio & Full Body", or "Rest"
   final List<Exercise> exercises;
+
+  /// The ids the plan picked, before the user's swaps — same order as
+  /// [exercises].
+  final List<String> originalIds;
 
   bool get isRest => exercises.isEmpty;
 }
@@ -138,9 +166,12 @@ List<PlanDay> generateMonthlyPlan({
   required double bmi,
   String gender = 'other',
   List<Exercise>? pool,
+  int effort = 0,
+  Map<String, String> swaps = const {},
 }) {
   final all = pool ?? allExercises;
-  final lowImpactOnly = level == PlanLevel.light || age > 40 || bmi >= 30;
+  final byId = {for (final e in all) e.id: e};
+  final lowImpactOnly = needsLowImpact(level: level, age: age, bmi: bmi);
   final parts = emphasizedBodyParts(goal: goal, gender: gender);
   final pattern = level.weekPattern;
   final targetIdx = kLevels.indexOf(level.exerciseLevel);
@@ -174,7 +205,7 @@ List<PlanDay> generateMonthlyPlan({
       return PlanDay(day: day, focus: 'Rest', exercises: const []);
     }
 
-    final count = level.baseExercisesPerDay + (i ~/ 7 >= 2 ? 1 : 0);
+    final count = (level.baseExercisesPerDay + (i ~/ 7 >= 2 ? 1 : 0) + effort).clamp(3, 8);
     final first = parts[workoutIndex % parts.length];
     final second = parts[(workoutIndex + 1) % parts.length];
     final lap = workoutIndex ~/ parts.length;
@@ -203,9 +234,62 @@ List<PlanDay> generateMonthlyPlan({
       focus: first == second
           ? bodyPartLabels[first] ?? first
           : '${bodyPartLabels[first] ?? first} · ${bodyPartLabels[second] ?? second}',
-      exercises: chosen,
+      exercises: _applySwaps(day, chosen, swaps, byId, age: age, lowImpactOnly: lowImpactOnly),
+      originalIds: [for (final e in chosen) e.id],
     );
   });
+}
+
+/// [chosen] with the user's swaps for [day] applied. A swap that no longer
+/// fits (e.g. the user's age or weight changed) is ignored.
+List<Exercise> _applySwaps(
+  int day,
+  List<Exercise> chosen,
+  Map<String, String> swaps,
+  Map<String, Exercise> byId, {
+  required int age,
+  required bool lowImpactOnly,
+}) {
+  final result = [...chosen];
+  for (var i = 0; i < result.length; i++) {
+    final to = byId[swaps[SavedMonthlyPlan.swapKey(day, result[i].id)]];
+    if (to == null || result.contains(to) || !to.suitableForAge(age)) continue;
+    if (lowImpactOnly && !to.lowImpact) continue;
+    result[i] = to;
+  }
+  return result;
+}
+
+/// Exercises that can replace number [index] of [day]: safe for this user,
+/// at most one level away and not already in the day. Those for the same
+/// body part; if the day already uses them all, other body parts. Closest
+/// level first.
+List<Exercise> swapOptions({
+  required PlanDay day,
+  required int index,
+  required PlanLevel level,
+  required int age,
+  required double bmi,
+  List<Exercise>? pool,
+}) {
+  final current = day.exercises[index];
+  final target = kLevels.indexOf(level.exerciseLevel);
+  final lowImpactOnly = needsLowImpact(level: level, age: age, bmi: bmi);
+  int distance(Exercise e) => (kLevels.indexOf(e.level) - target).abs();
+  final safe =
+      (pool ?? allExercises)
+          .where(
+            (e) =>
+                !isStretch(e) &&
+                !day.exercises.contains(e) &&
+                e.suitableForAge(age) &&
+                (!lowImpactOnly || e.lowImpact) &&
+                distance(e) <= 1,
+          )
+          .toList()
+        ..sort((a, b) => distance(a) != distance(b) ? distance(a) - distance(b) : a.name.compareTo(b.name));
+  final samePart = safe.where((e) => e.bodyPart == current.bodyPart).toList();
+  return samePart.isNotEmpty ? samePart : safe;
 }
 
 /// Stretch/mobility moves (Cat-Cow, Child's Pose, stretch flows). They
@@ -264,7 +348,12 @@ class MonthlyPlanView {
   final List<PlanDay> days;
 }
 
-MonthlyPlanView monthlyPlanFor(UserProfile profile, PlanLevel? chosen) {
+MonthlyPlanView monthlyPlanFor(
+  UserProfile profile,
+  PlanLevel? chosen, {
+  int effort = 0,
+  Map<String, String> swaps = const {},
+}) {
   final suggestion = suggestPlanLevel(
     heightCm: profile.heightCm,
     weightKg: profile.weightKg,
@@ -281,6 +370,8 @@ MonthlyPlanView monthlyPlanFor(UserProfile profile, PlanLevel? chosen) {
       goal: profile.goal,
       gender: profile.gender,
       bmi: suggestion.bmi,
+      effort: effort,
+      swaps: swaps,
     ),
   );
 }

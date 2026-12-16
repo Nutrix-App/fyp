@@ -419,3 +419,35 @@ describe('POST /api/chat — profile_update flow (multi-turn confirmation)', () 
     expect(convo.messages).toHaveLength(6); // 3 user + 3 bot turns
   });
 });
+
+describe("POST /api/chat — today's workout", () => {
+  const workout = { day: 3, focus: 'Cardio', minutes: 14, exercises: ['Marching in Place', 'Step Touch'] };
+  const ask = async (body) => {
+    const user = await User.create({ name: 'W', email: `w${Date.now()}${Math.random()}@nutrix.com`, password: 'x' });
+    geminiClient.generateJson.mockResolvedValueOnce({ intent: 'workout_today' });
+    return request(app)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${generateToken(user._id)}`)
+      .send(body);
+  };
+
+  beforeEach(() => geminiClient.generateText.mockClear());
+
+  test('lists the plan the app sent, without asking Gemini to write it', async () => {
+    const res = await ask({ message: 'aaj kaunsi exercise karni hai?', workout });
+    expect(res.status).toBe(200);
+    expect(res.body.reply).toContain('Aaj ka workout (Day 3, Cardio, ~14 min)');
+    expect(res.body.reply).toContain('- Step Touch');
+    expect(geminiClient.generateText).not.toHaveBeenCalled();
+  });
+
+  test('says when today is already done, in English', async () => {
+    const res = await ask({ message: 'what is my workout today?', workout: { ...workout, doneToday: true } });
+    expect(res.body.reply).toContain("already done today's workout");
+  });
+
+  test('without the plan it sends the user to the Exercise tab', async () => {
+    const res = await ask({ message: 'what exercise should I do today?' });
+    expect(res.body.reply).toContain('Open the Exercise tab');
+  });
+});

@@ -334,7 +334,7 @@ void main() {
 
     await tester.tap(find.text('Exercise'));
     await tester.pumpAndSettle();
-    expect(find.text('Challenge Packages'), findsOneWidget);
+    expect(find.text("TODAY'S WORKOUT"), findsOneWidget);
   });
 
   group('Home "Insights" section (not a nav tab — a Home section + standalone route)', () {

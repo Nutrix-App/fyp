@@ -83,33 +83,4 @@ void main() {
       expect(burnFat.every((e) => e.goal == 'burn_fat' || e.goal == 'all'), isTrue);
     });
   });
-
-  group('ChallengePackage 30-day plan generation', () {
-    test('all 6 packages exist with a non-empty pool', () {
-      expect(challengePackages.length, 6);
-      for (final package in challengePackages) {
-        expect(package.pool, isNotEmpty, reason: '${package.name} has an empty exercise pool');
-      }
-    });
-
-    test('generates exactly 30 day-entries', () {
-      final package = challengePackages.first;
-      expect(package.dayPlans.length, 30);
-    });
-
-    test('every 7th day is a scheduled rest day', () {
-      final package = challengePackages.first;
-      for (var day = 7; day <= 30; day += 7) {
-        expect(package.dayPlans[day - 1], isEmpty, reason: 'day $day should be a rest day');
-      }
-    });
-
-    test('non-rest days have the configured number of exercises per day', () {
-      final package = challengePackages.first;
-      for (var day = 1; day <= 30; day++) {
-        if (day % 7 == 0) continue;
-        expect(package.dayPlans[day - 1].length, package.exercisesPerDay);
-      }
-    });
-  });
 }

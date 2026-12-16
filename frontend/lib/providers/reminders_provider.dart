@@ -126,7 +126,10 @@ class RemindersProvider extends ChangeNotifier {
   /// switches. A failure here never undoes a save.
   Future<void> _reschedule() async {
     try {
-      await _notifications?.scheduleAll(_settings.mealRemindersActive ? reminders : const []);
+      await _notifications?.scheduleAll([
+        for (final r in reminders)
+          if (r.isWorkout ? _settings.workoutRemindersActive : _settings.mealRemindersActive) r,
+      ]);
     } catch (e) {
       debugPrint('Could not schedule reminder notifications: $e');
     }
@@ -225,13 +228,24 @@ class RemindersProvider extends ChangeNotifier {
 
   /// Changes the Notifications switches (only the ones given) and returns
   /// how it went. Turning one on asks for permission to show notifications.
-  Future<ReminderSaveResult> updateSettings({bool? enabled, bool? mealReminders, bool? birthdayWish}) async {
+  Future<ReminderSaveResult> updateSettings({
+    bool? enabled,
+    bool? mealReminders,
+    bool? birthdayWish,
+    bool? workoutReminders,
+  }) async {
     final before = _settings;
-    _settings = before.copyWith(enabled: enabled, mealReminders: mealReminders, birthdayWish: birthdayWish);
+    _settings = before.copyWith(
+      enabled: enabled,
+      mealReminders: mealReminders,
+      birthdayWish: birthdayWish,
+      workoutReminders: workoutReminders,
+    );
     if (_settings == before) return ReminderSaveResult.saved;
     final turnedOn =
         (enabled ?? false) && !before.enabled ||
         (mealReminders ?? false) && !before.mealReminders ||
+        (workoutReminders ?? false) && !before.workoutReminders ||
         (birthdayWish ?? false) && !before.birthdayWish;
     _revision += 1;
     notifyListeners();
@@ -243,6 +257,7 @@ class RemindersProvider extends ChangeNotifier {
           enabled: enabled,
           mealReminders: mealReminders,
           birthdayWish: birthdayWish,
+          workoutReminders: workoutReminders,
         );
         notifyListeners();
       } catch (_) {

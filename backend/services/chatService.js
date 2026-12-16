@@ -34,6 +34,7 @@ const INTENTS = [
   'app_help', // "how does photo scanning work", "what is Insights"
   'profile_update', // "change my weight to 70kg"
   'log_meal', // "add 2 gulab jamun to my lunch"
+  'workout_today', // "which exercise should I do today"
   'general-chitchat', // greetings, thanks, off-topic
 ];
 
@@ -338,6 +339,7 @@ const ROMAN_URDU_MARKERS = new Set([
 const ENGLISH_MARKERS = new Set([
   'yes', 'yeah', 'yep', 'no', 'nope', 'cancel', 'sure', 'please', 'change', 'set',
   'update', 'my', 'to', 'the', 'is', 'it', 'dont', 'not', 'later',
+  'what', 'which', 'should', 'today', 'add', 'log', 'for', 'of', 'do',
 ]);
 
 /// 'roman' or 'en' for a message; [fallback] when the message gives no
@@ -483,7 +485,7 @@ Return ONLY JSON, no prose, matching:
   "mealType": "breakfast"|"lunch"|"dinner"|"snack"|null  // only for log_meal
   "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
-Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70). The user asking to add/log food they ate => "log_meal". If they are answering your question about a missing amount, it is still "log_meal": include every item from the recent turns with the amounts now known.`;
+Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70). The user asking which exercise/workout to do (today or next) => "workout_today". The user asking to add/log food they ate => "log_meal". If they are answering your question about a missing amount, it is still "log_meal": include every item from the recent turns with the amounts now known.`;
 
 // Static NutriX feature-knowledge for the "app_help" intent — summarized
 // from CLAUDE.md so NutriBot can answer "how does the app work" questions
@@ -497,8 +499,8 @@ const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use
 - History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
 - NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes), explain app features, and (with the user's explicit confirmation) update their profile stats.
-- Exercise tab: a full home-workout feature (no equipment needed) — 6 sections: (1) Challenge Packages, 6 curated 30-day programs (Full Body Blast, Core Crusher, Upper Body Power, Fat Burner HIIT, Flexibility & Stretch, Beginner Kickstart) with day-by-day plans, start/progress tracking, and a rest day every 7th day; (2) "Your Plan Today" — a personalized daily plan derived from the user's own age/gender/goal (younger users get higher intensity, 25-40 moderate, 40+ lower-impact; weight-gain goals emphasize compound strength moves, weight-loss emphasizes HIIT/cardio); (3) Train by Body Part — 8 body parts (Abs, Arms, Chest, Back, Legs, Shoulders, Full Body, Cardio) each with Beginner/Intermediate/Advanced exercise lists; (4) each exercise has an instructions/common-mistakes/muscles-worked screen plus a guided timer (circular countdown, voice cues, rest periods) when started; (5) Train by Goal — Burn Fat/Build Muscle/Keep Fit curated workout lists; (6) Build Your Own Plan — pick body parts + difficulty + duration to generate (and save) a custom workout. There is also a 30-day Monthly Plan (Light/Moderate/Heavy, auto-suggested from activity level, BMI and age, changeable by the user) with the exact exercises for each day, shown on the Exercise tab and previewed on Home. All exercise data is a local, hardcoded, ACSM-guideline-based library — no backend/API involved.
-- Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override, set in Edit Stats and saved on the account), Units (height in cm or feet/inches, weight in kg or lb — first picked in Setup, changeable later; the report uses them too), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — downloaded through the phone's share menu or emailed to the account's email; the 30-day and 12-month reports need that much meal history counted from the first logged meal, the 7-day one always works), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), Notifications (a master switch plus Meal reminders and Birthday wish switches, saved on the account; turning one off only pauses — each reminder keeps its own on/off and time and comes back when switched on again), Help & Support (common questions, Report a problem and Contact us forms that send the message to the NutriX team at nutrixapp.fyp@gmail.com — the reply comes to the account's email — plus the app version), account settings.`;
+- Exercise tab (no equipment): one 30-day plan (Light/Moderate/Heavy, suggested from activity level, BMI and age; the user can change it). "Today's Workout" at the top has Start; each exercise has instructions, common mistakes and muscles worked, and can be swapped for a similar one; a guided timer with voice cues runs the workout. After a plan workout the user says Too easy / Just right / Too hard and the next days get more or fewer exercises. A streak, workout history (minutes and estimated calories) and the 30-day progress are shown; finished workouts are saved on the account. "Exercise Library" lists all exercises by body part and goal for practice. A daily Workout reminder can be turned on in Reminders (Notifications has its own switch for it). NutriBot can tell the user which exercises are on today's plan.
+- Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override, set in Edit Stats and saved on the account), Units (height in cm or feet/inches, weight in kg or lb — first picked in Setup, changeable later; the report uses them too), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — downloaded through the phone's share menu or emailed to the account's email; the 30-day and 12-month reports need that much meal history counted from the first logged meal, the 7-day one always works), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), Notifications (a master switch plus Meal reminders, Workout reminders and Birthday wish switches, saved on the account; turning one off only pauses — each reminder keeps its own on/off and time and comes back when switched on again), Help & Support (common questions, Report a problem and Contact us forms that send the message to the NutriX team at nutrixapp.fyp@gmail.com — the reply comes to the account's email — plus the app version), account settings.`;
 
 const REPLY_SYSTEM = `Tum NutriX ka nutrition-assistant ho — naam "NutriBot". User ka real data (jo unhone app mein log kiya hai) neeche context mein diya gaya hai.
 - **Language mirroring**: user jis language/script mein likhe — English, Roman-Urdu, Urdu script, ya kuch aur — usi mein reply do. Apni taraf se koi fixed language ya mix mat thoppo; sirf jab user khud Roman-Urdu/English mix karta ho tab tum bhi wahi mix karo.
@@ -627,7 +629,42 @@ NutriBot:`;
 /// lookup + bounds validation), never written; [pendingUpdate] in the
 /// result is what chatController should store as the conversation's new
 /// `pendingConfirmation` (null unless this turn proposed a valid update).
-const respondToMessage = async ({ userId, user, message, history = [] }) => {
+const text = (v, max = 60) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const count = (v) => (Number.isInteger(v) && v >= 0 && v <= 1000 ? v : null);
+
+/// The app works out today's workout (the plan lives there) and sends it
+/// with each message. The reply is a plain template: nothing to invent.
+const workoutReply = (workout, lang = 'roman') => {
+  const en = lang === 'en';
+  const names = (Array.isArray(workout?.exercises) ? workout.exercises : [])
+    .map((n) => text(n))
+    .filter(Boolean)
+    .slice(0, 12);
+  const day = count(workout?.day);
+  if (workout?.complete === true) {
+    return en
+      ? 'You have finished your 30-day plan. Open the Exercise tab to start a new one.'
+      : 'Aap ka 30-din ka plan poora ho gaya hai. Naya shuru karne ke liye Exercise tab kholein.';
+  }
+  if (!day || !names.length) {
+    return en
+      ? "I couldn't read your plan just now. Open the Exercise tab to see today's workout."
+      : 'Abhi aap ka plan nahi parh saka. Aaj ka workout Exercise tab mein dekhein.';
+  }
+  const list = names.map((n) => `- ${n}`).join('\n');
+  const minutes = count(workout.minutes);
+  const about = [`Day ${day}`, text(workout.focus), minutes ? `~${minutes} min` : ''].filter(Boolean).join(', ');
+  if (workout.doneToday === true) {
+    return en
+      ? `You've already done today's workout. Next up (${about}):\n${list}`
+      : `Aaj ka workout aap kar chuke hain. Agla (${about}):\n${list}`;
+  }
+  return en
+    ? `Today's workout (${about}):\n${list}\nOpen the Exercise tab and tap Start.`
+    : `Aaj ka workout (${about}):\n${list}\nExercise tab khol kar Start dabayein.`;
+};
+
+const respondToMessage = async ({ userId, user, message, history = [], workout = null }) => {
   const classification = await classifyIntent(message, history);
 
   if (classification.intent === 'profile_update') {
@@ -648,6 +685,11 @@ const respondToMessage = async ({ userId, user, message, history = [] }) => {
         language: lang,
       },
     };
+  }
+
+  if (classification.intent === 'workout_today') {
+    const reply = workoutReply(workout, detectReplyLanguage(message));
+    return { reply, classification, context: { intent: 'workout_today' }, pendingUpdate: null };
   }
 
   if (classification.intent === 'log_meal') {

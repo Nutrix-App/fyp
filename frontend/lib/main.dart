@@ -15,6 +15,7 @@ import 'services/reminder_notifications.dart';
 import 'services/reminder_service.dart';
 import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
+import 'utils/today_workout.dart';
 import 'widgets/floating_chat_bubble.dart';
 
 void main() {
@@ -31,7 +32,6 @@ class NutriXApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
         ChangeNotifierProvider(create: (_) => InsightsProvider()),
-        ChangeNotifierProvider(create: (_) => ChatProvider()),
         // Saved to the account (/api/exercise); loaded once Home opens.
         ChangeNotifierProvider(
           create: (_) => ExerciseProvider(service: ExerciseService(), tokenStorage: SecureTokenStorage()),
@@ -46,6 +46,16 @@ class NutriXApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => ProfileProvider()..loadPersistedTheme(),
+        ),
+        // After the two above: it reads today's workout from them.
+        ChangeNotifierProvider(
+          create: (context) => ChatProvider(
+            workoutContext: () {
+              final exercises = context.read<ExerciseProvider>();
+              if (!exercises.isReady) return null;
+              return todayWorkoutFor(context.read<ProfileProvider>().profile, exercises).toJson();
+            },
+          ),
         ),
       ],
       child: Consumer<ProfileProvider>(

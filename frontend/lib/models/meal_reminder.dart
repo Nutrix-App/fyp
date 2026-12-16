@@ -7,9 +7,13 @@ const _mealTypeIcons = <String, IconData>{
   'lunch': Icons.lunch_dining_rounded,
   'dinner': Icons.dinner_dining_rounded,
   'snack': Icons.icecream_rounded,
+  'workout': Icons.fitness_center_rounded,
 };
 
-/// One meal reminder, as saved on the backend (`/api/reminders`).
+/// Every kind of reminder: the meal types plus the exercise reminder.
+const kReminderTypeLabels = <String, String>{...kMealTypeLabels, 'workout': 'Workout'};
+
+/// One meal or workout reminder, as saved on the backend (`/api/reminders`).
 /// [mealType] is the lowercase key (breakfast/lunch/dinner/snack).
 class MealReminder {
   const MealReminder({
@@ -35,7 +39,9 @@ class MealReminder {
   final int minute;
   final bool enabled;
 
-  String get name => kMealTypeLabels[mealType] ?? mealType;
+  bool get isWorkout => mealType == 'workout';
+
+  String get name => kReminderTypeLabels[mealType] ?? mealType;
   IconData get icon => _mealTypeIcons[mealType] ?? Icons.notifications_rounded;
 
   /// e.g. "08:30 AM".
@@ -56,11 +62,12 @@ String formatReminderTime(int hour, int minute) {
   return '$hour12:${minute.toString().padLeft(2, '0')} $period';
 }
 
-/// Same 4 reminders (all OFF) the backend gives a new account. Used when
+/// Same 5 reminders (all OFF) the backend gives a new account. Used when
 /// [RemindersProvider] runs without a service (offline widget tests).
 const defaultMealReminders = <MealReminder>[
   MealReminder(id: 'default-breakfast', mealType: 'breakfast', hour: 8, minute: 30, enabled: false),
   MealReminder(id: 'default-lunch', mealType: 'lunch', hour: 13, minute: 0, enabled: false),
   MealReminder(id: 'default-snack', mealType: 'snack', hour: 16, minute: 0, enabled: false),
+  MealReminder(id: 'default-workout', mealType: 'workout', hour: 18, minute: 0, enabled: false),
   MealReminder(id: 'default-dinner', mealType: 'dinner', hour: 19, minute: 30, enabled: false),
 ];

@@ -54,6 +54,12 @@ const helpFaq = <(String, String)>[
         'For foods outside the 46 photo dishes, give the amount in grams.',
   ),
   (
+    'How does the workout plan work?',
+    'The Exercise tab shows today\'s workout from your 30-day plan, chosen from your age, '
+        'BMI, activity level and goal. Swap an exercise with the arrows button. After a workout, '
+        'say if it was too easy or too hard and the next days change. All exercises are in the Exercise Library.',
+  ),
+  (
     'How do I delete my account?',
     'Profile > Delete Account. This removes your meals, chats, reminders, exercise '
         'progress and profile photo, and cannot be undone.',

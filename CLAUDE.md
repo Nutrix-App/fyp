@@ -3488,6 +3488,9 @@ naya Node-proxy path add kiya aur `AnalyzingScreen` ko us par switch kiya.
 
 ## Exercise Tab — Full Home-Workout Feature (No Equipment)
 
+> **⚠️ SUPERSEDED (2026-12-16).** Challenges, "Your Plan Today" ka alag logic, body part /
+> goal screens aur Custom Plan Builder hata diye gaye. Dekho "Exercise — Ek Plan" section.
+
 **Add ho gaya (2026-09-12).** Bottom-nav "Exercise" tab pehle sirf ek
 "coming soon" placeholder thi (dekho "NutriBot Becomes a Real Gemini-RAG
 Chatbot..." section — us waqt yeh explicitly future-feature flag hui thi).
@@ -4057,6 +4060,10 @@ Backend **201/201 pass**.
       (2026-12-16): feature bilkul khatam; app koi bimari collect nahi karti. Dobara
       suggest mat karo. (Terms ka "doctor se poochein" wala disclaimer rehta hai.)
 
+- [ ] **Gemini free tier = 20 requests/din** (gemini-3.6-flash, pooray project ke liye;
+      2026-12-16 ko 429 se pata chala). Har NutriBot message 1-2 requests. Demo/deploy se
+      pehle: billing enable karo ya kam limit wala plan socho. Quota khatam ho to chat
+      "couldn't respond" dikhati hai.
 - [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
       QA + FYP report ke liye final evaluation numbers.
       - Help & Support se ek test message bhejo aur check karo ke
@@ -4934,6 +4941,45 @@ nahi khulti) — koi naya package nahi.
 - Gemini kabhi 45-60s leta hai, is liye chat ka app timeout 90s hai.
 - Terms, Privacy, FAQ, onboarding, greeting aur suggested prompts mein meal logging add.
 - Tests: Node 347, Flutter 768. Live Gemini: English, Roman Urdu, Urdu script check kiye.
+
+## Exercise — Ek Plan (Redesign 2026-12-16)
+
+User ka faisla: module mein ek hi raasta. **30-din plan hi asal hai**; challenges, alag daily
+plan, goal/body-part screens aur custom plans **hata diye** (dobara mat banao).
+
+- **Exercise tab (ek screen):** "Today's Workout" (Day/focus/level/kcal) + Start + exercises
+  (har ek pe swap button) → Your Progress (streak, workouts, minutes, ≈kcal, 30-din grid,
+  "Full plan & level", "Workout history") → "Exercise Library" (body part + goal filters).
+  Home ka preview bhi isi tab pe aata hai.
+- **Swap:** same body part ki safe exercise; na bachi ho to doosre body part ki safe wali
+  (`swapOptions`). Low-impact/age rules swap pe bhi lagte hain.
+- **Feedback:** plan workout ke baad Too easy / Just right / Too hard → `effort` -2..+2,
+  har din utni exercises zyada/kam (3-8). Level badalne ya restart pe reset.
+- **History/streak:** har poora workout (library practice bhi) save; streak mein 2 din tak
+  ka gap nahi torta (rest days). Minutes timer ke asli waqt se, kcal MET andaza.
+- **Backend:** `/api/exercise` ab `GET /progress`, `PUT /monthly-plan` (effort, swaps),
+  `POST /workouts`. Purana challenges/customPlans data DB mein hai hi nahi (check kiya: 0 docs).
+- **Workout reminder:** reminder type `workout` (default 6 PM, OFF; purani lists mein ek dafa
+  add) + Notifications mein "Workout reminders" switch.
+- **NutriBot:** intent `workout_today`; app har message ke saath aaj ka workout bhejti hai,
+  jawab plain template (Gemini sirf intent pehchanta hai).
+- Tests: Node 348, Flutter 749.
+
+### Exercise tasveerein — licence research (2026-12-16), implement abhi nahi
+
+- **RepDB** (github.com/RepDB/exercise-dataset, LICENSE-DATA.md): free tier app ke andar use
+  allowed (commercial bhi), shart "Exercise data by RepDB (repdb.co)" credit, dataset dobara
+  publish nahi. Flat illustrations (photos nahi). Hamari exercises mein se 26 exact, ~18 milti
+  julti, 19 bilkul nahi. Public GitHub repo mein images rakhna saaf nahi — support@repdb.co
+  se poochna.
+- **CrossFitOS** (crossfitos.com/developers, /terms, /exercises/LICENSE.md; dost ne dhoonda,
+  2026-12-16 check): 624 3D clips/pictures **CC BY-SA 4.0** (commercial ok, credit +
+  share-alike), free API key (account), 5,000 req/din. Names RepDB se, to hamari list ka
+  coverage RepDB se zyada nahi. API links roz expire hote hain ("store the exercise id"),
+  terms puri library copy/mirror karne se mana karti hain — bundle karne se behtar backend se
+  stream (internet chahiye, key backend .env mein).
+- free-exercise-db / wrkout: images "scraped off the internet" — **use mat karo**.
+- wger / Everkinetic: CC-BY-SA (attribution + share-alike).
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

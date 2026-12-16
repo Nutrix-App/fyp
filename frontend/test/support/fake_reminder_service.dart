@@ -55,9 +55,10 @@ class FakeReminderService extends ReminderService {
     bool? enabled,
     bool? mealReminders,
     bool? birthdayWish,
+    bool? workoutReminders,
   }) async {
     _write(token);
-    settings = settings.copyWith(enabled: enabled, mealReminders: mealReminders, birthdayWish: birthdayWish);
+    settings = settings.copyWith(enabled: enabled, mealReminders: mealReminders, birthdayWish: birthdayWish, workoutReminders: workoutReminders);
     return settings;
   }
 

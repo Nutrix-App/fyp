@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 import '../data/exercise_data.dart';
 import '../providers/exercise_provider.dart';
 import '../providers/profile_provider.dart';
-import '../providers/workout_session_provider.dart';
 import '../theme/app_colors.dart';
 import '../utils/monthly_plan.dart';
 import '../widgets/exercise_list_tile.dart';
 import 'exercise_detail_screen.dart';
 import 'workout_timer_screen.dart';
-import '../widgets/exercise_save_feedback.dart';
+import '../widgets/plan_exercise_row.dart';
+import '../widgets/swap_exercise_sheet.dart';
+import '../widgets/workout_actions.dart';
 
 /// One day of the 30-day monthly plan: exactly which exercises to do, how
 /// long (sets x time, minutes) and roughly how many calories for this
@@ -27,7 +28,10 @@ class PlanDayScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>().profile;
     final provider = context.watch<ExerciseProvider>();
-    final view = monthlyPlanFor(profile, provider.chosenLevel);
+    // Read from the provider so a swap shows at once.
+    final view = provider.planFor(profile);
+    final day = view.days[this.day.day - 1];
+    final level = view.level;
     final next = nextPlanDay(view.days, provider.monthlyCompleted);
     final isDone = provider.monthlyCompleted.contains(day.day);
     final isLocked = !day.isRest && !isDone && day.day > next;
@@ -35,13 +39,23 @@ class PlanDayScreen extends StatelessWidget {
     final kcal = estimatedKcal(level, minutes, profile.weightKg);
     final timing = level.timing;
 
+    WorkoutActions actions() => WorkoutActions.of(
+      context,
+      title: 'Day ${day.day} · ${day.focus}',
+      exerciseCount: day.exercises.length,
+      level: level.exerciseLevel,
+      planDay: day.day,
+    );
+
     void startWorkout() {
+      final workout = actions();
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => WorkoutTimerScreen(
             queue: day.exercises,
             level: level.exerciseLevel,
-            onComplete: () => saveOrWarn(context, provider.completeMonthlyDay(day.day)),
+            onComplete: workout.onComplete,
+            onFeedback: workout.onFeedback,
           ),
         ),
       );
@@ -82,7 +96,7 @@ class PlanDayScreen extends StatelessWidget {
                     for (final e in recoveryStretches(age: profile.age))
                       ExerciseListTile(
                         exercise: e,
-                        onTap: () => _openHowTo(context, e, [e], 'beginner'),
+                        onTap: () => _openHowTo(context, e, [e], 'beginner', null),
                       ),
                   ] else ...[
                     Row(
@@ -100,15 +114,20 @@ class PlanDayScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     for (var i = 0; i < day.exercises.length; i++)
-                      _PlanExerciseRow(
+                      PlanExerciseRow(
                         index: i + 1,
                         exercise: day.exercises[i],
                         workSeconds: timing.workSeconds,
-                        onTap: () => _openHowTo(context, day.exercises[i], [day.exercises[i]], level.exerciseLevel),
+                        // An open day runs as a whole, starting from the
+                        // tapped exercise; a locked one is only practice.
+                        onTap: () => isLocked
+                            ? _openHowTo(context, day.exercises[i], [day.exercises[i]], level.exerciseLevel, null)
+                            : _openHowTo(context, day.exercises[i], day.exercises, level.exerciseLevel, actions()),
+                        onSwap: isDone ? null : () => showSwapExerciseSheet(context, day: day, index: i),
                       ),
                     const SizedBox(height: 4),
                     Text(
-                      'Tap any exercise to see how to do it.',
+                      'Tap an exercise to see how to do it, or swap it for another.',
                       style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context)),
                     ),
                   ],
@@ -138,9 +157,20 @@ class PlanDayScreen extends StatelessWidget {
     );
   }
 
-  void _openHowTo(BuildContext context, Exercise e, List<Exercise> queue, String level) {
+  /// [workout] is the plan day being run; without it this is practice.
+  void _openHowTo(BuildContext context, Exercise e, List<Exercise> queue, String level, WorkoutActions? workout) {
+    final actions =
+        workout ?? WorkoutActions.of(context, title: e.name, exerciseCount: queue.length, level: level);
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ExerciseDetailScreen(exercise: e, queue: queue, level: level)),
+      MaterialPageRoute(
+        builder: (_) => ExerciseDetailScreen(
+          exercise: e,
+          queue: queue,
+          level: level,
+          onComplete: actions.onComplete,
+          onFeedback: actions.onFeedback,
+        ),
+      ),
     );
   }
 }
@@ -237,77 +267,6 @@ class _HeroPill extends StatelessWidget {
           const SizedBox(width: 5),
           Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
         ],
-      ),
-    );
-  }
-}
-
-/// Numbered exercise row: what to do and for how long (3 x work seconds).
-class _PlanExerciseRow extends StatelessWidget {
-  const _PlanExerciseRow({
-    required this.index,
-    required this.exercise,
-    required this.workSeconds,
-    required this.onTap,
-  });
-
-  final int index;
-  final Exercise exercise;
-  final int workSeconds;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.cardOf(context),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.borderOf(context)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: accent.withValues(alpha: 0.12), shape: BoxShape.circle),
-              child: Text('$index', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: accent)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    exercise.name,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimaryOf(context),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${WorkoutSessionProvider.totalSets} × ${workSeconds}s · ${bodyPartLabels[exercise.bodyPart] ?? exercise.bodyPart}'
-                    '${exercise.lowImpact ? ' · Low impact' : ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
-                  ),
-                ],
-              ),
-            ),
-            Icon(bodyPartIcons[exercise.bodyPart], size: 18, color: AppColors.textMutedOf(context)),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, color: AppColors.textMutedOf(context)),
-          ],
-        ),
       ),
     );
   }

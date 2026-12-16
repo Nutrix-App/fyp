@@ -27,7 +27,7 @@ router.post(
   '/',
   protect,
   [
-    body('mealType').isIn(MEAL_TYPES).withMessage('mealType must be breakfast, lunch, dinner, or snack'),
+    body('mealType').isIn(MEAL_TYPES).withMessage('mealType must be breakfast, lunch, dinner, snack, or workout'),
     hour(false),
     minute(false),
     body('enabled').optional().isBoolean({ strict: true }).withMessage('enabled must be true or false'),

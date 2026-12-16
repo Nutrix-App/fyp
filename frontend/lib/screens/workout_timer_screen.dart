@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../data/exercise_data.dart';
 import '../providers/workout_session_provider.dart';
 import '../theme/app_colors.dart';
+import '../utils/monthly_plan.dart';
 
 /// Section 4, part 2 — the active-workout timer screen: circular countdown,
 /// current set/exercise, rotating motivational text, and rest/pause
@@ -22,6 +23,7 @@ class WorkoutTimerScreen extends StatefulWidget {
     required this.level,
     this.sessionProvider,
     this.onComplete,
+    this.onFeedback,
   });
 
   final List<Exercise> queue;
@@ -29,8 +31,12 @@ class WorkoutTimerScreen extends StatefulWidget {
   final WorkoutSessionProvider? sessionProvider;
 
   /// Called once, only when the whole session finishes (not when the user
-  /// closes the timer early) — e.g. the monthly plan marks the day done here.
-  final VoidCallback? onComplete;
+  /// closes the timer early), with the seconds it ran — the workout is saved
+  /// and a plan day marked done here.
+  final ValueChanged<int>? onComplete;
+
+  /// Set for a plan workout: the finish screen then asks how it was.
+  final ValueChanged<WorkoutFeedback>? onFeedback;
 
   @override
   State<WorkoutTimerScreen> createState() => _WorkoutTimerScreenState();
@@ -45,7 +51,7 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
     if (_completionReported || _session.phase != WorkoutPhase.complete) return;
     _completionReported = true;
     _timer?.cancel();
-    widget.onComplete?.call();
+    widget.onComplete?.call(_session.elapsedSeconds);
   }
 
   @override
@@ -71,7 +77,7 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
       child: Consumer<WorkoutSessionProvider>(
         builder: (context, session, _) {
           if (session.phase == WorkoutPhase.complete) {
-            return _CompleteScreen(onDone: () => Navigator.of(context).pop());
+            return _CompleteScreen(onFeedback: widget.onFeedback, onDone: () => Navigator.of(context).pop());
           }
           return _ActiveTimer(session: session);
         },
@@ -209,10 +215,24 @@ class _ActiveTimer extends StatelessWidget {
   }
 }
 
-class _CompleteScreen extends StatelessWidget {
-  const _CompleteScreen({required this.onDone});
+class _CompleteScreen extends StatefulWidget {
+  const _CompleteScreen({required this.onDone, this.onFeedback});
 
   final VoidCallback onDone;
+  final ValueChanged<WorkoutFeedback>? onFeedback;
+
+  @override
+  State<_CompleteScreen> createState() => _CompleteScreenState();
+}
+
+class _CompleteScreenState extends State<_CompleteScreen> {
+  WorkoutFeedback? _answer;
+
+  String _reply(WorkoutFeedback answer) => switch (answer) {
+    WorkoutFeedback.easy => 'Noted. Your next days get a bit more.',
+    WorkoutFeedback.good => 'Great, the plan stays as it is.',
+    WorkoutFeedback.hard => 'Noted. Your next days get a bit lighter.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -237,10 +257,41 @@ class _CompleteScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),
+                if (widget.onFeedback != null) ...[
+                  const SizedBox(height: 24),
+                  Text(
+                    _answer == null ? 'How was it?' : _reply(_answer!),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  if (_answer == null) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        for (final feedback in WorkoutFeedback.values)
+                          OutlinedButton(
+                            key: Key('feedback-${feedback.name}'),
+                            onPressed: () {
+                              setState(() => _answer = feedback);
+                              widget.onFeedback!(feedback);
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(64, 44),
+                            ),
+                            child: Text(feedback.label),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 28),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(onPressed: onDone, child: const Text('Done')),
+                  child: ElevatedButton(onPressed: widget.onDone, child: const Text('Done')),
                 ),
               ],
             ),

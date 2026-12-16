@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/exercise_data.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/monthly_plan.dart';
 import 'workout_timer_screen.dart';
 
 /// "How to do it" screen (Section 4, part 1) — shown before a workout
@@ -10,7 +11,7 @@ import 'workout_timer_screen.dart';
 /// Exercise" button into [WorkoutTimerScreen].
 ///
 /// [queue] is the full session this exercise belongs to (a single exercise,
-/// or a challenge day / custom plan's full list) — [WorkoutTimerScreen]
+/// or a plan day's full list) — [WorkoutTimerScreen]
 /// needs the whole queue so it can move through every exercise in one
 /// continuous session; [exercise] is just which one's instructions to show
 /// here (normally `queue.first`).
@@ -21,14 +22,16 @@ class ExerciseDetailScreen extends StatelessWidget {
     required this.queue,
     required this.level,
     this.onComplete,
+    this.onFeedback,
   });
 
   final Exercise exercise;
   final List<Exercise> queue;
   final String level;
 
-  /// Forwarded to [WorkoutTimerScreen.onComplete].
-  final VoidCallback? onComplete;
+  /// Forwarded to [WorkoutTimerScreen.onComplete] / [WorkoutTimerScreen.onFeedback].
+  final ValueChanged<int>? onComplete;
+  final ValueChanged<WorkoutFeedback>? onFeedback;
 
   /// The whole queue, beginning with the exercise on screen and wrapping
   /// round, so opening the third one does not start the first.
@@ -110,7 +113,12 @@ class ExerciseDetailScreen extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => WorkoutTimerScreen(queue: _queueFromHere, level: level, onComplete: onComplete),
+                      builder: (_) => WorkoutTimerScreen(
+                        queue: _queueFromHere,
+                        level: level,
+                        onComplete: onComplete,
+                        onFeedback: onFeedback,
+                      ),
                     ),
                   ),
                   child: const Text('Start Exercise'),

@@ -79,7 +79,7 @@ void main() {
   // navigator actually landed (not just which route *should* be current).
   const homeMarker = 'Hi Scheeza!';
   const historyMarker = 'Weekly Progress';
-  const exerciseMarker = 'Challenge Packages';
+  const exerciseMarker = "TODAY'S WORKOUT";
   const profileMarker = 'Current Stats';
 
   group('direct tab navigation from Home', () {
@@ -229,7 +229,7 @@ void main() {
     testWidgets('Reminders: Home tab returns to the true Home', (tester) async {
       await goToProfile(tester);
       await tapNav(tester, 'Reminders');
-      expect(find.text('MEAL REMINDERS'), findsOneWidget);
+      expect(find.text('REMINDERS'), findsOneWidget);
 
       await tapNav(tester, 'Home');
       expect(find.text(homeMarker), findsOneWidget);

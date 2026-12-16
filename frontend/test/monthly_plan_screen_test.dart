@@ -180,7 +180,7 @@ void main() {
       var calls = 0;
       await tester.pumpWidget(
         MaterialApp(
-          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, onComplete: () => calls++),
+          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, onComplete: (_) => calls++),
         ),
       );
       for (var i = 0; i < 1000 && session.phase != WorkoutPhase.complete; i++) {
@@ -200,7 +200,7 @@ void main() {
       var calls = 0;
       await tester.pumpWidget(
         MaterialApp(
-          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, onComplete: () => calls++),
+          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, onComplete: (_) => calls++),
         ),
       );
       for (var i = 0; i < 10; i++) {
@@ -216,26 +216,28 @@ void main() {
   });
 
   group('Exercise hub connection', () {
-    testWidgets('monthly banner opens the plan; once started, "Your Plan Today" follows it', (tester) async {
+    testWidgets('the full plan and the Exercise tab show the same day, and it moves on when done', (tester) async {
       await pumpTall(tester, const ExerciseScreen());
+      final day1 = currentView().days.first;
+      expect(find.text(day1.exercises.first.name), findsWidgets);
+      expect(find.textContaining('Day 1 of 30'), findsOneWidget);
 
-      expect(find.byKey(const Key('monthlyPlanCard')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('monthlyPlanCard')));
+      await tester.tap(find.byKey(const Key('fullPlanButton')));
       await tester.pumpAndSettle();
       expect(find.byType(MonthlyPlanScreen), findsOneWidget);
 
       // Start the plan, then go back to the hub through the nav bar.
       await tester.tap(find.byKey(const Key('monthlyPlanPrimaryButton')));
       await tester.pumpAndSettle();
+      expect(find.byType(PlanDayScreen), findsOneWidget);
       Navigator.of(tester.element(find.byType(PlanDayScreen))).pop();
       await tester.pumpAndSettle();
+      tester.element(find.byType(MonthlyPlanScreen)).read<ExerciseProvider>().completeMonthlyDay(day1.day);
       await tester.tap(find.text('Exercise').last);
       await tester.pumpAndSettle();
 
       expect(find.byType(ExerciseScreen), findsOneWidget);
-      final day1 = currentView().days.first;
-      expect(find.textContaining('Monthly Plan · Day 1'), findsOneWidget);
-      expect(find.text(day1.exercises.first.name), findsWidgets);
+      expect(find.textContaining('Day 1 of 30'), findsNothing);
     });
   });
 }

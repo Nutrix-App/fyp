@@ -83,7 +83,7 @@ class MonthlyPlanScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>().profile;
     final provider = context.watch<ExerciseProvider>();
-    final view = monthlyPlanFor(profile, provider.chosenLevel);
+    final view = provider.planFor(profile);
     final completed = provider.monthlyCompleted;
     final next = nextPlanDay(view.days, completed);
     final done = isPlanComplete(view.days, completed);

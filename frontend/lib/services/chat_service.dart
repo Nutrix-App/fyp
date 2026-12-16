@@ -24,6 +24,7 @@ class ChatService {
     required String token,
     required String message,
     String? conversationId,
+    Map<String, dynamic>? workout,
   }) async {
     final json = await _send(
       'POST',
@@ -32,6 +33,7 @@ class ChatService {
       body: {
         'message': message,
         if (conversationId != null) 'conversationId': conversationId,
+        'workout': ?workout,
       },
     );
     return ChatSendResult.fromJson(json);

@@ -42,7 +42,7 @@ const findOwnedConversation = async (id, userId) => {
 // appends both the user message and the bot reply to the conversation
 // (creating one if no id was given), and returns { reply, conversationId }.
 const postChat = async (req, res) => {
-  const { message, conversationId } = req.body;
+  const { message, conversationId, workout } = req.body;
 
   let convo;
   if (conversationId) {
@@ -113,7 +113,7 @@ const postChat = async (req, res) => {
 
   let result;
   try {
-    result = await respondToMessage({ userId: req.user._id, user: req.user, message, history });
+    result = await respondToMessage({ userId: req.user._id, user: req.user, message, history, workout });
   } catch (err) {
     if (err.code === 'GEMINI_NOT_CONFIGURED') {
       return res.status(503).json({

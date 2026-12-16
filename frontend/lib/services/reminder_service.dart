@@ -49,6 +49,7 @@ class ReminderService {
     bool? enabled,
     bool? mealReminders,
     bool? birthdayWish,
+    bool? workoutReminders,
   }) async {
     final json = await _send(
       'PUT',
@@ -58,6 +59,7 @@ class ReminderService {
         'notificationsEnabled': ?enabled,
         'mealReminders': ?mealReminders,
         'birthdayWish': ?birthdayWish,
+        'workoutReminders': ?workoutReminders,
       },
     );
     return _parseSettings(json);

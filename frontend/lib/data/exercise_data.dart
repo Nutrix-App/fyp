@@ -18,7 +18,7 @@
 ///  - No exercise here is gender-restricted (bodyweight training
 ///    recommendations are not gender-specific per ACSM) — gender only
 ///    influences which body-part *emphasis* gets weighted higher during
-///    personalization (see lib/utils/exercise_personalization.dart), not
+///    the plan (see lib/utils/exercise_personalization.dart), not
 ///    which individual exercises are available.
 library;
 
@@ -76,7 +76,6 @@ const Map<String, String> goalLabels = {
   'all': 'All',
 };
 
-const Map<String, String> goalEmoji = {'burn_fat': '🔥', 'build_muscle': '💪', 'keep_fit': '🏃'};
 
 /// Rotating messages shown (and optionally spoken) during a work interval.
 const motivationalMessages = <String>[
@@ -122,7 +121,7 @@ class Exercise {
   final bool lowImpact;
 
   /// Stable identifier derived from [name] — used to reference this
-  /// exercise from saved custom plans / challenge-day plans without
+  /// exercise from saved swaps without
   /// needing a separately-maintained id field.
   String get id => name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
 
@@ -900,7 +899,7 @@ const _shoulders = <Exercise>[
 
 // ---------------------------------------------------------------------------
 // FULL BODY (includes mobility/stretch work for recovery + the
-// "Flexibility & Stretch" challenge package)
+// recovery stretches on rest days)
 // ---------------------------------------------------------------------------
 const _fullBody = <Exercise>[
   Exercise(
@@ -1192,97 +1191,3 @@ List<Exercise> exercisesForBodyPartAndLevel(String bodyPart, String level) =>
 
 List<Exercise> exercisesForGoal(String goal) =>
     allExercises.where((e) => e.goal == goal || e.goal == 'all').toList();
-
-// ---------------------------------------------------------------------------
-// CHALLENGE PACKAGES — each has a pool of relevant exercises; the 30-day
-// plan cycles through that pool with 4 exercises/day and a rest day every
-// 7th day (ACSM: programmed recovery days support adaptation and reduce
-// overtraining/injury risk in a 30-day continuous program).
-// ---------------------------------------------------------------------------
-class ChallengePackage {
-  ChallengePackage({
-    required this.id,
-    required this.name,
-    required this.tagline,
-    required this.icon,
-    required this.color,
-    required this.pool,
-    this.durationDays = 30,
-    this.exercisesPerDay = 4,
-  }) : dayPlans = _generatePlan(pool, durationDays, exercisesPerDay);
-
-  final String id;
-  final String name;
-  final String tagline;
-  final IconData icon;
-  final Color color;
-  final List<Exercise> pool;
-  final int durationDays;
-  final int exercisesPerDay;
-
-  /// Index 0 = Day 1. An empty list means a scheduled rest day.
-  final List<List<Exercise>> dayPlans;
-
-  static List<List<Exercise>> _generatePlan(List<Exercise> pool, int days, int perDay) {
-    if (pool.isEmpty) return List.generate(days, (_) => const []);
-    return List.generate(days, (i) {
-      final day = i + 1;
-      if (day % 7 == 0) return const []; // scheduled rest day
-      return List.generate(perDay, (j) => pool[(i * perDay + j) % pool.length]);
-    });
-  }
-}
-
-List<Exercise> _poolForBodyParts(List<String> parts) =>
-    allExercises.where((e) => parts.contains(e.bodyPart)).toList();
-
-final List<ChallengePackage> challengePackages = [
-  ChallengePackage(
-    id: 'full_body_blast',
-    name: 'Full Body Blast',
-    tagline: '30-day full body challenge',
-    icon: Icons.whatshot_rounded,
-    color: const Color(0xFFEF4444),
-    pool: _poolForBodyParts(['full_body', 'legs', 'chest', 'back']),
-  ),
-  ChallengePackage(
-    id: 'core_crusher',
-    name: 'Core Crusher',
-    tagline: '30-day abs & core focus',
-    icon: Icons.grid_view_rounded,
-    color: const Color(0xFF8B5CF6),
-    pool: _poolForBodyParts(['abs']),
-  ),
-  ChallengePackage(
-    id: 'upper_body_power',
-    name: 'Upper Body Power',
-    tagline: 'Arms, chest, shoulders',
-    icon: Icons.fitness_center_rounded,
-    color: const Color(0xFF3B82F6),
-    pool: _poolForBodyParts(['arms', 'chest', 'shoulders']),
-  ),
-  ChallengePackage(
-    id: 'fat_burner_hiit',
-    name: 'Fat Burner HIIT',
-    tagline: 'High-intensity cardio mix',
-    icon: Icons.local_fire_department_rounded,
-    color: const Color(0xFFF97316),
-    pool: exercisesForGoal('burn_fat'),
-  ),
-  ChallengePackage(
-    id: 'flexibility_stretch',
-    name: 'Flexibility & Stretch',
-    tagline: 'Mobility and recovery',
-    icon: Icons.self_improvement_rounded,
-    color: const Color(0xFF14B8A6),
-    pool: allExercises.where((e) => e.bodyPart == 'full_body' && e.lowImpact).toList(),
-  ),
-  ChallengePackage(
-    id: 'beginner_kickstart',
-    name: 'Beginner Kickstart',
-    tagline: '30-day starter plan',
-    icon: Icons.emoji_events_rounded,
-    color: const Color(0xFF12805C),
-    pool: allExercises.where((e) => e.level == 'beginner').toList(),
-  ),
-];

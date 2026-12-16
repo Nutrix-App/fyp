@@ -98,7 +98,7 @@ NutriBot is an AI assistant powered by Google Gemini. It answers using your logg
 Workouts in NutriX are general home exercises without equipment. They are not made for your health condition. Warm up, stop if you feel pain, dizziness or shortness of breath, and ask a doctor before starting if you have an injury or a medical condition. You exercise at your own risk.
 
 7. REMINDERS AND NOTIFICATIONS
-Meal reminders and the birthday wish depend on your phone's settings. Your phone may delay or block them (for example to save battery), so do not depend on them for anything important, such as taking medicine.
+Meal and workout reminders and the birthday wish depend on your phone's settings. Your phone may delay or block them (for example to save battery), so do not depend on them for anything important, such as taking medicine.
 
 8. ACCEPTABLE USE
 Do not:
@@ -144,13 +144,13 @@ Account
 
 Profile
 - Date of birth, gender, height, weight, target weight, activity level and goal, and the calorie goal and macro goals worked out from them (or your own custom calorie goal).
-- Your choices: units (cm or ft/in, kg or lb), meal reminders and their times, and notification settings.
+- Your choices: units (cm or ft/in, kg or lb), meal and workout reminders and their times, and notification settings.
 - A profile photo, only if you add one.
 
 What you log and do
 - Meals you log: dish or food name, portion, grams, calories, protein, carbs, fat, meal type, the time you logged it, and whether you used a photo or logged it manually.
 - Your NutriBot conversations. Meals you confirm in a chat are saved in your meal log like any other meal.
-- Your exercise progress: challenges, your custom plans and the 30-day plan.
+- Your exercise progress: the 30-day plan, exercises you swapped, how hard you found it, and the workouts you finished (date, minutes and estimated calories).
 - Messages you send us through Help & Support, together with the app version and your phone type (for example Android).
 
 2. MEAL PHOTOS ARE NOT STORED
@@ -161,7 +161,7 @@ A meal photo is sent to our server only to find the dish and estimate the portio
 - To work out your BMI, calorie goal and macro goals.
 - To show your dashboard, history, insights and exercise plans.
 - To answer you in NutriBot.
-- To send your meal reminders and birthday wish (scheduled on your phone).
+- To send your meal and workout reminders and birthday wish (scheduled on your phone).
 - To email you password reset codes, and diet reports when you ask for them.
 - To reply to your Help & Support messages and fix problems.
 We do not sell your data, and there are no ads in NutriX.
@@ -184,7 +184,7 @@ Signing out removes the login token and cancels NutriX notifications on that pho
 6. PERMISSIONS
 - Camera: to take meal photos, scan barcodes and take a profile photo.
 - Photos: only when you choose a photo from your gallery.
-- Notifications: for meal reminders and the birthday wish. You can turn these off in Profile > Notifications or in your phone settings.
+- Notifications: for meal and workout reminders and the birthday wish. You can turn these off in Profile > Notifications or in your phone settings.
 NutriX asks for each permission only when you use the feature that needs it.
 
 7. HOW LONG WE KEEP IT

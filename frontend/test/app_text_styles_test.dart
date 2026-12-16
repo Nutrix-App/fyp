@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nutrix/screens/challenge_detail_screen.dart';
-import 'package:nutrix/data/exercise_data.dart';
+import 'package:nutrix/screens/exercise_screen.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
+import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/theme/app_colors.dart';
 import 'package:nutrix/theme/app_text_styles.dart';
 import 'package:nutrix/theme/app_theme.dart';
@@ -41,19 +41,18 @@ void main() {
   });
 
   testWidgets('an Exercise screen heading is readable in dark mode', (tester) async {
-    final package = challengePackages.first;
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => ExerciseProvider(),
-        child: MaterialApp(
-          theme: AppTheme.dark,
-          home: ChallengeDetailScreen(package: package),
-        ),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ExerciseProvider()),
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ],
+        child: MaterialApp(theme: AppTheme.dark, home: const ExerciseScreen()),
       ),
     );
     await tester.pump();
 
-    final title = tester.widget<Text>(find.text(package.name).first);
+    final title = tester.widget<Text>(find.text('Your Progress', skipOffstage: false));
     expect(title.style?.color, AppColors.darkTextPrimary);
   });
 }

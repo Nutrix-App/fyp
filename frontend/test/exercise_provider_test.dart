@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/models/saved_exercise_progress.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/utils/monthly_plan.dart';
@@ -11,120 +9,88 @@ import 'support/fake_exercise_service.dart';
 import 'support/fake_token_storage.dart';
 
 void main() {
-  group('challenge progress', () {
-    test('a challenge is not started until startChallenge is called', () {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  // 12:00 in Pakistan.
+  DateTime noon(int day) => DateTime.utc(2026, 12, day, 7);
+
+  SavedWorkout workout(String id, DateTime at, {int? planDay, int minutes = 10, int kcal = 50}) => SavedWorkout(
+    workoutId: id,
+    planDay: planDay,
+    title: 'W$id',
+    minutes: minutes,
+    kcal: kcal,
+    exerciseCount: 4,
+    completedAt: at,
+  );
+
+  group('effort', () {
+    test('"too easy" adds, "too hard" takes away, within -2..2', () async {
       final provider = ExerciseProvider();
-      expect(provider.isStarted('core_crusher'), isFalse);
-      expect(provider.currentDayFor('core_crusher', 30), 1);
+      await provider.giveFeedback(WorkoutFeedback.good);
+      expect(provider.effort, 0);
+      for (var i = 0; i < 4; i++) {
+        await provider.giveFeedback(WorkoutFeedback.easy);
+      }
+      expect(provider.effort, 2);
+      await provider.giveFeedback(WorkoutFeedback.hard);
+      expect(provider.effort, 1);
     });
 
-    test('startChallenge marks it started, current day stays 1 with nothing completed', () {
+    test('changing level or restarting clears days, swaps and effort', () async {
       final provider = ExerciseProvider();
-      provider.startChallenge('core_crusher');
-      expect(provider.isStarted('core_crusher'), isTrue);
-      expect(provider.currentDayFor('core_crusher', 30), 1);
+      await provider.completeMonthlyDay(1);
+      await provider.giveFeedback(WorkoutFeedback.easy);
+      await provider.swapExercise(day: 2, originalId: 'crunches', toId: 'dead_bug');
+
+      await provider.chooseMonthlyLevel(PlanLevel.heavy);
+      expect(provider.monthlyCompleted, isEmpty);
+      expect(provider.effort, 0);
+      expect(provider.swaps, isEmpty);
     });
 
-    test('completeDay advances the current day and marks that day complete', () {
+    test('choosing the original exercise again removes the swap', () async {
       final provider = ExerciseProvider();
-      provider.startChallenge('core_crusher');
-      provider.completeDay('core_crusher', 1);
-
-      expect(provider.isDayCompleted('core_crusher', 1), isTrue);
-      expect(provider.isDayCompleted('core_crusher', 2), isFalse);
-      expect(provider.currentDayFor('core_crusher', 30), 2);
-    });
-
-    test('completeDay implicitly starts the challenge if not already started', () {
-      final provider = ExerciseProvider();
-      provider.completeDay('core_crusher', 1);
-      expect(provider.isStarted('core_crusher'), isTrue);
-    });
-
-    test('current day never exceeds totalDays', () {
-      final provider = ExerciseProvider();
-      provider.startChallenge('core_crusher');
-      provider.completeDay('core_crusher', 30);
-      expect(provider.currentDayFor('core_crusher', 30), 30);
-    });
-
-    test('progress is isolated per challenge id', () {
-      final provider = ExerciseProvider();
-      provider.completeDay('core_crusher', 5);
-      expect(provider.isStarted('full_body_blast'), isFalse);
-      expect(provider.currentDayFor('full_body_blast', 30), 1);
-    });
-
-    test('notifies listeners on start and complete', () {
-      final provider = ExerciseProvider();
-      var notified = 0;
-      provider.addListener(() => notified++);
-
-      provider.startChallenge('core_crusher');
-      provider.completeDay('core_crusher', 1);
-
-      expect(notified, 2);
+      await provider.swapExercise(day: 2, originalId: 'crunches', toId: 'dead_bug');
+      expect(provider.swaps, {'2:crunches': 'dead_bug'});
+      await provider.swapExercise(day: 2, originalId: 'crunches', toId: 'crunches');
+      expect(provider.swaps, isEmpty);
     });
   });
 
-  group('custom plans', () {
-    CustomPlan plan(String id) => CustomPlan(
-      id: id,
-      title: 'Test Plan $id',
-      bodyParts: const ['abs'],
-      level: 'beginner',
-      durationMinutes: 20,
-      exercises: allExercises.take(3).toList(),
-      createdAt: DateTime(2026, 1, 1),
-    );
+  group('workout history', () {
+    test('totals, and finishing a plan workout marks its day', () async {
+      final provider = ExerciseProvider();
+      await provider.finishWorkout(workout('a', noon(10), planDay: 1, minutes: 12, kcal: 80));
+      await provider.finishWorkout(workout('b', noon(11), minutes: 5, kcal: 20));
 
-    test('starts with no saved plans', () {
-      expect(ExerciseProvider().customPlans, isEmpty);
+      expect(provider.workouts.map((w) => w.workoutId), ['a', 'b']);
+      expect(provider.monthlyCompleted, {1});
+      expect(provider.totalMinutes, 17);
+      expect(provider.totalKcal, 100);
     });
 
-    test('saveCustomPlan adds it to the list, retrievable afterwards', () {
+    test('done today means a plan workout on the Pakistani date', () async {
       final provider = ExerciseProvider();
-      provider.saveCustomPlan(plan('a'));
-      expect(provider.customPlans, hasLength(1));
-      expect(provider.customPlans.first.id, 'a');
+      await provider.addWorkout(workout('practice', noon(16)));
+      expect(provider.planWorkoutDoneToday(now: noon(16)), isFalse);
+      // 20:30 UTC on the 15th is already the 16th in Pakistan.
+      await provider.addWorkout(workout('a', DateTime.utc(2026, 12, 15, 20, 30), planDay: 1));
+      expect(provider.planWorkoutDoneToday(now: noon(16)), isTrue);
+      expect(provider.planWorkoutDoneToday(now: noon(17)), isFalse);
     });
 
-    test('multiple plans can be saved and are all retained', () {
+    test('the streak survives up to two days off and ends after three', () async {
       final provider = ExerciseProvider();
-      provider.saveCustomPlan(plan('a'));
-      provider.saveCustomPlan(plan('b'));
-      expect(provider.customPlans.map((p) => p.id), ['a', 'b']);
-    });
-
-    test('deleteCustomPlan removes only the matching plan', () {
-      final provider = ExerciseProvider();
-      provider.saveCustomPlan(plan('a'));
-      provider.saveCustomPlan(plan('b'));
-      provider.deleteCustomPlan('a');
-      expect(provider.customPlans.map((p) => p.id), ['b']);
-    });
-  });
-
-  group('reset', () {
-    test('clears both challenge progress and custom plans', () {
-      final provider = ExerciseProvider();
-      provider.startChallenge('core_crusher');
-      provider.saveCustomPlan(
-        CustomPlan(
-          id: 'a',
-          title: 'Plan',
-          bodyParts: const ['abs'],
-          level: 'beginner',
-          durationMinutes: 20,
-          exercises: allExercises.take(2).toList(),
-          createdAt: DateTime(2026, 1, 1),
-        ),
-      );
-
-      provider.reset();
-
-      expect(provider.isStarted('core_crusher'), isFalse);
-      expect(provider.customPlans, isEmpty);
+      expect(provider.streak(now: noon(16)), 0);
+      for (final day in [1, 9, 12, 14, 14]) {
+        await provider.addWorkout(workout('$day-${provider.workouts.length}', noon(day)));
+      }
+      // 9, 12, 14 are in a row; 1 -> 9 is a break. Two workouts on the 14th count once.
+      expect(provider.streak(now: noon(14)), 3);
+      expect(provider.streak(now: noon(17)), 3);
+      expect(provider.streak(now: noon(18)), 0);
     });
   });
 
@@ -135,78 +101,40 @@ void main() {
     ExerciseProvider synced() => ExerciseProvider(service: server, tokenStorage: tokens);
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
       server = FakeExerciseService();
       tokens = FakeTokenStorage()..savedToken = 'token-1';
     });
 
-    CustomPlan plan() => CustomPlan(
-      id: 'plan1',
-      title: '20 min Beginner · Abs',
-      bodyParts: const ['abs'],
-      level: 'beginner',
-      durationMinutes: 20,
-      exercises: allExercises.take(3).toList(),
-      createdAt: DateTime.utc(2026, 12, 13),
-    );
-
     test('every change is saved, and a new app session loads it back', () async {
       final a = synced();
-      expect(await a.startChallenge('core_crusher'), isTrue);
-      expect(await a.completeDay('core_crusher', 1), isTrue);
-      expect(await a.saveCustomPlan(plan()), isTrue);
       expect(await a.chooseMonthlyLevel(PlanLevel.heavy), isTrue);
-      expect(await a.completeMonthlyDay(1), isTrue);
-      expect(tokens.savedToken, 'token-1');
+      expect(await a.swapExercise(day: 3, originalId: 'crunches', toId: 'dead_bug'), isTrue);
+      expect(await a.finishWorkout(workout('a', noon(10), planDay: 1)), isTrue);
+      expect(await a.giveFeedback(WorkoutFeedback.easy), isTrue);
       expect(server.tokensSeen.toSet(), {'token-1'});
 
       final b = synced(); // app restart: empty until load()
-      expect(b.isStarted('core_crusher'), isFalse);
+      expect(b.isReady, isFalse);
       await b.load();
-      expect(b.loadError, isNull);
-      expect(b.isDayCompleted('core_crusher', 1), isTrue);
-      expect(b.customPlans.single.title, '20 min Beginner · Abs');
-      // exercises come back from their ids, in order
-      expect(b.customPlans.single.exercises, allExercises.take(3).toList());
+      expect(b.isReady, isTrue);
       expect(b.chosenLevel, PlanLevel.heavy);
+      expect(b.swaps, {'3:crunches': 'dead_bug'});
       expect(b.monthlyCompleted, {1});
-      expect(b.monthlyStarted, isTrue);
-    });
-
-    test('deleting a custom plan is saved', () async {
-      final a = synced();
-      await a.saveCustomPlan(plan());
-      expect(await a.deleteCustomPlan('plan1'), isTrue);
-      expect(a.customPlans, isEmpty);
-      expect(server.state.customPlans, isEmpty);
+      expect(b.effort, 1);
+      expect(b.workouts.single.workoutId, 'a');
     });
 
     test('a failed save is undone and reported', () async {
       final a = synced();
-      await a.saveCustomPlan(plan());
+      await a.completeMonthlyDay(1);
       server.failWrites = true;
 
-      expect(await a.startChallenge('core_crusher'), isFalse);
-      expect(a.isStarted('core_crusher'), isFalse);
+      expect(await a.finishWorkout(workout('b', noon(10), planDay: 2)), isFalse);
+      expect(a.workouts, isEmpty);
+      expect(a.monthlyCompleted, {1});
 
-      expect(await a.completeMonthlyDay(1), isFalse);
-      expect(a.monthlyStarted, isFalse);
-      expect(a.monthlyCompleted, isEmpty);
-
-      expect(await a.deleteCustomPlan('plan1'), isFalse);
-      expect(a.customPlans.single.id, 'plan1'); // put back
-
-      expect(await a.saveCustomPlan(plan()), isFalse);
-      expect(a.customPlans, hasLength(1));
-    });
-
-    test('a failed day completion keeps the earlier days', () async {
-      final a = synced();
-      await a.completeDay('core_crusher', 1);
-      server.failWrites = true;
-      expect(await a.completeDay('core_crusher', 2), isFalse);
-      expect(a.isDayCompleted('core_crusher', 1), isTrue);
-      expect(a.isDayCompleted('core_crusher', 2), isFalse);
+      expect(await a.giveFeedback(WorkoutFeedback.hard), isFalse);
+      expect(a.effort, 0);
     });
 
     test('a failed load leaves an error to show and retry', () async {
@@ -234,6 +162,7 @@ void main() {
       await a.ensureLoaded();
       expect(server.reads, 1);
       a.reset();
+      expect(a.workouts, isEmpty);
       await a.ensureLoaded();
       expect(server.reads, 2);
     });
@@ -249,7 +178,6 @@ void main() {
 
       expect(a.chosenLevel, PlanLevel.light);
       expect(a.monthlyCompleted, {1, 2, 3});
-      expect(server.state.monthlyPlan.level, 'light');
       expect(server.state.monthlyPlan.completedDays, {1, 2, 3});
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('nutrix_monthly_plan_done'), isNull);
@@ -261,39 +189,12 @@ void main() {
           monthlyPlan: SavedMonthlyPlan(level: 'heavy', startedAt: DateTime.utc(2026, 12, 5), completedDays: const {1}),
         ),
       );
-      SharedPreferences.setMockInitialValues({
-        'nutrix_monthly_plan_level': 'light',
-        'nutrix_monthly_plan_done': ['1', '2'],
-      });
+      SharedPreferences.setMockInitialValues({'nutrix_monthly_plan_level': 'light'});
       final a = synced();
       await a.load();
 
       expect(a.chosenLevel, PlanLevel.heavy);
-      expect(a.monthlyCompleted, {1});
       expect(server.writes, 0);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('nutrix_monthly_plan_level'), isNull);
-    });
-
-    test('a custom plan exercise that no longer exists is skipped', () async {
-      server = FakeExerciseService(
-        initial: SavedExerciseProgress(
-          customPlans: [
-            SavedCustomPlan(
-              planId: 'p',
-              title: 'Old',
-              bodyParts: const ['abs'],
-              level: 'beginner',
-              durationMinutes: 10,
-              exerciseIds: [allExercises.first.id, 'removed_exercise'],
-              createdAt: DateTime.utc(2026, 12, 1),
-            ),
-          ],
-        ),
-      );
-      final a = synced();
-      await a.load();
-      expect(a.customPlans.single.exercises, [allExercises.first]);
     });
   });
 }

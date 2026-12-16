@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/meal_reminder.dart';
+import '../models/notification_settings.dart';
 import '../providers/profile_provider.dart';
 import '../providers/reminders_provider.dart';
 import '../services/meal_service.dart';
@@ -12,7 +13,6 @@ import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
-import '../widgets/meal_type_chip.dart' show kMealTypeLabels;
 import 'exercise_screen.dart';
 import 'notification_settings_screen.dart';
 
@@ -94,7 +94,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                     Text('Add Reminder', style: AppTextStyles.headingOf(context)),
                     const SizedBox(height: 20),
                     Text(
-                      'MEAL TYPE',
+                      'TYPE',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -107,9 +107,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        for (final mealType in kMealTypeLabels.keys)
+                        for (final mealType in kReminderTypeLabels.keys)
                           _MealTypeChip(
-                            label: kMealTypeLabels[mealType]!,
+                            label: kReminderTypeLabels[mealType]!,
                             selected: selectedMealType == mealType,
                             onTap: () => setSheetState(() => selectedMealType = mealType),
                           ),
@@ -244,7 +244,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'MEAL REMINDERS',
+                      'REMINDERS',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -279,11 +279,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (!reminders.settings.mealRemindersActive)
+              if (!reminders.settings.mealRemindersActive || !reminders.settings.workoutRemindersActive)
                 _PausedCard(
-                  message: reminders.settings.enabled
-                      ? 'Meal reminders are turned off, so none of these will ring.'
-                      : 'All notifications are paused, so none of these will ring.',
+                  message: _pausedMessage(reminders.settings),
                   onOpenSettings: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => NotificationSettingsScreen(mealService: mealService, tokenStorage: tokenStorage),
@@ -438,6 +436,16 @@ class _RemindersScreenState extends State<RemindersScreen> {
       ),
     );
   }
+}
+
+String _pausedMessage(NotificationSettings settings) {
+  if (!settings.enabled) return 'All notifications are paused, so none of these will ring.';
+  if (!settings.mealReminders && !settings.workoutReminders) {
+    return 'Meal and workout reminders are turned off, so none of these will ring.';
+  }
+  return settings.mealReminders
+      ? 'Workout reminders are turned off, so your workout reminder will not ring.'
+      : 'Meal reminders are turned off, so your meal reminders will not ring.';
 }
 
 class _PausedCard extends StatelessWidget {

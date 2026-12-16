@@ -11,6 +11,7 @@ const _suggestedPrompts = [
   'Lunch mein 2 gulab jamun add karo',
   'Is hafte ka pattern dikhao',
   'Pichle hafte kitni baar biryani khaya?',
+  'Aaj kaunsi exercise karni hai?',
 ];
 
 /// Approx. rendered height of `AppBottomNav` (icon + label nav items) plus

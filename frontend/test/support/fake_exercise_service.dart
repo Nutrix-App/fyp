@@ -35,50 +35,10 @@ class FakeExerciseService extends ExerciseService {
   }
 
   @override
-  Future<SavedExerciseProgress> startChallenge({required String token, required String challengeId}) async =>
-      _write(token, (s) {
-        if (s.challenges.any((c) => c.challengeId == challengeId)) return s;
-        return _with(s, challenges: [
-          ...s.challenges,
-          SavedChallenge(challengeId: challengeId, startedAt: DateTime.utc(2026, 12, 1), completedDays: const {}),
-        ]);
-      });
-
-  @override
-  Future<SavedExerciseProgress> completeChallengeDay({
-    required String token,
-    required String challengeId,
-    required int day,
-  }) async => _write(token, (s) {
-    final existing = s.challenges.where((c) => c.challengeId == challengeId).firstOrNull;
-    final updated = SavedChallenge(
-      challengeId: challengeId,
-      startedAt: existing?.startedAt ?? DateTime.utc(2026, 12, 1),
-      completedDays: {...?existing?.completedDays, day},
-    );
-    return _with(s, challenges: [...s.challenges.where((c) => c.challengeId != challengeId), updated]);
-  });
-
-  @override
-  Future<SavedExerciseProgress> saveCustomPlan({required String token, required SavedCustomPlan plan}) async =>
-      _write(token, (s) => _with(s, customPlans: [...s.customPlans.where((p) => p.planId != plan.planId), plan]));
-
-  @override
-  Future<SavedExerciseProgress> deleteCustomPlan({required String token, required String planId}) async =>
-      _write(token, (s) => _with(s, customPlans: s.customPlans.where((p) => p.planId != planId).toList()));
-
-  @override
   Future<SavedExerciseProgress> saveMonthlyPlan({required String token, required SavedMonthlyPlan plan}) async =>
-      _write(token, (s) => _with(s, monthlyPlan: plan));
+      _write(token, (s) => SavedExerciseProgress(monthlyPlan: plan, workouts: s.workouts));
 
-  static SavedExerciseProgress _with(
-    SavedExerciseProgress s, {
-    List<SavedChallenge>? challenges,
-    List<SavedCustomPlan>? customPlans,
-    SavedMonthlyPlan? monthlyPlan,
-  }) => SavedExerciseProgress(
-    challenges: challenges ?? s.challenges,
-    customPlans: customPlans ?? s.customPlans,
-    monthlyPlan: monthlyPlan ?? s.monthlyPlan,
-  );
+  @override
+  Future<SavedExerciseProgress> addWorkout({required String token, required SavedWorkout workout}) async =>
+      _write(token, (s) => SavedExerciseProgress(monthlyPlan: s.monthlyPlan, workouts: [...s.workouts, workout]));
 }

@@ -6,10 +6,14 @@ import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/providers/workout_session_provider.dart';
-import 'package:nutrix/screens/challenge_detail_screen.dart';
-import 'package:nutrix/screens/custom_plan_builder_screen.dart';
 import 'package:nutrix/screens/exercise_detail_screen.dart';
+import 'package:nutrix/screens/exercise_library_screen.dart';
+import 'package:nutrix/screens/workout_history_screen.dart';
 import 'package:nutrix/screens/workout_timer_screen.dart';
+import 'package:nutrix/utils/monthly_plan.dart';
+import 'package:nutrix/widgets/workout_actions.dart';
+
+import 'workout_session_provider_test.dart' show FakeTtsService;
 
 void main() {
   Future<void> pump(WidgetTester tester, ExerciseProvider exercises, Widget home) async {
@@ -28,27 +32,17 @@ void main() {
     );
   }
 
-  testWidgets('opening a challenge day and going back does not complete it', (tester) async {
-    final exercises = ExerciseProvider();
-    final package = challengePackages.first;
-    await exercises.startChallenge(package.id);
-    await pump(tester, exercises, ChallengeDetailScreen(package: package));
-
-    await tester.tap(find.text('Go').first);
+  /// Runs the session to its end.
+  Future<void> finish(WidgetTester tester, WorkoutSessionProvider session) async {
+    for (var i = 0; i < 2000 && session.phase != WorkoutPhase.complete; i++) {
+      session.tick();
+    }
     await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    expect(exercises.isDayCompleted(package.id, 1), isFalse);
-  });
+  }
 
   testWidgets('Start begins with the exercise that was opened and wraps round', (tester) async {
     final queue = allExercises.take(3).toList();
-    await pump(
-      tester,
-      ExerciseProvider(),
-      ExerciseDetailScreen(exercise: queue[2], queue: queue, level: 'beginner'),
-    );
+    await pump(tester, ExerciseProvider(), ExerciseDetailScreen(exercise: queue[2], queue: queue, level: 'beginner'));
 
     await tester.tap(find.text('Start Exercise'));
     await tester.pump();
@@ -61,7 +55,7 @@ void main() {
 
   testWidgets('a reps exercise shows its target and Done Set ends the set early', (tester) async {
     final reps = allExercises.firstWhere((e) => e.duration.contains('reps'));
-    final session = WorkoutSessionProvider();
+    final session = WorkoutSessionProvider(tts: FakeTtsService());
     await pump(
       tester,
       ExerciseProvider(),
@@ -80,32 +74,67 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a saved plan can be deleted after confirming', (tester) async {
+  testWidgets('a finished plan workout is recorded, marks the day, and can be rated once', (tester) async {
     final exercises = ExerciseProvider();
-    await exercises.saveCustomPlan(
-      CustomPlan(
-        id: 'p1',
-        title: 'Morning plan',
-        bodyParts: const ['abs'],
-        level: 'beginner',
-        durationMinutes: 15,
-        exercises: allExercises.take(2).toList(),
-        createdAt: DateTime(2026, 12, 15),
+    final queue = allExercises.take(2).toList();
+    final session = WorkoutSessionProvider(tts: FakeTtsService());
+    await pump(
+      tester,
+      exercises,
+      Builder(
+        builder: (context) {
+          final actions = WorkoutActions.of(
+            context,
+            title: 'Day 1',
+            exerciseCount: queue.length,
+            level: 'beginner',
+            planDay: 1,
+          );
+          return WorkoutTimerScreen(
+            queue: queue,
+            level: 'beginner',
+            sessionProvider: session,
+            onComplete: actions.onComplete,
+            onFeedback: actions.onFeedback,
+          );
+        },
       ),
     );
-    await pump(tester, exercises, const CustomPlanBuilderScreen());
+    await finish(tester, session);
 
-    await tester.tap(find.byKey(const Key('delete-plan-p1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(exercises.customPlans, hasLength(1));
+    final done = exercises.workouts.single;
+    expect(done.planDay, 1);
+    expect(done.minutes, (session.elapsedSeconds / 60).ceil());
+    expect(done.kcal, estimatedKcal(PlanLevel.light, done.minutes, 72));
+    expect(exercises.monthlyCompleted, {1});
 
-    await tester.tap(find.byKey(const Key('delete-plan-p1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    expect(exercises.customPlans, isEmpty);
-    expect(find.text('Morning plan'), findsNothing);
+    await tester.tap(find.byKey(const Key('feedback-easy')));
+    await tester.pump();
+    expect(exercises.effort, 1);
+    expect(find.text('Noted. Your next days get a bit more.'), findsOneWidget);
+    expect(find.byKey(const Key('feedback-hard')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the library filters by body part and goal', (tester) async {
+    await pump(tester, ExerciseProvider(), const ExerciseLibraryScreen());
+    expect(find.text('${allExercises.length} exercises'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('part-abs')));
+    await tester.pump();
+    final abs = allExercises.where((e) => e.bodyPart == 'abs').toList();
+    expect(find.text('${abs.length} exercises'), findsOneWidget);
+    expect(find.text(abs.first.name), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('goal-burn_fat')));
+    await tester.pump();
+    final both = abs.where((e) => e.goal == 'burn_fat').length;
+    expect(find.textContaining(RegExp('^$both exercise')), findsOneWidget);
+  });
+
+  testWidgets('history is empty at first and lists finished workouts', (tester) async {
+    final exercises = ExerciseProvider();
+    await pump(tester, exercises, const WorkoutHistoryScreen());
+    expect(find.textContaining('No workouts yet'), findsOneWidget);
   });
 }

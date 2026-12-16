@@ -408,7 +408,7 @@ void main() {
     await tester.tap(find.text('Reminders'));
     await tester.pumpAndSettle();
 
-    expect(find.text('MEAL REMINDERS'), findsOneWidget);
+    expect(find.text('REMINDERS'), findsOneWidget);
   });
 
   testWidgets('tapping Account & Security navigates to that screen', (tester) async {

@@ -28,12 +28,17 @@ ChatMessageModel _greetingMessage() =>
 /// [ChatService]/[TokenStorage] are injectable for tests (same pattern as
 /// [InsightsProvider]).
 class ChatProvider extends ChangeNotifier {
-  ChatProvider({ChatService? service, TokenStorage? tokenStorage})
+  ChatProvider({ChatService? service, TokenStorage? tokenStorage, Map<String, dynamic>? Function()? workoutContext})
     : _service = service ?? ChatService(),
-      _tokenStorage = tokenStorage ?? SecureTokenStorage();
+      _tokenStorage = tokenStorage ?? SecureTokenStorage(),
+      _workoutContext = workoutContext;
 
   final ChatService _service;
   final TokenStorage _tokenStorage;
+
+  /// Today's workout from the app's plan (null if not known), sent with each
+  /// message so NutriBot can say which exercises are due.
+  final Map<String, dynamic>? Function()? _workoutContext;
 
   // --- current conversation ---
   final List<ChatMessageModel> _messages = [_greetingMessage()];
@@ -96,6 +101,7 @@ class ChatProvider extends ChangeNotifier {
         token: token,
         message: text,
         conversationId: _conversationId,
+        workout: _workoutContext?.call(),
       );
       _conversationId = result.conversationId;
       if (result.mealsLogged) mealsChanged.value++;

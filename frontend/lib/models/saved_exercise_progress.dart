@@ -1,104 +1,115 @@
 /// The Exercise tab's saved progress as the backend returns it
 /// (`/api/exercise`, `backend/controllers/exerciseController.js`).
-/// Exercises are referenced by id; [ExerciseProvider] maps them back to
-/// the local exercise library.
-class SavedChallenge {
-  const SavedChallenge({required this.challengeId, required this.startedAt, required this.completedDays});
-
-  final String challengeId;
-  final DateTime startedAt;
-  final Set<int> completedDays;
-
-  factory SavedChallenge.fromJson(Map<String, dynamic> json) => SavedChallenge(
-    challengeId: json['challengeId'] as String,
-    startedAt: DateTime.parse(json['startedAt'] as String),
-    completedDays: _days(json['completedDays']),
-  );
-}
-
-class SavedCustomPlan {
-  const SavedCustomPlan({
-    required this.planId,
-    required this.title,
-    required this.bodyParts,
-    required this.level,
-    required this.durationMinutes,
-    required this.exerciseIds,
-    required this.createdAt,
-  });
-
-  final String planId;
-  final String title;
-  final List<String> bodyParts;
-  final String level;
-  final int durationMinutes;
-  final List<String> exerciseIds;
-  final DateTime createdAt;
-
-  factory SavedCustomPlan.fromJson(Map<String, dynamic> json) => SavedCustomPlan(
-    planId: json['planId'] as String,
-    title: json['title'] as String,
-    bodyParts: List<String>.from(json['bodyParts'] as List? ?? const []),
-    level: json['level'] as String,
-    durationMinutes: (json['durationMinutes'] as num).toInt(),
-    exerciseIds: List<String>.from(json['exerciseIds'] as List? ?? const []),
-    createdAt: DateTime.parse(json['createdAt'] as String),
-  );
-
-  Map<String, dynamic> toJson() => {
-    'planId': planId,
-    'title': title,
-    'bodyParts': bodyParts,
-    'level': level,
-    'durationMinutes': durationMinutes,
-    'exerciseIds': exerciseIds,
-    'createdAt': createdAt.toUtc().toIso8601String(),
-  };
-}
-
+/// Exercises are referenced by id (the library stays in the app).
 class SavedMonthlyPlan {
-  const SavedMonthlyPlan({this.level, this.startedAt, this.completedDays = const {}});
+  const SavedMonthlyPlan({
+    this.level,
+    this.startedAt,
+    this.completedDays = const {},
+    this.effort = 0,
+    this.swaps = const {},
+  });
 
   /// PlanLevel name ('light' | 'moderate' | 'heavy'), or null = auto.
   final String? level;
   final DateTime? startedAt;
   final Set<int> completedDays;
 
-  bool get isEmpty => level == null && startedAt == null && completedDays.isEmpty;
+  /// -2..2: exercises added to / taken from each day after "Too easy" /
+  /// "Too hard".
+  final int effort;
+
+  /// [swapKey] -> id of the exercise chosen instead.
+  final Map<String, String> swaps;
+
+  /// Key of the swap of exercise [fromId] on plan [day].
+  static String swapKey(int day, String fromId) => '$day:$fromId';
+
+  bool get isEmpty =>
+      level == null && startedAt == null && completedDays.isEmpty && effort == 0 && swaps.isEmpty;
 
   factory SavedMonthlyPlan.fromJson(Map<String, dynamic>? json) => SavedMonthlyPlan(
     level: json?['level'] as String?,
     startedAt: json?['startedAt'] == null ? null : DateTime.parse(json!['startedAt'] as String),
-    completedDays: _days(json?['completedDays']),
+    completedDays: {for (final d in (json?['completedDays'] as List? ?? const [])) (d as num).toInt()},
+    effort: (json?['effort'] as num?)?.toInt() ?? 0,
+    swaps: {
+      for (final s in (json?['swaps'] as List? ?? const []).cast<Map<String, dynamic>>())
+        swapKey((s['day'] as num).toInt(), s['from'] as String): s['to'] as String,
+    },
   );
 
   Map<String, dynamic> toJson() => {
     'level': level,
     'startedAt': startedAt?.toUtc().toIso8601String(),
     'completedDays': (completedDays.toList()..sort()),
+    'effort': effort,
+    'swaps': [
+      for (final entry in swaps.entries)
+        {
+          'day': int.parse(entry.key.split(':').first),
+          'from': entry.key.split(':').last,
+          'to': entry.value,
+        },
+    ],
+  };
+}
+
+/// One finished workout.
+class SavedWorkout {
+  const SavedWorkout({
+    required this.workoutId,
+    this.planDay,
+    required this.title,
+    required this.minutes,
+    required this.kcal,
+    required this.exerciseCount,
+    required this.completedAt,
+  });
+
+  final String workoutId;
+
+  /// Day of the 30-day plan, or null for practice from the library.
+  final int? planDay;
+  final String title;
+  final int minutes;
+
+  /// An estimate from the body weight, not a measurement.
+  final int kcal;
+  final int exerciseCount;
+  final DateTime completedAt;
+
+  factory SavedWorkout.fromJson(Map<String, dynamic> json) => SavedWorkout(
+    workoutId: json['workoutId'] as String,
+    planDay: (json['planDay'] as num?)?.toInt(),
+    title: json['title'] as String,
+    minutes: (json['minutes'] as num).toInt(),
+    kcal: (json['kcal'] as num).toInt(),
+    exerciseCount: (json['exerciseCount'] as num).toInt(),
+    completedAt: DateTime.parse(json['completedAt'] as String).toUtc(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'workoutId': workoutId,
+    'planDay': planDay,
+    'title': title,
+    'minutes': minutes,
+    'kcal': kcal,
+    'exerciseCount': exerciseCount,
+    'completedAt': completedAt.toUtc().toIso8601String(),
   };
 }
 
 class SavedExerciseProgress {
-  const SavedExerciseProgress({
-    this.challenges = const [],
-    this.customPlans = const [],
-    this.monthlyPlan = const SavedMonthlyPlan(),
-  });
+  const SavedExerciseProgress({this.monthlyPlan = const SavedMonthlyPlan(), this.workouts = const []});
 
-  final List<SavedChallenge> challenges;
-  final List<SavedCustomPlan> customPlans;
   final SavedMonthlyPlan monthlyPlan;
+  final List<SavedWorkout> workouts; // oldest first
 
   factory SavedExerciseProgress.fromJson(Map<String, dynamic> json) => SavedExerciseProgress(
-    challenges: (json['challenges'] as List? ?? const [])
-        .map((c) => SavedChallenge.fromJson(c as Map<String, dynamic>))
-        .toList(),
-    customPlans: (json['customPlans'] as List? ?? const [])
-        .map((p) => SavedCustomPlan.fromJson(p as Map<String, dynamic>))
-        .toList(),
     monthlyPlan: SavedMonthlyPlan.fromJson(json['monthlyPlan'] as Map<String, dynamic>?),
+    workouts: (json['workouts'] as List? ?? const [])
+        .map((w) => SavedWorkout.fromJson(w as Map<String, dynamic>))
+        .toList(),
   );
 }
-
-Set<int> _days(Object? raw) => {for (final d in (raw as List? ?? const [])) (d as num).toInt()};

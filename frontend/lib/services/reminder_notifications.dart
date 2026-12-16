@@ -117,8 +117,10 @@ class LocalReminderNotifications implements ReminderNotifications {
       final r = enabled[i];
       await _plugin.zonedSchedule(
         id: i,
-        title: 'Time for ${r.name.toLowerCase()}',
-        body: 'Log your ${r.name.toLowerCase()} in NutriX to stay on track.',
+        title: r.isWorkout ? 'Time for your workout' : 'Time for ${r.name.toLowerCase()}',
+        body: r.isWorkout
+            ? "Open NutriX and do today's workout."
+            : 'Log your ${r.name.toLowerCase()} in NutriX to stay on track.',
         scheduledDate: _nextInstanceOf(r.hour, r.minute),
         notificationDetails: _details,
         // Inexact: no special "exact alarm" permission needed; Android may

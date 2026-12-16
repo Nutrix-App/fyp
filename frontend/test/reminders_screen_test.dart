@@ -49,7 +49,7 @@ void main() {
   List<bool> switchValues(WidgetTester tester) =>
       tester.widgetList<Switch>(find.byType(Switch)).map((s) => s.value).toList();
 
-  testWidgets('shows the 4 default meal reminders, sorted by time and all off', (tester) async {
+  testWidgets('shows the 5 default reminders, sorted by time and all off', (tester) async {
     await pumpAndOpen(tester);
 
     expect(find.text('Breakfast'), findsOneWidget);
@@ -62,7 +62,7 @@ void main() {
     expect(find.text('07:30 PM'), findsOneWidget);
     expect(find.text('Smart Tracking'), findsOneWidget);
 
-    expect(switchValues(tester), [false, false, false, false]);
+    expect(switchValues(tester), [false, false, false, false, false]);
     expect(tester.getTopLeft(find.text('Lunch')).dy, lessThan(tester.getTopLeft(find.text('Snack')).dy));
   });
 
@@ -99,7 +99,8 @@ void main() {
     await tester.tap(find.text('Add Reminder'));
     await tester.pumpAndSettle();
 
-    expect(find.text('MEAL TYPE'), findsOneWidget);
+    expect(find.text('TYPE'), findsOneWidget);
+    expect(find.text('Workout'), findsNWidgets(2)); // chip + list entry
     expect(find.text('TIME'), findsOneWidget);
     expect(find.text('Breakfast'), findsNWidgets(2)); // chip + list entry
     expect(find.text('Snack'), findsNWidgets(2));
@@ -118,7 +119,7 @@ void main() {
     expect(find.text('Breakfast'), findsNWidgets(2));
     expect(find.text('08:00 AM'), findsOneWidget);
     // 08:00 sorts before 08:30, so the new one is first.
-    expect(switchValues(tester), [true, false, false, false, false]);
+    expect(switchValues(tester), [true, false, false, false, false, false]);
   });
 
   testWidgets('selecting a different meal type before adding uses that type', (tester) async {
@@ -155,7 +156,7 @@ void main() {
 
       expect(server.reads, 1);
       expect(find.text('Dinner'), findsOneWidget);
-      expect(switchValues(tester), [false, false, false, false]);
+      expect(switchValues(tester), [false, false, false, false, false]);
       expect(phone.scheduled, isEmpty);
     });
 
@@ -204,7 +205,7 @@ void main() {
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
 
-      expect(server.saved.length, 5);
+      expect(server.saved.length, 6);
       expect(server.saved.last.mealType, 'dinner');
       expect(server.saved.last.enabled, isTrue);
       expect(phone.scheduled!.single.hour, 8);
@@ -234,7 +235,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Reminders not loaded.'), findsNothing);
-      expect(find.byType(Switch), findsNWidgets(4));
+      expect(find.byType(Switch), findsNWidgets(5));
     });
   });
 
@@ -261,7 +262,7 @@ void main() {
 
     testWidgets('says when only meal reminders are off', (tester) async {
       await pumpAndOpen(tester, loadedWith(const NotificationSettings(mealReminders: false)));
-      expect(find.text('Meal reminders are turned off, so none of these will ring.'), findsOneWidget);
+      expect(find.text('Meal reminders are turned off, so your meal reminders will not ring.'), findsOneWidget);
     });
   });
 }

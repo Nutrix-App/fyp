@@ -20,12 +20,24 @@ const toResponse = (list) => ({
   settings: settingsOf(list),
 });
 
+// Lists made before the workout reminder existed get it once (OFF).
+const addWorkoutDefault = async (list) => {
+  if (list.workoutDefaultAdded) return list;
+  const hasOne = list.reminders.some((r) => r.mealType === 'workout');
+  if (!hasOne && list.reminders.length < MAX_REMINDERS) {
+    list.reminders.push(DEFAULT_REMINDERS.find((r) => r.mealType === 'workout'));
+  }
+  list.workoutDefaultAdded = true;
+  await list.save();
+  return list;
+};
+
 // The user's list; created with the defaults (all OFF) on first use.
 const findOrCreate = async (userId) => {
   const existing = await ReminderList.findOne({ userId });
-  if (existing) return existing;
+  if (existing) return addWorkoutDefault(existing);
   try {
-    return await ReminderList.create({ userId, reminders: DEFAULT_REMINDERS });
+    return await ReminderList.create({ userId, reminders: DEFAULT_REMINDERS, workoutDefaultAdded: true });
   } catch (err) {
     // Two first requests at once: the other one created it.
     if (err.code === 11000) return ReminderList.findOne({ userId });

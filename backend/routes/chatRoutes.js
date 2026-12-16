@@ -20,6 +20,8 @@ router.post(
   [
     body('message').trim().notEmpty().withMessage('message is required').isLength({ max: 2000 }),
     body('conversationId').optional().isString(),
+    // Today's workout as the app's plan has it (for "which exercise today?").
+    body('workout').optional().isObject(),
   ],
   validateRequest,
   postChat

@@ -8,8 +8,8 @@ import '../models/saved_exercise_progress.dart';
 import 'auth_service.dart' show AuthException;
 
 /// Saves the Exercise tab's progress on the Node backend
-/// (`backend/routes/exerciseRoutes.js`) — challenges, custom plans and the
-/// 30-day monthly plan. Same pattern as [InsightsService]: injectable
+/// (`backend/routes/exerciseRoutes.js`) — the 30-day plan and finished
+/// workouts. Same pattern as [InsightsService]: injectable
 /// [http.Client], Bearer token, [AuthException] with the HTTP status.
 /// Every call returns the whole saved progress.
 class ExerciseService {
@@ -23,23 +23,11 @@ class ExerciseService {
   Future<SavedExerciseProgress> getProgress({required String token}) =>
       _send('GET', '/api/exercise/progress', token: token);
 
-  Future<SavedExerciseProgress> startChallenge({required String token, required String challengeId}) =>
-      _send('POST', '/api/exercise/challenges/${Uri.encodeComponent(challengeId)}/start', token: token);
-
-  Future<SavedExerciseProgress> completeChallengeDay({
-    required String token,
-    required String challengeId,
-    required int day,
-  }) => _send('POST', '/api/exercise/challenges/${Uri.encodeComponent(challengeId)}/days/$day', token: token);
-
-  Future<SavedExerciseProgress> saveCustomPlan({required String token, required SavedCustomPlan plan}) =>
-      _send('POST', '/api/exercise/custom-plans', token: token, body: plan.toJson());
-
-  Future<SavedExerciseProgress> deleteCustomPlan({required String token, required String planId}) =>
-      _send('DELETE', '/api/exercise/custom-plans/${Uri.encodeComponent(planId)}', token: token);
-
   Future<SavedExerciseProgress> saveMonthlyPlan({required String token, required SavedMonthlyPlan plan}) =>
       _send('PUT', '/api/exercise/monthly-plan', token: token, body: plan.toJson());
+
+  Future<SavedExerciseProgress> addWorkout({required String token, required SavedWorkout workout}) =>
+      _send('POST', '/api/exercise/workouts', token: token, body: workout.toJson());
 
   Future<SavedExerciseProgress> _send(
     String method,

@@ -260,4 +260,22 @@ void main() {
     }
     expect(mealsChanged.value, before + 1);
   });
+
+  test('today\'s workout goes with each message', () async {
+    String? sentBody;
+    final provider = ChatProvider(
+      service: ChatService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          if (request.method == 'POST') sentBody = request.body;
+          return http.Response('{"reply":"ok","conversationId":"c1","conversations":[]}', 200);
+        }),
+      ),
+      tokenStorage: FakeTokenStorage()..savedToken = 't',
+      workoutContext: () => {'day': 3, 'exercises': ['Step Touch']},
+    );
+    await provider.sendMessage('aaj kaunsi exercise karni hai?');
+    expect(sentBody, contains('"workout":{"day":3,"exercises":["Step Touch"]}'));
+  });
 }
+

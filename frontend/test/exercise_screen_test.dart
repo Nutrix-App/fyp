@@ -2,111 +2,171 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/data/exercise_data.dart';
+import 'package:nutrix/models/saved_exercise_progress.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
-import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
-import 'package:nutrix/data/exercise_data.dart';
-import 'package:nutrix/screens/challenge_detail_screen.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
+import 'package:nutrix/screens/exercise_library_screen.dart';
 import 'package:nutrix/screens/exercise_screen.dart';
-import 'package:nutrix/widgets/exercise_save_feedback.dart';
+import 'package:nutrix/screens/monthly_plan_screen.dart';
+import 'package:nutrix/screens/plan_day_screen.dart';
+import 'package:nutrix/screens/workout_history_screen.dart';
+import 'package:nutrix/screens/workout_timer_screen.dart';
+import 'package:nutrix/theme/app_theme.dart';
+import 'package:nutrix/utils/monthly_plan.dart';
+import 'package:nutrix/utils/today_workout.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
+import 'package:nutrix/widgets/plan_exercise_row.dart';
 
 import 'support/fake_exercise_service.dart';
 import 'support/fake_token_storage.dart';
 
 void main() {
-  Widget wrap() => MultiProvider(
+  late ExerciseProvider exercises;
+  late ProfileProvider profile;
+  setUp(() {
+    exercises = ExerciseProvider();
+    profile = ProfileProvider();
+  });
+
+  Widget wrap({ThemeData? theme}) => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => HistoryProvider()),
-      ChangeNotifierProvider(create: (_) => ProfileProvider()),
-      ChangeNotifierProvider(create: (_) => ExerciseProvider()),
+      ChangeNotifierProvider.value(value: profile),
+      ChangeNotifierProvider.value(value: exercises),
       ChangeNotifierProvider(create: (_) => RemindersProvider()),
     ],
-    child: const MaterialApp(home: ExerciseScreen()),
+    child: MaterialApp(theme: theme ?? AppTheme.light, home: const ExerciseScreen()),
   );
 
-  // The hub's content (6 sections) is taller than the default 600px test
-  // viewport — a tall physical size avoids needing to scroll to find
-  // lower-section widgets, same pattern as home_screen_test.dart's pumpTall.
-  Future<void> pumpTall(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(400, 2600);
+  Future<void> pumpTall(WidgetTester tester, {Size size = const Size(400, 2600), ThemeData? theme}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(wrap());
+    await tester.pumpWidget(wrap(theme: theme));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows the exercise hub sections and the Exercise tab selected', (tester) async {
+  TodayWorkout today() => todayWorkoutFor(profile.profile, exercises);
+
+  testWidgets('one screen: today\'s workout, progress, the 30 days and the library', (tester) async {
     await pumpTall(tester);
 
-    expect(find.text('Challenge Packages'), findsOneWidget);
-    expect(find.text('Your Plan Today'), findsOneWidget);
-    expect(find.text('Train by Body Part'), findsOneWidget);
-    expect(find.text('Train by Goal'), findsOneWidget);
-    expect(find.text('Build Your Own Plan'), findsOneWidget);
-    expect(find.text('Exercise'), findsWidgets); // header title + nav label
-  });
-
-  testWidgets('shows all 6 challenge packages', (tester) async {
-    await pumpTall(tester);
-
-    expect(find.text('Full Body Blast'), findsOneWidget);
-    expect(find.text('Core Crusher'), findsOneWidget);
-    expect(find.text('Upper Body Power'), findsNothing); // not yet scrolled into view
-
-    // The row scrolls horizontally — only ~2 cards fit onscreen at once, so
-    // scroll incrementally to bring each remaining card into view in turn.
-    final packagesList = find.byKey(const Key('challengePackagesList'));
-    for (final name in ['Upper Body Power', 'Fat Burner HIIT', 'Flexibility & Stretch', 'Beginner Kickstart']) {
-      await tester.dragUntilVisible(find.text(name), packagesList, const Offset(-250, 0));
-      await tester.pumpAndSettle();
-      expect(find.text(name), findsOneWidget);
+    expect(find.text("TODAY'S WORKOUT"), findsOneWidget);
+    expect(find.byKey(const Key('startTodayButton')), findsOneWidget);
+    expect(find.byType(PlanExerciseRow), findsNWidgets(today().day.exercises.length));
+    expect(find.text('Your Progress'), findsOneWidget);
+    expect(find.byKey(const Key('grid-day-1')), findsOneWidget);
+    expect(find.byKey(const Key('grid-day-30')), findsOneWidget);
+    expect(find.text('Exercise Library'), findsOneWidget);
+    // the old separate paths are gone
+    for (final gone in ['Challenge Packages', 'Your Plan Today', 'Train by Body Part', 'Build Your Own Plan']) {
+      expect(find.text(gone), findsNothing);
     }
   });
 
-  testWidgets('shows all 8 body-part cards', (tester) async {
-    await pumpTall(tester);
-
-    expect(find.text('Abs & Core'), findsOneWidget);
-    expect(find.text('Arms'), findsOneWidget);
-    expect(find.text('Chest'), findsOneWidget);
-    expect(find.text('Back'), findsOneWidget);
-    expect(find.text('Legs & Glutes'), findsOneWidget);
-    expect(find.text('Shoulders'), findsOneWidget);
-    expect(find.text('Full Body'), findsOneWidget);
-    expect(find.text('Cardio'), findsOneWidget);
+  testWidgets('fits a narrow phone in dark mode', (tester) async {
+    await pumpTall(tester, size: const Size(320, 2800), theme: AppTheme.dark);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tapping a challenge package opens its detail screen', (tester) async {
+  testWidgets('Start runs today\'s exercises in the timer', (tester) async {
     await pumpTall(tester);
+    final ids = today().day.exercises.map((e) => e.id).toList();
 
-    await tester.tap(find.text('Core Crusher'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('startTodayButton')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Start Challenge'), findsOneWidget);
-    expect(find.text('Day 1'), findsOneWidget);
+    final timer = tester.widget<WorkoutTimerScreen>(find.byType(WorkoutTimerScreen));
+    expect(timer.queue.map((e) => e.id), ids);
+    expect(timer.onFeedback, isNotNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('tapping a body part opens its Beginner/Intermediate/Advanced tabs', (tester) async {
+  testWidgets('a swapped exercise replaces the plan\'s one and is remembered', (tester) async {
     await pumpTall(tester);
+    final before = today().day;
+    final view = today().view;
+    final options = swapOptions(
+      day: before,
+      index: 0,
+      level: view.level,
+      age: profile.profile.age,
+      bmi: view.suggestion.bmi,
+    );
+    expect(options, isNotEmpty);
+    expect(options.every((e) => !before.exercises.contains(e)), isTrue);
 
-    await tester.tap(find.text('Abs & Core'));
+    await tester.tap(find.byKey(const Key('swap-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(options.first.name).last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Beginner'), findsWidgets);
-    expect(find.text('Intermediate'), findsOneWidget);
-    expect(find.text('Advanced'), findsOneWidget);
+    expect(today().day.exercises.first, options.first);
+    expect(today().day.originalIds.first, before.exercises.first.id);
+    expect(exercises.swaps, {'${before.day}:${before.exercises.first.id}': options.first.id});
+    expect(
+      find.descendant(of: find.byType(PlanExerciseRow).first, matching: find.text(options.first.name)),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('tapping "Build Your Own Plan" opens the custom plan builder', (tester) async {
+  testWidgets('after finishing today: streak and totals update and the next day is offered', (tester) async {
+    final day = today().day;
     await pumpTall(tester);
-
-    await tester.tap(find.text('Build Your Own Plan'));
+    await exercises.completeMonthlyDay(day.day);
+    await exercises.addWorkout(
+      SavedWorkout(
+        workoutId: 'a',
+        planDay: day.day,
+        title: 'Day 1',
+        minutes: 14,
+        kcal: 90,
+        exerciseCount: 4,
+        completedAt: DateTime.now().toUtc(),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(ElevatedButton, 'Generate Plan'), findsOneWidget);
+    expect(find.text('DONE FOR TODAY · NEXT UP'), findsOneWidget);
+    expect(find.text('Do the Next Day'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stat-streak')), matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stat-minutes')), matching: find.text('14')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stat-kcal')), matching: find.text('≈ 90')), findsOneWidget);
+  });
+
+  testWidgets('the grid, full plan, history and library open their screens', (tester) async {
+    await pumpTall(tester);
+
+    Future<void> opens(Key key, Type screen) async {
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    await opens(const Key('grid-day-5'), PlanDayScreen);
+    await opens(const Key('fullPlanButton'), MonthlyPlanScreen);
+    await opens(const Key('workoutHistoryButton'), WorkoutHistoryScreen);
+    await opens(const Key('libraryButton'), ExerciseLibraryScreen);
+  });
+
+  testWidgets('a finished month offers a new one', (tester) async {
+    for (var day = 1; day <= planLength; day++) {
+      await exercises.completeMonthlyDay(day);
+    }
+    await pumpTall(tester);
+    expect(find.text('30 DAYS COMPLETE'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('newMonthButton')));
+    await tester.pumpAndSettle();
+    expect(exercises.monthlyCompleted, isEmpty);
+    expect(find.text("TODAY'S WORKOUT"), findsOneWidget);
   });
 
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {
@@ -115,64 +175,49 @@ void main() {
     await tester.tap(find.byType(InitialsAvatar));
     await tester.pumpAndSettle();
 
-    expect(find.text('Current Stats'), findsOneWidget); // Profile-screen content
+    expect(find.text('Current Stats'), findsOneWidget);
   });
 
-  group('saved progress (backend)', () {
-    late FakeExerciseService server;
-    late ExerciseProvider exercise;
+  testWidgets('a failed load shows a banner, and Retry loads it', (tester) async {
+    final server = FakeExerciseService()..failReads = true;
+    exercises = ExerciseProvider(service: server, tokenStorage: FakeTokenStorage()..savedToken = 't');
+    await exercises.load();
+    await pumpTall(tester);
+    expect(find.textContaining('Saved progress not loaded.'), findsOneWidget);
 
-    setUp(() {
-      server = FakeExerciseService();
-      exercise = ExerciseProvider(service: server, tokenStorage: FakeTokenStorage()..savedToken = 't');
+    server.failReads = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saved progress not loaded.'), findsNothing);
+  });
+
+  group('plan safety and effort', () {
+    test('older or heavier users never get jumping exercises, also after swaps', () {
+      for (final (age, weight) in [(50, 85.0), (22, 100.0), (65, 70.0)]) {
+        profile
+          ..updateSetupInfo(age: age, gender: 'female', activityLevel: 'active', goal: 'lose_weight')
+          ..updateStats(heightCm: 165, weightKg: weight, targetWeightKg: 60);
+        final jumping = allExercises.firstWhere((e) => !e.lowImpact);
+        final view = exercises.planFor(profile.profile);
+        for (final d in view.days) {
+          expect(d.exercises.every((e) => e.lowImpact), isTrue, reason: '$age/$weight day ${d.day}');
+        }
+        final first = view.days.first;
+        exercises.swapExercise(day: 1, originalId: first.originalIds.first, toId: jumping.id);
+        expect(exercises.planFor(profile.profile).days.first.exercises.every((e) => e.lowImpact), isTrue);
+        exercises.reset();
+      }
     });
 
-    Widget wrapWith(Widget home) => MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => HistoryProvider()),
-        ChangeNotifierProvider(create: (_) => ProfileProvider()),
-        ChangeNotifierProvider.value(value: exercise),
-      ],
-      child: MaterialApp(home: home),
-    );
-
-    testWidgets('a failed load shows a banner, and Retry loads it', (tester) async {
-      server.failReads = true;
-      await exercise.load();
-      await tester.pumpWidget(wrapWith(const ExerciseScreen()));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Saved progress not loaded.'), findsOneWidget);
-
-      server.failReads = false;
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Saved progress not loaded.'), findsNothing);
-    });
-
-    testWidgets('starting a challenge offline is undone and says so', (tester) async {
-      server.failWrites = true;
-      final package = challengePackages.first;
-      await tester.pumpWidget(wrapWith(ChallengeDetailScreen(package: package)));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Start Challenge'));
-      await tester.pumpAndSettle();
-
-      expect(find.text(exerciseSaveFailedMessage), findsOneWidget);
-      expect(exercise.isStarted(package.id), isFalse);
-      expect(find.text('Start Challenge'), findsOneWidget);
-    });
-
-    testWidgets('starting a challenge online is saved', (tester) async {
-      final package = challengePackages.first;
-      await tester.pumpWidget(wrapWith(ChallengeDetailScreen(package: package)));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Start Challenge'));
-      await tester.pumpAndSettle();
-
-      expect(find.text(exerciseSaveFailedMessage), findsNothing);
-      expect(server.state.challenges.single.challengeId, package.id);
+    test('effort adds or removes exercises on the coming days', () {
+      int count() => exercises.planFor(profile.profile).days.first.exercises.length;
+      final normal = count();
+      exercises.giveFeedback(WorkoutFeedback.easy);
+      expect(count(), normal + 1);
+      exercises
+        ..giveFeedback(WorkoutFeedback.hard)
+        ..giveFeedback(WorkoutFeedback.hard);
+      expect(count(), (normal - 1).clamp(3, 8));
     });
   });
 }

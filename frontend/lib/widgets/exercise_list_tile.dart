@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/exercise_data.dart';
 import '../theme/app_colors.dart';
 
-/// A single exercise row — name + sets/duration badge — reused by the
-/// body-part workout list, goal-workout list, and challenge/custom-plan
-/// day views.
+/// A single exercise row (name, duration and level) — used by the Exercise
+/// Library and the swap sheet.
 class ExerciseListTile extends StatelessWidget {
   const ExerciseListTile({super.key, required this.exercise, required this.onTap});
 

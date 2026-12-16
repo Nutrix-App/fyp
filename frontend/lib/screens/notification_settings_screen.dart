@@ -17,9 +17,14 @@ const notificationSettingsBlockedMessage =
 /// Profile -> Notifications summary line.
 String notificationSettingsSummary(NotificationSettings settings) {
   if (!settings.enabled) return 'Paused';
-  if (settings.mealReminders && settings.birthdayWish) return 'On';
-  if (!settings.mealReminders && !settings.birthdayWish) return 'Meal reminders and birthday wish off';
-  return settings.mealReminders ? 'Birthday wish off' : 'Meal reminders off';
+  final off = [
+    if (!settings.mealReminders) 'meal reminders',
+    if (!settings.workoutReminders) 'workout reminders',
+    if (!settings.birthdayWish) 'birthday wish',
+  ];
+  if (off.isEmpty) return 'On';
+  final list = off.length == 1 ? off.first : '${off.sublist(0, off.length - 1).join(', ')} and ${off.last}';
+  return '${list[0].toUpperCase()}${list.substring(1)} off';
 }
 
 /// Profile -> Notifications: a master switch plus meal reminders and the
@@ -69,7 +74,8 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     // Until the saved switches are known, don't let the user flip the
     // defaults by mistake.
     final ready = reminders.loadError == null && !reminders.isLoading;
-    final onCount = reminders.reminders.where((r) => r.enabled).length;
+    final onCount = reminders.reminders.where((r) => r.enabled && !r.isWorkout).length;
+    final workoutOn = reminders.reminders.any((r) => r.enabled && r.isWorkout);
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -122,7 +128,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
               if (!settings.enabled) ...[
                 const SizedBox(height: 10),
                 Text(
-                  'Paused. Your meal reminders and their times are kept, and come back when you turn notifications on.',
+                  'Paused. Your reminders and their times are kept, and come back when you turn notifications on.',
                   style: TextStyle(fontSize: 13, height: 1.4, color: AppColors.textSecondaryOf(context)),
                 ),
               ],
@@ -142,6 +148,19 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                         value: settings.mealReminders,
                         onChanged: ready && settings.enabled
                             ? (v) => _change(reminders.updateSettings(mealReminders: v))
+                            : null,
+                      ),
+                    ),
+                    Divider(height: 1, color: AppColors.borderOf(context)),
+                    SettingsRow(
+                      key: const Key('notifications-workout'),
+                      icon: Icons.fitness_center_rounded,
+                      title: 'Workout reminders',
+                      subtitle: workoutOn ? 'A daily nudge to exercise' : 'No workout reminder turned on yet',
+                      trailing: Switch(
+                        value: settings.workoutReminders,
+                        onChanged: ready && settings.enabled
+                            ? (v) => _change(reminders.updateSettings(workoutReminders: v))
                             : null,
                       ),
                     ),
@@ -167,7 +186,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                   SettingsRow(
                     key: const Key('manage-reminders-row'),
                     icon: Icons.schedule_rounded,
-                    title: 'Manage meal reminders',
+                    title: 'Manage reminders',
                     subtitle: 'Times, add or remove reminders',
                     trailing: const SettingsChevron(),
                     onTap: () => Navigator.of(context).push(

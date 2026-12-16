@@ -106,7 +106,7 @@ const deleteMe = async (req, res) => {
   // as MealLog (added 2026-09-11 alongside the ChatConversation model;
   // without this, deleted accounts would leave orphaned chat history).
   await ChatConversation.deleteMany({ userId });
-  // Exercise-tab progress (challenges, custom plans, monthly plan).
+  // Exercise-tab progress (30-day plan and workouts).
   await ExerciseProgress.deleteMany({ userId });
   // Meal reminders.
   await ReminderList.deleteMany({ userId });

@@ -31,11 +31,15 @@ class WorkoutSessionProvider extends ChangeNotifier {
   int _restSeconds = 0;
   int _remainingSeconds = 0;
   bool _paused = false;
+  int _elapsedSeconds = 0;
   WorkoutPhase _phase = WorkoutPhase.idle;
 
   List<Exercise> get queue => _queue;
   WorkoutPhase get phase => _phase;
   int get remainingSeconds => _remainingSeconds;
+
+  /// Seconds the session has actually run (pauses not counted).
+  int get elapsedSeconds => _elapsedSeconds;
   bool get isPaused => _paused;
   int get currentSet => _setIndex + 1; // 1-based, for display
   int get totalSetsCount => totalSets;
@@ -64,6 +68,7 @@ class WorkoutSessionProvider extends ChangeNotifier {
     _workSeconds = timing.workSeconds;
     _restSeconds = timing.restSeconds;
     _paused = false;
+    _elapsedSeconds = 0;
     _phase = exercises.isEmpty ? WorkoutPhase.complete : WorkoutPhase.ready;
     _remainingSeconds = _readySeconds;
     if (exercises.isNotEmpty) {
@@ -109,6 +114,7 @@ class WorkoutSessionProvider extends ChangeNotifier {
     if (_remainingSeconds <= 0) return;
 
     _remainingSeconds--;
+    _elapsedSeconds++;
 
     if (_phase == WorkoutPhase.working) {
       final half = _workSeconds ~/ 2;

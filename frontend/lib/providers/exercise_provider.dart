@@ -1,62 +1,23 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../data/exercise_data.dart';
 import '../models/saved_exercise_progress.dart';
+import '../models/user_profile.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/exercise_service.dart';
 import '../services/token_storage.dart';
 import '../utils/monthly_plan.dart';
+import '../utils/pkt_date.dart';
 
-/// Progress within a single 30-day [ChallengePackage].
-class ChallengeProgress {
-  const ChallengeProgress({required this.startedAt, this.completedDays = const {}});
-
-  final DateTime startedAt;
-  final Set<int> completedDays; // 1-based day numbers marked complete
-
-  /// The next day the user should do — one past the highest completed day,
-  /// clamped to the challenge's day range.
-  int currentDay(int totalDays) {
-    if (completedDays.isEmpty) return 1;
-    final next = completedDays.reduce((a, b) => a > b ? a : b) + 1;
-    return next > totalDays ? totalDays : next;
-  }
-
-  ChallengeProgress copyWith({Set<int>? completedDays}) =>
-      ChallengeProgress(startedAt: startedAt, completedDays: completedDays ?? this.completedDays);
-}
-
-/// A user-built plan from the "Build Your Own Plan" custom-plan builder.
-class CustomPlan {
-  CustomPlan({
-    required this.id,
-    required this.title,
-    required this.bodyParts,
-    required this.level,
-    required this.durationMinutes,
-    required this.exercises,
-    required this.createdAt,
-  });
-
-  final String id;
-  final String title;
-  final List<String> bodyParts;
-  final String level;
-  final int durationMinutes;
-  final List<Exercise> exercises;
-  final DateTime createdAt;
-}
-
-/// Holds the Exercise tab's progress: challenge progress, saved custom
-/// plans and the 30-day monthly plan.
+/// Holds the Exercise tab's progress: the 30-day plan (done days, level,
+/// swapped exercises, how hard it should be) and the finished workouts.
 ///
 /// With an [ExerciseService] (main.dart), progress is saved to the user's
 /// account (`/api/exercise`): [load] fetches it, and every change shows
-/// at once and is then sent to the backend — if that fails the change is
-/// undone and the method returns `false`, so the screen can say so.
-/// Without a service (most widget tests), progress lives in memory only and
-/// every change returns `true`.
+/// at once and is then sent to the backend — one request at a time, in
+/// order. If saving fails the change is undone and the method returns
+/// `false`, so the screen can say so. Without a service (most widget tests),
+/// progress lives in memory only and every change returns `true`.
 ///
 /// [reset] is called on sign-out/account-deletion so one user's progress
 /// never shows for the next user on the same phone.
@@ -68,12 +29,6 @@ class ExerciseProvider extends ChangeNotifier {
   final ExerciseService? _service;
   final TokenStorage? _tokenStorage;
 
-  final Map<String, ChallengeProgress> _challengeProgress = {};
-  Map<String, ChallengeProgress> get challengeProgress => Map.unmodifiable(_challengeProgress);
-
-  final List<CustomPlan> _customPlans = [];
-  List<CustomPlan> get customPlans => List.unmodifiable(_customPlans);
-
   // --- Loading -----------------------------------------------------------
   bool _loaded = false;
   bool _isLoading = false;
@@ -81,9 +36,15 @@ class ExerciseProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get loadError => _loadError;
 
+  /// The saved progress is known (not just the empty starting state).
+  bool get isReady => _service == null || _loaded;
+
   // Bumped by every change, so a load that started before a change can
   // tell its answer may be stale and fetch again.
   int _revision = 0;
+
+  // The last write sent; the next one waits for it.
+  Future<void> _writes = Future<void>.value();
 
   Future<String> _token() async {
     final token = await _tokenStorage!.readToken();
@@ -114,7 +75,10 @@ class ExerciseProvider extends ChangeNotifier {
         attempts += 1;
         if (revisionAtStart == _revision) break;
       } while (attempts < 2);
-      _apply(saved);
+      _applyPlan(saved.monthlyPlan);
+      _workouts
+        ..clear()
+        ..addAll(saved.workouts);
       _loaded = true;
     } on AuthException catch (e) {
       _loadError = e.message;
@@ -132,58 +96,31 @@ class ExerciseProvider extends ChangeNotifier {
     return load();
   }
 
-  void _apply(SavedExerciseProgress saved) {
-    _challengeProgress
-      ..clear()
-      ..addEntries(
-        saved.challenges.map(
-          (c) => MapEntry(c.challengeId, ChallengeProgress(startedAt: c.startedAt, completedDays: c.completedDays)),
-        ),
-      );
-    final byId = {for (final e in allExercises) e.id: e};
-    _customPlans
-      ..clear()
-      ..addAll(
-        saved.customPlans.map(
-          (p) => CustomPlan(
-            id: p.planId,
-            title: p.title,
-            bodyParts: p.bodyParts,
-            level: p.level,
-            durationMinutes: p.durationMinutes,
-            // An exercise later removed from the library is skipped.
-            exercises: p.exerciseIds.map((id) => byId[id]).whereType<Exercise>().toList(),
-            createdAt: p.createdAt,
-          ),
-        ),
-      );
-    _chosenLevel = PlanLevel.values.where((l) => l.name == saved.monthlyPlan.level).firstOrNull;
-    _monthlyStartedAt = saved.monthlyPlan.startedAt;
-    _monthlyCompleted
-      ..clear()
-      ..addAll(saved.monthlyPlan.completedDays);
-  }
-
-  /// Sends one change. [undo] reverts the local change if saving fails.
+  /// Sends one change after the ones before it. [undo] reverts the local
+  /// change if saving fails.
   Future<bool> _save(
     Future<SavedExerciseProgress> Function(ExerciseService service, String token) send,
     VoidCallback undo,
-  ) async {
+  ) {
     _revision += 1;
     notifyListeners();
     final service = _service;
-    if (service == null) return true;
-    try {
-      await send(service, await _token());
-      return true;
-    } catch (_) {
-      undo();
-      notifyListeners();
-      return false;
-    }
+    if (service == null) return Future.value(true);
+    final result = _writes.then((_) async {
+      try {
+        await send(service, await _token());
+        return true;
+      } catch (_) {
+        undo();
+        notifyListeners();
+        return false;
+      }
+    });
+    _writes = result;
+    return result;
   }
 
-  // --- Monthly plan (30 days) ------------------------------------------
+  // --- 30-day plan -------------------------------------------------------
   // Older app versions kept the monthly plan on the phone under these
   // keys; [load] moves it to the account once, then removes it.
   static const _kLevelKey = 'nutrix_monthly_plan_level';
@@ -201,29 +138,52 @@ class ExerciseProvider extends ChangeNotifier {
   final Set<int> _monthlyCompleted = {};
   Set<int> get monthlyCompleted => Set.unmodifiable(_monthlyCompleted);
 
+  int _effort = 0;
+  int get effort => _effort;
+
+  final Map<String, String> _swaps = {};
+  Map<String, String> get swaps => Map.unmodifiable(_swaps);
+
   /// Level actually used: user's choice, else the suggestion.
   PlanLevel effectiveLevel(PlanLevel suggested) => _chosenLevel ?? suggested;
+
+  /// The user's plan, with their level, effort and swaps applied. Every
+  /// screen reads it from here so they always agree.
+  MonthlyPlanView planFor(UserProfile profile) =>
+      monthlyPlanFor(profile, _chosenLevel, effort: _effort, swaps: _swaps);
 
   SavedMonthlyPlan get _monthlySnapshot => SavedMonthlyPlan(
     level: _chosenLevel?.name,
     startedAt: _monthlyStartedAt,
     completedDays: {..._monthlyCompleted},
+    effort: _effort,
+    swaps: {..._swaps},
   );
+
+  void _applyPlan(SavedMonthlyPlan plan) {
+    _chosenLevel = PlanLevel.values.where((l) => l.name == plan.level).firstOrNull;
+    _monthlyStartedAt = plan.startedAt;
+    _effort = plan.effort.clamp(minEffort, maxEffort);
+    _monthlyCompleted
+      ..clear()
+      ..addAll(plan.completedDays);
+    _swaps
+      ..clear()
+      ..addAll(plan.swaps);
+  }
 
   Future<bool> _changeMonthly(void Function() change) {
     final before = _monthlySnapshot;
     change();
     final after = _monthlySnapshot;
-    return _save(
-      (service, token) => service.saveMonthlyPlan(token: token, plan: after),
-      () {
-        _chosenLevel = PlanLevel.values.where((l) => l.name == before.level).firstOrNull;
-        _monthlyStartedAt = before.startedAt;
-        _monthlyCompleted
-          ..clear()
-          ..addAll(before.completedDays);
-      },
-    );
+    return _save((service, token) => service.saveMonthlyPlan(token: token, plan: after), () => _applyPlan(before));
+  }
+
+  void _clearProgress() {
+    _monthlyStartedAt = null;
+    _monthlyCompleted.clear();
+    _swaps.clear();
+    _effort = 0;
   }
 
   /// Changing the level restarts progress (different plan = different days).
@@ -231,8 +191,7 @@ class ExerciseProvider extends ChangeNotifier {
     if (level == _chosenLevel) return Future.value(true);
     return _changeMonthly(() {
       _chosenLevel = level;
-      _monthlyStartedAt = null;
-      _monthlyCompleted.clear();
+      _clearProgress();
     });
   }
 
@@ -248,10 +207,70 @@ class ExerciseProvider extends ChangeNotifier {
     _monthlyCompleted.add(day);
   });
 
-  Future<bool> restartMonthlyPlan() => _changeMonthly(() {
-    _monthlyStartedAt = null;
-    _monthlyCompleted.clear();
-  });
+  Future<bool> restartMonthlyPlan() => _changeMonthly(_clearProgress);
+
+  /// Uses exercise [toId] instead of the plan's [originalId] on [day].
+  Future<bool> swapExercise({required int day, required String originalId, required String toId}) =>
+      _changeMonthly(() {
+        final key = SavedMonthlyPlan.swapKey(day, originalId);
+        if (toId == originalId) {
+          _swaps.remove(key);
+        } else {
+          _swaps[key] = toId;
+        }
+      });
+
+  /// "Too easy" / "Too hard": the coming days get more / fewer exercises.
+  Future<bool> giveFeedback(WorkoutFeedback feedback) {
+    final next = (_effort + feedback.effortChange).clamp(minEffort, maxEffort);
+    if (next == _effort) return Future.value(true);
+    return _changeMonthly(() => _effort = next);
+  }
+
+  // --- Finished workouts -------------------------------------------------
+  final List<SavedWorkout> _workouts = [];
+
+  /// Oldest first.
+  List<SavedWorkout> get workouts => List.unmodifiable(_workouts);
+
+  Future<bool> addWorkout(SavedWorkout workout) {
+    _workouts.add(workout);
+    return _save(
+      (service, token) => service.addWorkout(token: token, workout: workout),
+      () => _workouts.remove(workout),
+    );
+  }
+
+  /// A finished workout: added to the history and, for a plan day, the day
+  /// is marked done. False if either could not be saved.
+  Future<bool> finishWorkout(SavedWorkout workout) async {
+    final day = workout.planDay;
+    final results = await Future.wait([addWorkout(workout), if (day != null) completeMonthlyDay(day)]);
+    return !results.contains(false);
+  }
+
+  /// A plan workout was finished on [now]'s Pakistani date.
+  bool planWorkoutDoneToday({DateTime? now}) {
+    final today = pktDayKey(now ?? DateTime.now());
+    return _workouts.any((w) => w.planDay != null && pktDayKey(w.completedAt) == today);
+  }
+
+  /// Workout days in a row, newest backwards. Up to 2 days off between two
+  /// workouts don't break it (the plan has rest days).
+  int streak({DateTime? now}) {
+    final days = _workouts.map((w) => pktDayKey(w.completedAt)).toSet().toList()..sort((a, b) => b.compareTo(a));
+    var previous = pktDayKey(now ?? DateTime.now());
+    var count = 0;
+    for (final day in days) {
+      if (previous.difference(day).inDays > 3) break;
+      count++;
+      previous = day;
+    }
+    return count;
+  }
+
+  int get totalMinutes => _workouts.fold(0, (sum, w) => sum + w.minutes);
+  int get totalKcal => _workouts.fold(0, (sum, w) => sum + w.kcal);
 
   Future<SavedMonthlyPlan?> _readLegacyMonthly() async {
     try {
@@ -281,80 +300,10 @@ class ExerciseProvider extends ChangeNotifier {
     }
   }
 
-  // --- Challenges ---------------------------------------------------------
-
-  bool isStarted(String challengeId) => _challengeProgress.containsKey(challengeId);
-
-  int currentDayFor(String challengeId, int totalDays) =>
-      _challengeProgress[challengeId]?.currentDay(totalDays) ?? 1;
-
-  bool isDayCompleted(String challengeId, int day) =>
-      _challengeProgress[challengeId]?.completedDays.contains(day) ?? false;
-
-  Future<bool> startChallenge(String challengeId) {
-    if (_challengeProgress.containsKey(challengeId)) return Future.value(true);
-    _challengeProgress[challengeId] = ChallengeProgress(startedAt: DateTime.now());
-    return _save(
-      (service, token) => service.startChallenge(token: token, challengeId: challengeId),
-      () => _challengeProgress.remove(challengeId),
-    );
-  }
-
-  Future<bool> completeDay(String challengeId, int day) {
-    final existing = _challengeProgress[challengeId];
-    if (existing != null && existing.completedDays.contains(day)) return Future.value(true);
-    _challengeProgress[challengeId] = (existing ?? ChallengeProgress(startedAt: DateTime.now())).copyWith(
-      completedDays: {...?existing?.completedDays, day},
-    );
-    return _save(
-      (service, token) => service.completeChallengeDay(token: token, challengeId: challengeId, day: day),
-      () {
-        if (existing == null) {
-          _challengeProgress.remove(challengeId);
-        } else {
-          _challengeProgress[challengeId] = existing;
-        }
-      },
-    );
-  }
-
-  // --- Custom plans ---------------------------------------------------------
-
-  Future<bool> saveCustomPlan(CustomPlan plan) {
-    _customPlans.add(plan);
-    return _save(
-      (service, token) => service.saveCustomPlan(
-        token: token,
-        plan: SavedCustomPlan(
-          planId: plan.id,
-          title: plan.title,
-          bodyParts: plan.bodyParts,
-          level: plan.level,
-          durationMinutes: plan.durationMinutes,
-          exerciseIds: plan.exercises.map((e) => e.id).toList(),
-          createdAt: plan.createdAt,
-        ),
-      ),
-      () => _customPlans.remove(plan),
-    );
-  }
-
-  Future<bool> deleteCustomPlan(String id) {
-    final index = _customPlans.indexWhere((p) => p.id == id);
-    if (index < 0) return Future.value(true);
-    final removed = _customPlans.removeAt(index);
-    return _save(
-      (service, token) => service.deleteCustomPlan(token: token, planId: id),
-      () => _customPlans.insert(index.clamp(0, _customPlans.length), removed),
-    );
-  }
-
   void reset() {
-    _challengeProgress.clear();
-    _customPlans.clear();
+    _clearProgress();
     _chosenLevel = null;
-    _monthlyStartedAt = null;
-    _monthlyCompleted.clear();
+    _workouts.clear();
     _loaded = false;
     _loadError = null;
     _revision += 1;

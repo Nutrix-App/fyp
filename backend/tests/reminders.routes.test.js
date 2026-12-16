@@ -24,7 +24,7 @@ describe('GET /api/reminders', () => {
     expect((await request(app).get('/api/reminders')).status).toBe(401);
   });
 
-  test('a new user gets the 4 default reminders, all OFF, sorted by time', async () => {
+  test('a new user gets the 5 default reminders, all OFF, sorted by time', async () => {
     const { token } = await createUser();
     const res = await list(token);
     expect(res.status).toBe(200);
@@ -32,6 +32,7 @@ describe('GET /api/reminders', () => {
       ['breakfast', 8, 30, false],
       ['lunch', 13, 0, false],
       ['snack', 16, 0, false],
+      ['workout', 18, 0, false],
       ['dinner', 19, 30, false],
     ]);
     expect(res.body.reminders.every((r) => typeof r.id === 'string')).toBe(true);
@@ -41,7 +42,7 @@ describe('GET /api/reminders', () => {
     const { token } = await createUser();
     await list(token);
     const res = await list(token);
-    expect(res.body.reminders).toHaveLength(4);
+    expect(res.body.reminders).toHaveLength(5);
     expect(await ReminderList.countDocuments()).toBe(1);
   });
 });
@@ -55,7 +56,7 @@ describe('changing reminders', () => {
       minute: 15,
     });
     expect(added.status).toBe(201);
-    expect(added.body.reminders).toHaveLength(5);
+    expect(added.body.reminders).toHaveLength(6);
     const created = added.body.reminders.find((r) => r.id === added.body.createdId);
     expect(created).toMatchObject({ mealType: 'breakfast', hour: 7, minute: 15, enabled: true });
     expect(added.body.reminders[0].id).toBe(created.id); // 07:15 sorts first
@@ -133,7 +134,7 @@ describe('notification settings', () => {
   test('a new user has everything switched on', async () => {
     const { token } = await createUser();
     const res = await list(token);
-    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: true, birthdayWish: true });
+    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: true, birthdayWish: true, workoutReminders: true });
   });
 
   test('turning a switch off only pauses: the reminders keep their own on/off and time', async () => {
@@ -143,7 +144,7 @@ describe('notification settings', () => {
 
     const off = await put(token, { notificationsEnabled: false });
     expect(off.status).toBe(200);
-    expect(off.body.settings).toEqual({ notificationsEnabled: false, mealReminders: true, birthdayWish: true });
+    expect(off.body.settings).toEqual({ notificationsEnabled: false, mealReminders: true, birthdayWish: true, workoutReminders: true });
     expect(off.body.reminders.find((r) => r.id === first.id).enabled).toBe(true);
 
     const back = await put(token, { notificationsEnabled: true });
@@ -156,14 +157,14 @@ describe('notification settings', () => {
     await put(token, { birthdayWish: false });
     await put(token, { mealReminders: false });
     const res = await list(token);
-    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: false, birthdayWish: false });
+    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: false, birthdayWish: false, workoutReminders: true });
   });
 
   test('lists saved before the settings existed read as all on', async () => {
     const { user, token } = await createUser();
     await ReminderList.collection.insertOne({ userId: user._id, reminders: [] });
     const res = await list(token);
-    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: true, birthdayWish: true });
+    expect(res.body.settings).toEqual({ notificationsEnabled: true, mealReminders: true, birthdayWish: true, workoutReminders: true });
   });
 
   test('400 for a non-boolean, 401 without a token, and one user does not change another', async () => {
@@ -174,5 +175,29 @@ describe('notification settings', () => {
 
     await put(a.token, { notificationsEnabled: false });
     expect((await list(b.token)).body.settings.notificationsEnabled).toBe(true);
+  });
+});
+
+describe('workout reminder', () => {
+  test('a list from before it existed gets it once, OFF; deleting it keeps it deleted', async () => {
+    const { user, token } = await createUser();
+    await ReminderList.collection.insertOne({
+      userId: user._id,
+      reminders: [{ _id: new (require('mongoose').Types.ObjectId)(), mealType: 'lunch', hour: 13, minute: 0, enabled: true }],
+    });
+    const first = await list(token);
+    expect(first.body.reminders.map((r) => [r.mealType, r.enabled])).toEqual([
+      ['lunch', true],
+      ['workout', false],
+    ]);
+    const workout = first.body.reminders[1];
+    await auth(request(app).delete(`/api/reminders/${workout.id}`), token);
+    expect((await list(token)).body.reminders.map((r) => r.mealType)).toEqual(['lunch']);
+  });
+
+  test('has its own switch', async () => {
+    const { token } = await createUser();
+    const res = await auth(request(app).put('/api/reminders/settings'), token).send({ workoutReminders: false });
+    expect(res.body.settings).toMatchObject({ workoutReminders: false, mealReminders: true });
   });
 });

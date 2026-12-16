@@ -20,9 +20,9 @@ void main() {
     provider = RemindersProvider(service: server, tokenStorage: tokens, notifications: phone);
   });
 
-  test('without a service it starts with the 4 defaults, all off', () {
+  test('without a service it starts with the 5 defaults, all off', () {
     final local = RemindersProvider();
-    expect(local.reminders.length, 4);
+    expect(local.reminders.length, 5);
     expect(local.reminders.every((r) => !r.enabled), isTrue);
   });
 
@@ -81,10 +81,10 @@ void main() {
     expect(provider.reminders.first.enabled, isFalse);
 
     expect(await provider.remove(id), ReminderSaveResult.failed);
-    expect(provider.reminders.length, 4);
+    expect(provider.reminders.length, 5);
 
     expect(await provider.add(mealType: 'snack', hour: 22, minute: 0), ReminderSaveResult.failed);
-    expect(provider.reminders.length, 4);
+    expect(provider.reminders.length, 5);
   });
 
   test('add uses the server id and keeps the list sorted by time', () async {
@@ -93,7 +93,7 @@ void main() {
 
     expect(provider.reminders.first.hour, 7);
     expect(provider.reminders.first.id, startsWith('srv-'));
-    expect(provider.reminders.length, 5);
+    expect(provider.reminders.length, 6);
   });
 
   test('permission refused: still saved, but reported', () async {
@@ -261,5 +261,19 @@ void main() {
       await provider.updateSettings(birthdayWish: false); // no birthday known any more
       expect(phone.birthdayCalls, callsBefore);
     });
+  });
+
+  test('the workout reminder follows its own switch, meals follow theirs', () async {
+    await provider.load();
+    for (final r in provider.reminders.where((r) => r.mealType == 'lunch' || r.isWorkout).toList()) {
+      await provider.setEnabled(r.id, true);
+    }
+    expect(phone.scheduled!.map((r) => r.mealType), ['lunch', 'workout']);
+
+    await provider.updateSettings(mealReminders: false);
+    expect(phone.scheduled!.map((r) => r.mealType), ['workout']);
+
+    await provider.updateSettings(mealReminders: true, workoutReminders: false);
+    expect(phone.scheduled!.map((r) => r.mealType), ['lunch']);
   });
 }

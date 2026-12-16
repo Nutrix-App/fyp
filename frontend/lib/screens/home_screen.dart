@@ -33,7 +33,6 @@ import '../widgets/weekly_consistency_card.dart';
 import 'exercise_screen.dart';
 import 'history_screen.dart';
 import 'insights_screen.dart';
-import 'monthly_plan_screen.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -179,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       // resolves; no need to block the dashboard render on it. Re-runs on
       // didPopNext too, so logging a meal refreshes the insights.
       unawaited(context.read<InsightsProvider>().load());
-      // Exercise progress (challenges, custom plans, monthly plan) — once
+      // Exercise progress (30-day plan and workouts) — once
       // per session; it only changes when the user changes it.
       unawaited(context.read<ExerciseProvider>().ensureLoaded());
       // Also re-schedules the phone's reminder notifications from the account.
@@ -455,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             builder: (context) {
               final profile = context.watch<ProfileProvider>().profile;
               final exercise = context.watch<ExerciseProvider>();
-              final view = monthlyPlanFor(profile, exercise.chosenLevel);
+              final view = exercise.planFor(profile);
               final today = nextPlanDay(view.days, exercise.monthlyCompleted);
               final todayPlan = view.days[today - 1];
               final accent = AppColors.accentOf(context);
@@ -476,7 +475,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                   key: const Key('homeMonthlyPlanPreview'),
                   onTap: () => _push(
                     context,
-                    MonthlyPlanScreen(mealService: _mealService, tokenStorage: _tokenStorage),
+                    ExerciseScreen(mealService: _mealService, tokenStorage: _tokenStorage),
                   ),
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
