@@ -28,7 +28,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     OnboardingPage(
       title: 'Your AI Dietitian',
       subtitle:
-          'Chat with NutriBot anytime to get recipe ideas, track meals via text, or ask health-related questions.',
+          'Chat with NutriBot anytime to log a meal by typing it, check your progress, or look up calories.',
       illustrationBuilder: (context) => const ChatIllustration(),
     ),
     OnboardingPage(

@@ -69,13 +69,17 @@ class ChatConversationDetail {
 
 /// POST /api/chat response.
 class ChatSendResult {
-  const ChatSendResult({required this.reply, required this.conversationId});
+  const ChatSendResult({required this.reply, required this.conversationId, this.mealsLogged = false});
 
   final String reply;
   final String conversationId;
 
+  /// NutriBot just saved a meal the user confirmed.
+  final bool mealsLogged;
+
   factory ChatSendResult.fromJson(Map<String, dynamic> json) => ChatSendResult(
     reply: json['reply'] as String? ?? '',
     conversationId: json['conversationId']?.toString() ?? '',
+    mealsLogged: json['mealsLogged'] == true,
   );
 }

@@ -1,0 +1,583 @@
+{
+ "plateInKatori": 2,
+ "dishes": {
+  "aloo_anda": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 138.0,
+    "carbs": 6.5,
+    "protein": 7.5,
+    "fats": 9.3
+   }
+  },
+  "aloo_gobi": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 125.0,
+    "carbs": 15.0,
+    "protein": 3.0,
+    "fats": 6.0
+   }
+  },
+  "aloo_gosht": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 199.34,
+    "carbs": 10.8,
+    "protein": 4.76,
+    "fats": 15.23
+   }
+  },
+  "aloo_keema": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 192.81,
+    "carbs": 16.45,
+    "protein": 5.42,
+    "fats": 11.71
+   }
+  },
+  "aloo_mutter": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 110.0,
+    "carbs": 13.0,
+    "protein": 4.0,
+    "fats": 5.0
+   }
+  },
+  "aloo_shimla_mirch": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 125.53,
+    "carbs": 8.72,
+    "protein": 1.41,
+    "fats": 9.33
+   }
+  },
+  "bhakarwadi": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 200.0,
+    "plate": 400.0
+   },
+   "per100g": {
+    "calories": 549.0,
+    "carbs": 49.89,
+    "protein": 7.77,
+    "fats": 34.22
+   }
+  },
+  "bhindi": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 165.0,
+    "plate": 330.0
+   },
+   "per100g": {
+    "calories": 130.0,
+    "carbs": 10.0,
+    "protein": 3.0,
+    "fats": 8.0
+   }
+  },
+  "bhutta": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 103.0
+   },
+   "per100g": {
+    "calories": 100.0,
+    "carbs": 21.0,
+    "protein": 3.0,
+    "fats": 1.0
+   }
+  },
+  "biryani": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 196.0,
+    "plate": 392.0
+   },
+   "per100g": {
+    "calories": 165.0,
+    "carbs": 20.0,
+    "protein": 9.0,
+    "fats": 6.0
+   }
+  },
+  "boiled_egg": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 50.0
+   },
+   "per100g": {
+    "calories": 155.0,
+    "carbs": 1.12,
+    "protein": 12.58,
+    "fats": 10.61
+   }
+  },
+  "champain": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 64.0
+   },
+   "per100g": {
+    "calories": 316.0,
+    "carbs": 0.0,
+    "protein": 25.17,
+    "fats": 23.08
+   }
+  },
+  "chana_masala": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 245.0,
+    "plate": 490.0
+   },
+   "per100g": {
+    "calories": 182.52,
+    "carbs": 19.26,
+    "protein": 4.15,
+    "fats": 9.88
+   }
+  },
+  "chapli_kabab": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 75.0
+   },
+   "per100g": {
+    "calories": 279.0,
+    "carbs": 13.6,
+    "protein": 12.2,
+    "fats": 19.5
+   }
+  },
+  "chicken_manchurian": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 245.0,
+    "plate": 490.0
+   },
+   "per100g": {
+    "calories": 230.0,
+    "carbs": 17.36,
+    "protein": 20.6,
+    "fats": 8.17
+   }
+  },
+  "chicken_roast": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 114.0
+   },
+   "per100g": {
+    "calories": 237.0,
+    "carbs": 0.0,
+    "protein": 27.07,
+    "fats": 13.49
+   }
+  },
+  "chicken_tikka": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 95.0
+   },
+   "per100g": {
+    "calories": 214.0,
+    "carbs": 2.0,
+    "protein": 27.0,
+    "fats": 11.0
+   }
+  },
+  "chicken_white_karahi": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 229.0,
+    "carbs": 2.4,
+    "protein": 12.6,
+    "fats": 18.9
+   }
+  },
+  "chicken_wings": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 34.0
+   },
+   "per100g": {
+    "calories": 290.0,
+    "carbs": 0.0,
+    "protein": 26.86,
+    "fats": 19.46
+   }
+  },
+  "daal_mash": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 272.06,
+    "carbs": 21.21,
+    "protein": 6.36,
+    "fats": 17.98
+   }
+  },
+  "finger_fish": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 28.0
+   },
+   "per100g": {
+    "calories": 277.0,
+    "carbs": 21.66,
+    "protein": 11.01,
+    "fats": 16.23
+   }
+  },
+  "fried_egg": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 46.0
+   },
+   "per100g": {
+    "calories": 196.0,
+    "carbs": 0.83,
+    "protein": 13.61,
+    "fats": 14.84
+   }
+  },
+  "fried_rice": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 198.0,
+    "plate": 396.0
+   },
+   "per100g": {
+    "calories": 174.0,
+    "carbs": 32.5,
+    "protein": 3.84,
+    "fats": 3.19
+   }
+  },
+  "gajar_ka_halwa": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 221.0,
+    "plate": 442.0
+   },
+   "per100g": {
+    "calories": 270.0,
+    "carbs": 28.0,
+    "protein": 4.0,
+    "fats": 16.0
+   }
+  },
+  "gulab_jamun": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 45.0
+   },
+   "per100g": {
+    "calories": 320.0,
+    "carbs": 45.0,
+    "protein": 4.0,
+    "fats": 14.0
+   }
+  },
+  "haleem": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 158.3,
+    "carbs": 14.5,
+    "protein": 10.9,
+    "fats": 6.3
+   }
+  },
+  "hari_chutney": {
+   "portionType": "chamach",
+   "unitsG": {
+    "chamach": 15.0
+   },
+   "per100g": {
+    "calories": 40.8,
+    "carbs": 4.5,
+    "protein": 3.8,
+    "fats": 0.9
+   }
+  },
+  "imarti": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 50.0
+   },
+   "per100g": {
+    "calories": 226.0,
+    "carbs": 31.7,
+    "protein": 3.1,
+    "fats": 10.6
+   }
+  },
+  "kachumar_salad": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 112.0,
+    "plate": 224.0
+   },
+   "per100g": {
+    "calories": 45.0,
+    "carbs": 4.9,
+    "protein": 0.6,
+    "fats": 2.7
+   }
+  },
+  "kaju_katli": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 12.0
+   },
+   "per100g": {
+    "calories": 479.0,
+    "carbs": 56.2,
+    "protein": 10.3,
+    "fats": 23.1
+   }
+  },
+  "kulfi": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 45.0
+   },
+   "per100g": {
+    "calories": 457.0,
+    "carbs": 14.0,
+    "protein": 5.7,
+    "fats": 42.0
+   }
+  },
+  "motichoor_laddu": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 30.0
+   },
+   "per100g": {
+    "calories": 410.0,
+    "carbs": 60.6,
+    "protein": 3.8,
+    "fats": 16.5
+   }
+  },
+  "mutanjan": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 220.0,
+    "plate": 440.0
+   },
+   "per100g": {
+    "calories": 214.0,
+    "carbs": 31.0,
+    "protein": 3.0,
+    "fats": 9.5
+   }
+  },
+  "naan_khatai": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 30.0
+   },
+   "per100g": {
+    "calories": 462.0,
+    "carbs": 53.0,
+    "protein": 6.23,
+    "fats": 25.0
+   }
+  },
+  "namak_paray": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 102.5,
+    "plate": 205.0
+   },
+   "per100g": {
+    "calories": 607.0,
+    "carbs": 42.9,
+    "protein": 7.1,
+    "fats": 42.9
+   }
+  },
+  "nihari": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 172.07,
+    "carbs": 7.06,
+    "protein": 6.24,
+    "fats": 13.21
+   }
+  },
+  "omelette": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 122.0
+   },
+   "per100g": {
+    "calories": 154.0,
+    "carbs": 0.64,
+    "protein": 10.57,
+    "fats": 11.66
+   }
+  },
+  "onion_rings": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 50.0,
+    "plate": 100.0
+   },
+   "per100g": {
+    "calories": 352.0,
+    "carbs": 39.94,
+    "protein": 4.19,
+    "fats": 19.82
+   }
+  },
+  "palak_gosht": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 200.0,
+    "plate": 400.0
+   },
+   "per100g": {
+    "calories": 94.0,
+    "carbs": 3.6,
+    "protein": 11.0,
+    "fats": 4.4
+   }
+  },
+  "paye": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 240.0,
+    "plate": 480.0
+   },
+   "per100g": {
+    "calories": 166.2,
+    "carbs": 12.0,
+    "protein": 12.9,
+    "fats": 7.4
+   }
+  },
+  "phirni": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 260.0,
+    "plate": 520.0
+   },
+   "per100g": {
+    "calories": 116.12,
+    "carbs": 16.11,
+    "protein": 3.49,
+    "fats": 4.34
+   }
+  },
+  "pulao": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 206.0,
+    "plate": 412.0
+   },
+   "per100g": {
+    "calories": 180.98,
+    "carbs": 22.21,
+    "protein": 5.82,
+    "fats": 7.65
+   }
+  },
+  "rasgulla": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 50.0
+   },
+   "per100g": {
+    "calories": 273.0,
+    "carbs": 51.0,
+    "protein": 5.0,
+    "fats": 5.5
+   }
+  },
+  "seekh_kebab": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 71.0
+   },
+   "per100g": {
+    "calories": 197.0,
+    "carbs": 4.23,
+    "protein": 28.2,
+    "fats": 7.04
+   }
+  },
+  "sohan_halwa": {
+   "portionType": "pieces",
+   "unitsG": {
+    "piece": 40.0
+   },
+   "per100g": {
+    "calories": 475.0,
+    "carbs": 57.5,
+    "protein": 7.0,
+    "fats": 23.5
+   }
+  },
+  "suji_halwa": {
+   "portionType": "katori",
+   "unitsG": {
+    "katori": 221.0,
+    "plate": 442.0
+   },
+   "per100g": {
+    "calories": 332.6,
+    "carbs": 46.5,
+    "protein": 3.0,
+    "fats": 15.8
+   }
+  }
+ }
+}

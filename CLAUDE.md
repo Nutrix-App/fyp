@@ -4917,6 +4917,24 @@ nahi khulti) — koi naya package nahi.
 - Baaki kami: body-part/goal/custom workouts ka record/streak nahi, challenges umar ke hisab
   se nahi, exercise images nahi.
 
+## NutriBot Se Meal Log Karna (2026-12-16)
+
+- Naya intent `log_meal`: "lunch mein 2 gulab jamun aur 1 plate biryani add karo". Gemini
+  sirf khane aur miqdar nikalta hai; matching, grams, calories, sawal aur save plain code
+  hai (`backend/services/mealLogChat.js`). User ke "haan" ke baghair kuch save nahi hota
+  (`ChatConversation.pendingMeal`).
+- 46 photo dishes: pieces / katori / plate / chamach ya grams; baaki foods: sirf grams.
+  Miqdar ya khana samajh na aaye to poochta hai, andaza nahi lagata. Meal type na bataya
+  ho to PKT waqt se. Logs `entryMethod: 'manual'`.
+- Portion data `backend/data/portionUnits.json` — `ml_service/scripts/export_portions.py`
+  se banta hai; dish data badle to dobara chalao (pytest match check karta hai).
+- App: response mein `mealsLogged` → `mealsChanged` notifier → Home aur History refresh.
+- Confirm ke waqt number, "lekin/but/instead" ya doosra meal type ho to purana offer chhor
+  kar naya banta hai. Jama ("boiled eggs") aur "chicken biryani" bhi milte hain.
+- Gemini kabhi 45-60s leta hai, is liye chat ka app timeout 90s hai.
+- Terms, Privacy, FAQ, onboarding, greeting aur suggested prompts mein meal logging add.
+- Tests: Node 347, Flutter 768. Live Gemini: English, Roman Urdu, Urdu script check kiye.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

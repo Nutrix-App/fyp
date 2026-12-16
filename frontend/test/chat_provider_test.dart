@@ -10,6 +10,7 @@ import 'package:nutrix/services/chat_service.dart';
 
 import 'support/fake_chat_service.dart';
 import 'support/fake_token_storage.dart';
+import 'package:nutrix/navigation/route_names.dart';
 
 void main() {
   ChatProvider makeProvider({
@@ -236,5 +237,27 @@ void main() {
       expect(provider.history, isEmpty);
       expect(provider.overlayOpen, isFalse);
     });
+  });
+
+  test('a meal saved by NutriBot tells Home and History to refresh', () async {
+    final before = mealsChanged.value;
+    for (final logged in [false, true]) {
+      final provider = ChatProvider(
+        service: ChatService(
+          baseUrl: 'http://localhost:5000',
+          client: MockClient(
+            (request) async => http.Response(
+              request.method == 'POST'
+                  ? '{"reply":"Done!","conversationId":"c1","mealsLogged":$logged}'
+                  : '{"conversations":[]}',
+              200,
+            ),
+          ),
+        ),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+      );
+      await provider.sendMessage('haan');
+    }
+    expect(mealsChanged.value, before + 1);
   });
 }

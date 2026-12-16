@@ -49,6 +49,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
   @override
   void initState() {
     super.initState();
+    mealsChanged.addListener(_loadHistory);
     _loadHistory();
   }
 
@@ -64,6 +65,7 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    mealsChanged.removeListener(_loadHistory);
     super.dispose();
   }
 

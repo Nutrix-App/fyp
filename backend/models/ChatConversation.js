@@ -36,6 +36,17 @@ const pendingConfirmationSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// A meal NutriBot offered to log and the user hasn't answered yet (see
+// services/mealLogChat.js).
+const pendingMealSchema = new mongoose.Schema(
+  {
+    mealType: { type: String, enum: ['breakfast', 'lunch', 'dinner', 'snack'], required: true },
+    language: { type: String, enum: ['en', 'roman'], default: 'roman' },
+    items: { type: [mongoose.Schema.Types.Mixed], required: true },
+  },
+  { _id: false }
+);
+
 const chatConversationSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -45,6 +56,7 @@ const chatConversationSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, default: 'New chat' },
     messages: { type: [chatMessageSchema], default: [] },
     pendingConfirmation: { type: pendingConfirmationSchema, default: null },
+    pendingMeal: { type: pendingMealSchema, default: null },
   },
   { timestamps: true } // createdAt / updatedAt
 );

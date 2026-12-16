@@ -48,6 +48,12 @@ const helpFaq = <(String, String)>[
     'Profile > Units. Your numbers stay the same; only how they are shown changes.',
   ),
   (
+    'Can NutriBot log my meals?',
+    'Yes. Type something like "add 2 gulab jamun to lunch" or "200 grams daal for dinner". '
+        'NutriBot shows the food, grams and calories, and saves it only after you say yes. '
+        'For foods outside the 46 photo dishes, give the amount in grams.',
+  ),
+  (
     'How do I delete my account?',
     'Profile > Delete Account. This removes your meals, chats, reminders, exercise '
         'progress and profile photo, and cannot be undone.',

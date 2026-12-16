@@ -8,6 +8,7 @@ import '../theme/app_text_styles.dart';
 
 const _suggestedPrompts = [
   'Aaj kaisa raha?',
+  'Lunch mein 2 gulab jamun add karo',
   'Is hafte ka pattern dikhao',
   'Pichle hafte kitni baar biryani khaya?',
 ];

@@ -67,7 +67,7 @@ class LegalDocumentScreen extends StatelessWidget {
 // text here and the "Last updated" date. Written by the team for the FYP; not
 // reviewed by a lawyer.
 const String termsAndConditionsText = '''
-Last updated: 15 December 2026
+Last updated: 16 December 2026
 
 These Terms & Conditions ("Terms") apply to the NutriX app. NutriX is a Final Year Project made by Abdullah Saeed, Scheeza Ahmad and Alyan Rasheed (Group S26CS044, UCP), supervised by Ihtasham ul Haq. In these Terms, "we" and "us" means the NutriX team, and "you" means the person using the app.
 
@@ -92,7 +92,7 @@ NutriX helps you keep track of what you eat. It is not a doctor, dietitian or me
 - Foods you log manually, or by scanning a barcode, use information from a food list or from Open Food Facts, which may be incomplete or wrong.
 
 5. NUTRIBOT
-NutriBot is an AI assistant powered by Google Gemini. It answers using your logged meals and our food list, but AI can make mistakes. Check important information yourself, and do not rely on NutriBot for medical decisions. NutriBot only changes your profile (for example your weight) after you confirm the change.
+NutriBot is an AI assistant powered by Google Gemini. It answers using your logged meals and our food list, but AI can make mistakes. Check important information yourself, and do not rely on NutriBot for medical decisions. NutriBot can also add a meal to your log or change your profile (for example your weight), but only after you confirm. It works out the calories from our food list, so check the food and amount before you say yes.
 
 6. EXERCISE
 Workouts in NutriX are general home exercises without equipment. They are not made for your health condition. Warm up, stop if you feel pain, dizziness or shortness of breath, and ask a doctor before starting if you have an injury or a medical condition. You exercise at your own risk.
@@ -133,7 +133,7 @@ Questions about these Terms? Use Profile > Help & Support, or email nutrixapp.fy
 ''';
 
 const String privacyPolicyText = '''
-Last updated: 15 December 2026
+Last updated: 16 December 2026
 
 This Privacy Policy explains what information NutriX collects, why, where it goes, and the choices you have. NutriX is a Final Year Project by Abdullah Saeed, Scheeza Ahmad and Alyan Rasheed (Group S26CS044, UCP). "We" means the NutriX team.
 
@@ -149,7 +149,7 @@ Profile
 
 What you log and do
 - Meals you log: dish or food name, portion, grams, calories, protein, carbs, fat, meal type, the time you logged it, and whether you used a photo or logged it manually.
-- Your NutriBot conversations.
+- Your NutriBot conversations. Meals you confirm in a chat are saved in your meal log like any other meal.
 - Your exercise progress: challenges, your custom plans and the 30-day plan.
 - Messages you send us through Help & Support, together with the app version and your phone type (for example Android).
 

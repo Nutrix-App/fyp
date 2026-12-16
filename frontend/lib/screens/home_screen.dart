@@ -61,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   @override
   void initState() {
     super.initState();
+    mealsChanged.addListener(_loadDashboard);
     _loadDashboard();
   }
 
@@ -76,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    mealsChanged.removeListener(_loadDashboard);
     super.dispose();
   }
 

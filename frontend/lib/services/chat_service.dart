@@ -69,7 +69,7 @@ class ChatService {
           : _client.post(uri, headers: headers, body: jsonEncode(body ?? const {}));
       // NutriBot makes two Gemini calls server-side, so allow more headroom
       // than the other services' 15s.
-      response = await future.timeout(const Duration(seconds: 40));
+      response = await future.timeout(const Duration(seconds: 90));
     } on TimeoutException {
       throw const AuthException('NutriBot took too long to respond. Please try again.');
     } on http.ClientException {

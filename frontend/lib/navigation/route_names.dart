@@ -22,3 +22,7 @@ final appNavigatorKey = GlobalKey<NavigatorState>();
 /// setup) and `false` on sign-out / account deletion — so the bubble never
 /// shows on Splash / Onboarding / auth / User-Setup.
 final chatBubbleVisible = ValueNotifier<bool>(false);
+
+/// Goes up each time meals are logged outside a pushed screen (NutriBot's
+/// chat overlay pops no route), so Home and History can fetch again.
+final mealsChanged = ValueNotifier<int>(0);

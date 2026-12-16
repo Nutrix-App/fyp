@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../navigation/route_names.dart';
 import '../models/chat.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/chat_service.dart';
@@ -12,7 +13,7 @@ import '../services/token_storage.dart';
 // language the conversation goes on to use once they start replying (the
 // backend mirrors whatever language the user writes in from then on).
 const _greeting =
-    "Hi! I'm NutriBot. Ask me anything about your logged meals — like "
+    "Hi! I'm NutriBot. I can log a meal for you (add 2 gulab jamun to lunch) or answer questions about your logged meals — like "
     '"How did today go?", "Show me this week\'s pattern", or "How many '
     'times did I eat biryani last week?".';
 
@@ -97,6 +98,7 @@ class ChatProvider extends ChangeNotifier {
         conversationId: _conversationId,
       );
       _conversationId = result.conversationId;
+      if (result.mealsLogged) mealsChanged.value++;
       _messages.add(
         ChatMessageModel(role: ChatRole.bot, text: result.reply, timestamp: DateTime.now()),
       );

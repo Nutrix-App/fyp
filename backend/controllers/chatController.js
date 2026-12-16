@@ -1,7 +1,11 @@
 const mongoose = require('mongoose');
 const ChatConversation = require('../models/ChatConversation');
 const User = require('../models/User');
-const { respondToMessage, handleConfirmationResponse } = require('../services/chatService');
+const {
+  respondToMessage,
+  handleConfirmationResponse,
+  handleMealConfirmation,
+} = require('../services/chatService');
 
 // First user message, condensed, as the thread title.
 const makeTitle = (message) => {
@@ -75,6 +79,36 @@ const postChat = async (req, res) => {
     return res.status(200).json({ reply: outcome.reply, conversationId: convo._id });
   }
 
+  // Same rule for a meal waiting for yes/no. It is cleared (and saved)
+  // before the meal is written, so a second "yes" can't log it twice.
+  if (convo.pendingMeal) {
+    const claimed = await ChatConversation.findOneAndUpdate(
+      { _id: convo._id, pendingMeal: { $ne: null } },
+      { $set: { pendingMeal: null } }
+    );
+    if (!claimed) return res.status(409).json({ message: 'That meal was already handled.' });
+    const pending = claimed.pendingMeal.toObject();
+    let outcome;
+    try {
+      outcome = await handleMealConfirmation({ user: req.user, pending, message });
+    } catch (err) {
+      await ChatConversation.updateOne({ _id: convo._id }, { $set: { pendingMeal: pending } });
+      throw err;
+    }
+    if (!outcome.change) {
+    convo.messages.push({ sender: 'user', text: message });
+    convo.messages.push({ sender: 'bot', text: outcome.reply });
+    convo.pendingMeal = outcome.clearPending ? null : pending;
+    convo.markModified('pendingMeal');
+    await convo.save();
+    return res
+      .status(200)
+      .json({ reply: outcome.reply, conversationId: convo._id, mealsLogged: Boolean(outcome.mealsLogged) });
+    }
+    // A changed request: the old offer is gone, carry on as a new message.
+    convo.pendingMeal = null;
+  }
+
   const history = convo.messages.map((m) => ({ sender: m.sender, text: m.text }));
 
   let result;
@@ -95,6 +129,7 @@ const postChat = async (req, res) => {
   convo.messages.push({ sender: 'user', text: message });
   convo.messages.push({ sender: 'bot', text: result.reply });
   convo.pendingConfirmation = result.pendingUpdate || null;
+  convo.pendingMeal = result.pendingMeal || null;
   await convo.save();
 
   res.status(200).json({ reply: result.reply, conversationId: convo._id });

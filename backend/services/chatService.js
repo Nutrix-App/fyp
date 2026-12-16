@@ -4,6 +4,7 @@ const { pktDayRange, todayInPkt, pktDateStringFor, PKT_OFFSET_MS } = require('..
 const { applyProfileFields } = require('../utils/applyProfileFields');
 const { effectiveAge } = require('../utils/age');
 const geminiClient = require('./geminiClient');
+const mealLogChat = require('./mealLogChat');
 
 // ---------------------------------------------------------------------------
 // NutriBot RAG chat orchestration.
@@ -32,6 +33,7 @@ const INTENTS = [
   'history-query', // "how many times did I eat X", "highest calorie meal"
   'app_help', // "how does photo scanning work", "what is Insights"
   'profile_update', // "change my weight to 70kg"
+  'log_meal', // "add 2 gulab jamun to my lunch"
   'general-chitchat', // greetings, thanks, off-topic
 ];
 
@@ -419,6 +421,32 @@ const classifyConfirmResponse = (message) => {
 /// chatController instead of the normal classify/gather/generate pipeline
 /// whenever the conversation has a `pendingConfirmation`. Never calls
 /// Gemini (see section comment).
+const CHANGE_WORDS = /\b(lekin|magar|but|instead|bajaye|change|badal)\b/i;
+const asksForChange = (message, pending) => {
+  const text = String(message || '').toLowerCase();
+  if (/\d/.test(text) || CHANGE_WORDS.test(text)) return true;
+  return ['breakfast', 'lunch', 'dinner', 'snack'].some((m) => m !== pending.mealType && text.includes(m));
+};
+
+const handleMealConfirmation = async ({ user, pending, message }) => {
+  const decision = classifyConfirmResponse(message);
+  const lang = detectReplyLanguage(message, pending.language || 'roman');
+
+  // "haan lekin dinner mein" or "nahi, 3 karo" asks for a different meal,
+  // so it must not save (or drop) the one on offer: read it as a new request.
+  if (asksForChange(message, pending)) return { change: true };
+
+  if (decision === 'yes') {
+    await mealLogChat.saveMeal(user._id, pending);
+    return { reply: mealLogChat.savedMessage(pending, lang), clearPending: true, mealsLogged: true };
+  }
+  if (decision === 'no') {
+    const reply = lang === 'en' ? "Okay, I didn't add anything." : 'Theek hai, kuch add nahi kiya.';
+    return { reply, clearPending: true };
+  }
+  return { reply: mealLogChat.listMeal(pending, lang), clearPending: false };
+};
+
 const handleConfirmationResponse = async ({ user, pending, message }) => {
   const decision = classifyConfirmResponse(message);
   // The reply's own language, else the language of the original request.
@@ -451,9 +479,11 @@ Return ONLY JSON, no prose, matching:
   "dateRange": one of ["today","yesterday","week","month","all",null],
   "needsMealData": boolean  // true if answering needs the user's own logged meals
   "updateField": one of ${JSON.stringify(UPDATABLE_FIELDS)} or null  // only for profile_update
+  "items": [{"name": string, "quantity": number|null, "unit": "g"|"piece"|"katori"|"plate"|"chamach"|null}]  // only for log_meal; name = the food in English or Roman Urdu; never guess a quantity or unit the user did not give
+  "mealType": "breakfast"|"lunch"|"dinner"|"snack"|null  // only for log_meal
   "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
-Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70).`;
+Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70). The user asking to add/log food they ate => "log_meal". If they are answering your question about a missing amount, it is still "log_meal": include every item from the recent turns with the amounts now known.`;
 
 // Static NutriX feature-knowledge for the "app_help" intent — summarized
 // from CLAUDE.md so NutriBot can answer "how does the app work" questions
@@ -466,7 +496,7 @@ const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use
 - Home Dashboard: today's calories vs goal (a ring + remaining/over indicator), carbs/protein/fats progress bars, per-meal-type cards (Breakfast/Lunch/Dinner/Snack), a Weekly Consistency strip (7-day heat-map of how many days were within the calorie goal + a day streak), and a preview of Nutrition Insights.
 - History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
-- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), explain app features, and (with the user's explicit confirmation) update their profile stats.
+- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes), explain app features, and (with the user's explicit confirmation) update their profile stats.
 - Exercise tab: a full home-workout feature (no equipment needed) — 6 sections: (1) Challenge Packages, 6 curated 30-day programs (Full Body Blast, Core Crusher, Upper Body Power, Fat Burner HIIT, Flexibility & Stretch, Beginner Kickstart) with day-by-day plans, start/progress tracking, and a rest day every 7th day; (2) "Your Plan Today" — a personalized daily plan derived from the user's own age/gender/goal (younger users get higher intensity, 25-40 moderate, 40+ lower-impact; weight-gain goals emphasize compound strength moves, weight-loss emphasizes HIIT/cardio); (3) Train by Body Part — 8 body parts (Abs, Arms, Chest, Back, Legs, Shoulders, Full Body, Cardio) each with Beginner/Intermediate/Advanced exercise lists; (4) each exercise has an instructions/common-mistakes/muscles-worked screen plus a guided timer (circular countdown, voice cues, rest periods) when started; (5) Train by Goal — Burn Fat/Build Muscle/Keep Fit curated workout lists; (6) Build Your Own Plan — pick body parts + difficulty + duration to generate (and save) a custom workout. There is also a 30-day Monthly Plan (Light/Moderate/Heavy, auto-suggested from activity level, BMI and age, changeable by the user) with the exact exercises for each day, shown on the Exercise tab and previewed on Home. All exercise data is a local, hardcoded, ACSM-guideline-based library — no backend/API involved.
 - Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override, set in Edit Stats and saved on the account), Units (height in cm or feet/inches, weight in kg or lb — first picked in Setup, changeable later; the report uses them too), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — downloaded through the phone's share menu or emailed to the account's email; the 30-day and 12-month reports need that much meal history counted from the first logged meal, the 7-day one always works), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), Notifications (a master switch plus Meal reminders and Birthday wish switches, saved on the account; turning one off only pauses — each reminder keeps its own on/off and time and comes back when switched on again), Help & Support (common questions, Report a problem and Contact us forms that send the message to the NutriX team at nutrixapp.fyp@gmail.com — the reply comes to the account's email — plus the app version), account settings.`;
 
@@ -513,6 +543,8 @@ const classifyIntent = async (message, history = []) => {
       needsMealData: Boolean(parsed.needsMealData),
       updateField: UPDATABLE_FIELDS.includes(parsed.updateField) ? parsed.updateField : null,
       updateValue: parsed.updateValue === undefined ? null : parsed.updateValue,
+      items: mealLogChat.cleanItems(parsed.items),
+      mealType: typeof parsed.mealType === 'string' ? parsed.mealType : null,
     };
   } catch (err) {
     console.warn('[chatService] intent classification failed, using fallback:', err.message);
@@ -618,6 +650,15 @@ const respondToMessage = async ({ userId, user, message, history = [] }) => {
     };
   }
 
+  if (classification.intent === 'log_meal') {
+    const { reply, pendingMeal } = await mealLogChat.proposeMeal({
+      items: classification.items,
+      mealType: classification.mealType,
+      lang: detectReplyLanguage(message),
+    });
+    return { reply, classification, context: { intent: 'log_meal' }, pendingUpdate: null, pendingMeal };
+  }
+
   const context = await gatherContext(userId, classification);
   const reply = await generateReply({ message, context, history });
   return { reply, classification, context, pendingUpdate: null };
@@ -639,4 +680,5 @@ module.exports = {
   classifyConfirmResponse,
   detectReplyLanguage,
   handleConfirmationResponse,
+  handleMealConfirmation,
 };
