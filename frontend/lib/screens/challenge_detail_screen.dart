@@ -132,20 +132,21 @@ class ChallengeDetailScreen extends StatelessWidget {
                         ),
                         if (!isRestDay && isUnlocked)
                           TextButton(
-                            onPressed: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => ExerciseDetailScreen(
-                                    exercise: dayExercises.first,
-                                    queue: dayExercises,
-                                    level: dayExercises.first.level,
-                                  ),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ExerciseDetailScreen(
+                                  exercise: dayExercises.first,
+                                  queue: dayExercises,
+                                  level: dayExercises.first.level,
+                                  // Only a finished workout marks the day done.
+                                  onComplete: () {
+                                    if (context.mounted) {
+                                      saveOrWarn(context, exerciseProvider.completeDay(package.id, day));
+                                    }
+                                  },
                                 ),
-                              );
-                              if (context.mounted) {
-                                await saveOrWarn(context, exerciseProvider.completeDay(package.id, day));
-                              }
-                            },
+                              ),
+                            ),
                             child: Text(isDone ? 'Redo' : 'Go'),
                           ),
                       ],

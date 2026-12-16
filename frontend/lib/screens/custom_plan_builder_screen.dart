@@ -61,6 +61,25 @@ class _CustomPlanBuilderScreenState extends State<CustomPlanBuilderScreen> {
     setState(() => _generated = candidates.take(count).toList());
   }
 
+  Future<void> _deletePlan(BuildContext context, CustomPlan plan) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Plan'),
+        content: Text('Delete "${plan.title}"?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete', style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await saveOrWarn(context, context.read<ExerciseProvider>().deleteCustomPlan(plan.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>().profile;
@@ -246,7 +265,12 @@ class _CustomPlanBuilderScreenState extends State<CustomPlanBuilderScreen> {
                           ),
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, color: AppColors.textMutedOf(context)),
+                      IconButton(
+                        key: Key('delete-plan-${plan.id}'),
+                        tooltip: 'Delete plan',
+                        icon: Icon(Icons.delete_outline_rounded, color: AppColors.textMutedOf(context)),
+                        onPressed: () => _deletePlan(context, plan),
+                      ),
                     ],
                   ),
                 ),

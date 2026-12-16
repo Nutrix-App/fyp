@@ -92,6 +92,8 @@ class _ActiveTimer extends StatelessWidget {
     final isReady = session.phase == WorkoutPhase.ready;
     final total = session.currentIntervalSeconds;
     final progress = total > 0 ? 1 - (session.remainingSeconds / total) : 0.0;
+    final isWorking = session.phase == WorkoutPhase.working;
+    final repsTarget = exercise != null && exercise.duration.contains('reps') ? exercise.duration : null;
     final messageIndex = total > 0
         ? ((total - session.remainingSeconds) ~/ 4) % motivationalMessages.length
         : 0;
@@ -120,6 +122,13 @@ class _ActiveTimer extends StatelessWidget {
                 'Set ${session.currentSet}/${session.totalSetsCount} · Exercise ${session.exerciseIndex + 1}/${session.queue.length}',
                 style: const TextStyle(color: Colors.white70, fontSize: 13),
               ),
+            if (isWorking && repsTarget != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Target: $repsTarget',
+                style: const TextStyle(color: AppColors.primaryOnDark, fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+            ],
             const SizedBox(height: 32),
             SizedBox(
               width: 220,
@@ -161,6 +170,14 @@ class _ActiveTimer extends StatelessWidget {
                 ),
               ),
             const Spacer(),
+            if (isWorking && repsTarget != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(onPressed: session.finishSet, child: const Text('Done Set')),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Row(

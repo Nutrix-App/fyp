@@ -93,6 +93,15 @@ class WorkoutSessionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ends the current set early (for rep exercises, once the reps are done).
+  void finishSet() {
+    if (_phase != WorkoutPhase.working) return;
+    _paused = false;
+    _remainingSeconds = 0;
+    _advance();
+    notifyListeners();
+  }
+
   /// Advances the countdown by one second — call every second from a real
   /// `Timer.periodic` while the session is active.
   void tick() {

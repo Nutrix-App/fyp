@@ -30,6 +30,14 @@ class ExerciseDetailScreen extends StatelessWidget {
   /// Forwarded to [WorkoutTimerScreen.onComplete].
   final VoidCallback? onComplete;
 
+  /// The whole queue, beginning with the exercise on screen and wrapping
+  /// round, so opening the third one does not start the first.
+  List<Exercise> get _queueFromHere {
+    final start = queue.indexWhere((e) => e.id == exercise.id);
+    if (start <= 0) return queue;
+    return [...queue.sublist(start), ...queue.sublist(0, start)];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -102,7 +110,7 @@ class ExerciseDetailScreen extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => WorkoutTimerScreen(queue: queue, level: level, onComplete: onComplete),
+                      builder: (_) => WorkoutTimerScreen(queue: _queueFromHere, level: level, onComplete: onComplete),
                     ),
                   ),
                   child: const Text('Start Exercise'),

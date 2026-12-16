@@ -3995,12 +3995,9 @@ Backend **201/201 pass**.
       nahi, kya store hota hai, Gemini / Atlas / Gmail / Open Food Facts, delete
       account). Team ne likha, lawyer ne review nahi kiya. Data ka tareeqa badle
       to text aur "Last updated" date bhi badlo.
-- [ ] **Gemini API ki umar ki shart vs app 13+** (2026-12-15,
-      ai.google.dev/gemini-api/terms, "Effective March 23, 2026"): API use karne
-      wala 18+ ho, aur service under-18 ke liye directed / likely accessed na ho.
-      NutriX 13+ kehta hai. User ka faisla (2026-12-15): **end pe decide karenge**. Free tier pe Google content se
-      products improve kar sakta hai aur human review ho sakta hai (Privacy Policy
-      mein likha hai); key free hai ya paid, check nahi hua.
+- [x] **Gemini API ki umar ki shart** — ho gaya (2026-12-15), app 18+ only. Dekho
+      "18+ Only" section. (Free/paid Gemini key check nahi hua; Privacy Policy mein
+      free tier wali baat likhi hai.)
 - [x] **NutriBot `APP_FEATURES_KNOWLEDGE` outdated** — ho gaya (2026-12-13), Barcode
       Scan, "+ Add More Food", food lookup aur Monthly Plan add hue. — `backend/services/
       chatService.js` mein Barcode Scan feature (aur "+ Add More Food") ka
@@ -4049,20 +4046,17 @@ Backend **201/201 pass**.
       `192.168.1.107` → `.104`), `backend/package-lock.json`,
       `frontend/pubspec.lock`. IP machine-specific hai — commit se pehle
       decide karo (ideally env/config-driven banao).
-- [ ] **Food list — dost ka cross-check (AAKHIR MEIN).** 2026-12-13 ko
-      `Desktop/NutriX_Saari_Food_List_Cross_Check.xlsx` dost ko bheji (20 peeli rows
-      abhi bhi galat naam, 124 neeli rows ke naam aaj asli xlsx mein badle — kisi aur
-      ne, Claude ne nahi — sirf verify karne hain). File wapas aaye to: user ki
-      ijazat se xlsx theek karo, `import_manual_foods.js` se Atlas re-import, phir
-      check karo ke naye naam app aur NutriBot dono mein aa gaye. **Abhi Atlas mein
-      purane naam/calories hain** (jaise "Spicy Beef and Millet" = "Chicken Karahi
-      Style Mix"). Saath mein: 37 rows jin ki calories macros se kam hain, Samosa
-      577 kcal, 1,322 bina source — report mein disclose.
-- [ ] **Diseases / health conditions (diabetes, BP) — DECIDE AAKHIR MEIN.** User ka
-      faisla (2026-12-14): abhi skip; end pe decide karna hai kaise collect hon
-      (meri tajweez: Profile ka "Add Condition" checklist — Diabetes / High BP /
-      Low BP / Other). Export Report PDF abhi bina diseases ke banegi; decide hone
-      ke baad PDF mein add karni hain.
+- [x] **Food list cross-check — FINAL (2026-12-15).** User: `final_consolidated_dataset.xlsx`
+      updated aur cross-verified hai, yehi final hai. Check: 2,488 rows, koi duplicate naam
+      nahi, Atlas se 100% match (naya import zaroori nahi), `NutriX_Macros_Check.xlsx` ki
+      175 nayi values lagi hui hain (un mein 48 ka bharosa "Kamzor"). Report mein disclose:
+      79 rows ki kcal unke macros (4C+4P+9F) se kaafi kam (mostly soups/sauces), 2 rows 0 kcal
+      (paani), 1,305 rows bina source.
+
+- [x] **Diseases / health conditions (diabetes, BP) — NAHI banani.** User ka faisla
+      (2026-12-16): feature bilkul khatam; app koi bimari collect nahi karti. Dobara
+      suggest mat karo. (Terms ka "doctor se poochein" wala disclaimer rehta hai.)
+
 - [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
       QA + FYP report ke liye final evaluation numbers.
       - Help & Support se ek test message bhejo aur check karo ke
@@ -4714,7 +4708,7 @@ wish milti hai.
 "Export Personal Data" (coming soon) ab **Export Report** hai; Profile pe bhi
 ek "Export Report" row hai.
 
-- **User ke faisle (2026-12-14):** periods Last 7 days / Last 30 days / Last
+- **User ke faisle (2026-12-14, diseases ab cancel — 2026-12-16):** periods Last 7 days / Last 30 days / Last
   12 months. **Month/year ki shart pehli logged meal se** (account banne se
   nahi): month = kam-az-kam 30 din ki history (pehli meal ka din aur aaj dono
   shamil), year = 365. **Week hamesha** milta hai (bina meals ke bhi). Koi meal
@@ -4910,6 +4904,19 @@ nahi khulti) — koi naya package nahi.
 - Terms aur Privacy Policy mein "18 and over" likha hai.
 - Tests: backend 339 pass, Flutter 763 pass.
 
+## Exercise Module — 4 Bug Fixes (2026-12-15)
+
+- Challenge din ab sirf workout **poora** karne pe complete hota hai (`onComplete`), sirf
+  "Go" khol kar wapis aane pe nahi.
+- Exercise detail pe "Start Exercise" ab usi exercise se shuru hota hai jo kholi thi, baaki
+  queue ghoom kar aati hai.
+- Reps wali exercise pe timer "Target: 15 reps" dikhata hai aur "Done Set" button set jaldi
+  khatam karta hai (`WorkoutSessionProvider.finishSet`).
+- "Your Saved Plans" mein delete button (confirm ke saath).
+- Tests: `exercise_flow_test.dart` (4).
+- Baaki kami: body-part/goal/custom workouts ka record/streak nahi, challenges umar ke hisab
+  se nahi, exercise images nahi.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report
@@ -4928,8 +4935,8 @@ mein likhni hain woh yahan jama hain. Nayi baat aaye to yahin add karo.
   halwa ki katori weight, champain, chicken tikka). Dekho "47-Class Classifier..." section.
 - **Portion ek andaza hai** — photo mein scale/depth nahi; per-dish coverage cut-offs
   (~38 photos/dish) se suggestion, user confirm karta hai. `PLATE_IN_KATORI = 2` andaza.
-- **Manual Log food list (2,488):** 37 rows ki calories macros se kam, 2 rows 0 kcal
-  (paani, soda water), 1,320 rows ka koi source nahi.
+- **Manual Log food list (2,488):** 79 rows ki calories macros se kaafi kam (25%+), 2 rows
+  0 kcal (paani, soda water), 1,305 rows ka koi source nahi.
 - **Model numbers:** classifier 92.1% test accuracy (app-rule ke saath 89.0% sahi naam,
   9.0% "other", 2.0% galat); U-Net food IoU 0.944. Pulao/biryani jaisi look-alike dishes
   ki kamzori.
