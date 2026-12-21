@@ -12,7 +12,6 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/auth_error_banner.dart';
-import '../widgets/brand_avatar.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
 import 'home_screen.dart';
@@ -238,21 +237,30 @@ class _SignupScreenState extends State<SignupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('NutriX', style: AppTextStyles.logo),
-                const SizedBox(height: 28),
-                const Center(child: BrandAvatar()),
                 const SizedBox(height: 20),
-                Text(
-                  'Create an Account',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.headingOf(context),
+                Container(
+                  height: 170,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                    ),
+                  ),
+                  child: const Center(
+                    child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
+                  ),
                 ),
+                const SizedBox(height: 24),
+                Text('Create an Account', style: AppTextStyles.headingOf(context)),
                 const SizedBox(height: 8),
                 Text(
                   'Your personalized journey to vitality starts here.',
-                  textAlign: TextAlign.center,
                   style: AppTextStyles.bodyOf(context),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 AuthErrorBanner(message: _errorMessage),
                 Container(
                   padding: const EdgeInsets.all(20),

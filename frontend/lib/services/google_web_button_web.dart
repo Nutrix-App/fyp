@@ -13,7 +13,9 @@ Widget buildGoogleWebButton({required bool dark, required bool signup}) {
       text: signup ? gsi.GSIButtonText.signupWith : gsi.GSIButtonText.signinWith,
       shape: gsi.GSIButtonShape.pill,
       logoAlignment: gsi.GSIButtonLogoAlignment.left,
-      minimumWidth: 280,
+      // 200 is Google's own minimum. A wider one is cut off inside the sign-up
+      // card on a narrow window (the card is only ~250 px wide on a phone).
+      minimumWidth: 200,
     ),
   );
 }

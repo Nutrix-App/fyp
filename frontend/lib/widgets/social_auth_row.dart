@@ -66,7 +66,7 @@ class SocialAuthRow extends StatelessWidget {
                       ),
                     ),
                   )
-                : webButton,
+                : Center(child: webButton),
           )
         else
           SizedBox(

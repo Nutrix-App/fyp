@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- mobile_scanner (Barcode Scan option) needs camera access. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Meal reminders (flutter_local_notifications): re-schedule after a reboot. -->
