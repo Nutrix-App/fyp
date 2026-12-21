@@ -10,7 +10,8 @@ import '../utils/monthly_plan.dart';
 import '../utils/pkt_date.dart';
 
 /// Holds the Exercise tab's progress: the 30-day plan (done days, level,
-/// swapped exercises, how hard it should be) and the finished workouts.
+/// swapped exercises, how hard it should be, a half-done day) and the
+/// workouts, finished or not.
 ///
 /// With an [ExerciseService] (main.dart), progress is saved to the user's
 /// account (`/api/exercise`): [load] fetches it, and every change shows
@@ -144,6 +145,12 @@ class ExerciseProvider extends ChangeNotifier {
   final Map<String, String> _swaps = {};
   Map<String, String> get swaps => Map.unmodifiable(_swaps);
 
+  int? _partialDay;
+  final Map<String, int> _partialSets = {};
+
+  /// Sets already done per exercise on plan [day], if it was left half way.
+  Map<String, int> setsDoneOn(int day) => _partialDay == day ? Map.unmodifiable(_partialSets) : const {};
+
   /// Level actually used: user's choice, else the suggestion.
   PlanLevel effectiveLevel(PlanLevel suggested) => _chosenLevel ?? suggested;
 
@@ -158,6 +165,8 @@ class ExerciseProvider extends ChangeNotifier {
     completedDays: {..._monthlyCompleted},
     effort: _effort,
     swaps: {..._swaps},
+    partialDay: _partialDay,
+    partialSets: {..._partialSets},
   );
 
   void _applyPlan(SavedMonthlyPlan plan) {
@@ -170,6 +179,10 @@ class ExerciseProvider extends ChangeNotifier {
     _swaps
       ..clear()
       ..addAll(plan.swaps);
+    _partialDay = plan.partialDay;
+    _partialSets
+      ..clear()
+      ..addAll(plan.partialSets);
   }
 
   Future<bool> _changeMonthly(void Function() change) {
@@ -184,6 +197,12 @@ class ExerciseProvider extends ChangeNotifier {
     _monthlyCompleted.clear();
     _swaps.clear();
     _effort = 0;
+    _clearPartial();
+  }
+
+  void _clearPartial() {
+    _partialDay = null;
+    _partialSets.clear();
   }
 
   /// Changing the level restarts progress (different plan = different days).
@@ -205,7 +224,20 @@ class ExerciseProvider extends ChangeNotifier {
   Future<bool> completeMonthlyDay(int day) => _changeMonthly(() {
     _monthlyStartedAt ??= DateTime.now();
     _monthlyCompleted.add(day);
+    if (_partialDay == day) _clearPartial();
   });
+
+  /// Remembers where plan [day] was left, so it can be continued.
+  Future<bool> savePartialDay(int day, Map<String, int> sets) => _changeMonthly(() {
+    _monthlyStartedAt ??= DateTime.now();
+    _partialDay = day;
+    _partialSets
+      ..clear()
+      ..addAll(sets);
+  });
+
+  /// "Start over": forget the sets done on the half-done day.
+  Future<bool> startDayOver() => _partialDay == null ? Future.value(true) : _changeMonthly(_clearPartial);
 
   Future<bool> restartMonthlyPlan() => _changeMonthly(_clearProgress);
 
@@ -227,36 +259,40 @@ class ExerciseProvider extends ChangeNotifier {
     return _changeMonthly(() => _effort = next);
   }
 
-  // --- Finished workouts -------------------------------------------------
+  // --- Workouts ----------------------------------------------------------
   final List<SavedWorkout> _workouts = [];
 
-  /// Oldest first.
   List<SavedWorkout> get workouts => List.unmodifiable(_workouts);
 
-  Future<bool> addWorkout(SavedWorkout workout) {
-    _workouts.add(workout);
-    return _save(
-      (service, token) => service.addWorkout(token: token, workout: workout),
-      () => _workouts.remove(workout),
-    );
+  /// Adds a workout, or replaces the one with the same id (it grows as sets
+  /// are done).
+  Future<bool> saveWorkout(SavedWorkout workout) {
+    final index = _workouts.indexWhere((w) => w.workoutId == workout.workoutId);
+    final before = index < 0 ? null : _workouts[index];
+    if (before == null) {
+      _workouts.add(workout);
+    } else {
+      _workouts[index] = workout;
+    }
+    return _save((service, token) => service.addWorkout(token: token, workout: workout), () {
+      final at = _workouts.indexOf(workout);
+      if (at < 0) return;
+      if (before == null) {
+        _workouts.removeAt(at);
+      } else {
+        _workouts[at] = before;
+      }
+    });
   }
 
-  /// A finished workout: added to the history and, for a plan day, the day
-  /// is marked done. False if either could not be saved.
-  Future<bool> finishWorkout(SavedWorkout workout) async {
-    final day = workout.planDay;
-    final results = await Future.wait([addWorkout(workout), if (day != null) completeMonthlyDay(day)]);
-    return !results.contains(false);
-  }
-
-  /// A plan workout was finished on [now]'s Pakistani date.
+  /// A whole plan workout was finished on [now]'s Pakistani date.
   bool planWorkoutDoneToday({DateTime? now}) {
     final today = pktDayKey(now ?? DateTime.now());
-    return _workouts.any((w) => w.planDay != null && pktDayKey(w.completedAt) == today);
+    return _workouts.any((w) => w.planDay != null && w.complete && pktDayKey(w.completedAt) == today);
   }
 
-  /// Workout days in a row, newest backwards. Up to 2 days off between two
-  /// workouts don't break it (the plan has rest days).
+  /// Days with a workout in a row, newest backwards. Up to 2 days off between
+  /// two of them don't break it (the plan has rest days).
   int streak({DateTime? now}) {
     final days = _workouts.map((w) => pktDayKey(w.completedAt)).toSet().toList()..sort((a, b) => b.compareTo(a));
     var previous = pktDayKey(now ?? DateTime.now());
@@ -269,6 +305,7 @@ class ExerciseProvider extends ChangeNotifier {
     return count;
   }
 
+  int get totalExercises => _workouts.fold(0, (sum, w) => sum + w.exerciseCount);
   int get totalMinutes => _workouts.fold(0, (sum, w) => sum + w.minutes);
   int get totalKcal => _workouts.fold(0, (sum, w) => sum + w.kcal);
 

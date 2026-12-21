@@ -83,43 +83,64 @@ void main() {
 
     final timer = tester.widget<WorkoutTimerScreen>(find.byType(WorkoutTimerScreen));
     expect(timer.queue.map((e) => e.id), ids);
-    expect(timer.onFeedback, isNotNull);
+    expect(timer.run?.onFeedback, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a swapped exercise replaces the plan\'s one and is remembered', (tester) async {
+    // Moderate: its days always have a same-group exercise left to swap in.
+    await exercises.chooseMonthlyLevel(PlanLevel.moderate);
     await pumpTall(tester);
     final before = today().day;
     final view = today().view;
-    final options = swapOptions(
+    List<Exercise> optionsFor(int i) => swapOptions(
       day: before,
-      index: 0,
+      index: i,
       level: view.level,
       age: profile.profile.age,
       bmi: view.suggestion.bmi,
     );
-    expect(options, isNotEmpty);
+    // Some exercises have no other safe one in their muscle group; take the first that has.
+    final at = List.generate(before.exercises.length, (i) => i).firstWhere((i) => optionsFor(i).isNotEmpty);
+    final options = optionsFor(at);
     expect(options.every((e) => !before.exercises.contains(e)), isTrue);
+    expect(options.every((e) => swapGroup(e) == swapGroup(before.exercises[at])), isTrue);
 
-    await tester.tap(find.byKey(const Key('swap-1')));
+    await tester.tap(find.byKey(Key('swap-${at + 1}')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(options.first.name).last);
     await tester.pumpAndSettle();
 
-    expect(today().day.exercises.first, options.first);
-    expect(today().day.originalIds.first, before.exercises.first.id);
-    expect(exercises.swaps, {'${before.day}:${before.exercises.first.id}': options.first.id});
+    expect(today().day.exercises[at], options.first);
+    expect(today().day.originalIds[at], before.exercises[at].id);
+    expect(exercises.swaps, {'${before.day}:${before.exercises[at].id}': options.first.id});
     expect(
-      find.descendant(of: find.byType(PlanExerciseRow).first, matching: find.text(options.first.name)),
+      find.descendant(of: find.byType(PlanExerciseRow).at(at), matching: find.text(options.first.name)),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a half-done day offers to continue and shows what is done', (tester) async {
+    final day = today().day;
+    await exercises.savePartialDay(day.day, {day.exercises[0].id: 3, day.exercises[1].id: 1});
+    await pumpTall(tester);
+
+    expect(find.text('Continue Workout'), findsOneWidget);
+    expect(find.textContaining('✓ Done'), findsOneWidget);
+    expect(find.textContaining('1 of 3 sets done'), findsOneWidget);
+    expect(find.byKey(const Key('swap-1')), findsNothing); // done: nothing to change
+    expect(find.text('Change'), findsNWidgets(day.exercises.length - 1));
+
+    await tester.tap(find.byKey(const Key('startOverButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue Workout'), findsNothing);
   });
 
   testWidgets('after finishing today: streak and totals update and the next day is offered', (tester) async {
     final day = today().day;
     await pumpTall(tester);
     await exercises.completeMonthlyDay(day.day);
-    await exercises.addWorkout(
+    await exercises.saveWorkout(
       SavedWorkout(
         workoutId: 'a',
         planDay: day.day,
@@ -134,6 +155,7 @@ void main() {
 
     expect(find.text('DONE FOR TODAY · NEXT UP'), findsOneWidget);
     expect(find.text('Do the Next Day'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stat-exercises')), matching: find.text('4')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stat-streak')), matching: find.text('1')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stat-minutes')), matching: find.text('14')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stat-kcal')), matching: find.text('≈ 90')), findsOneWidget);

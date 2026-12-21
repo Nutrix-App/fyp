@@ -60,7 +60,8 @@ void main() {
     expect(find.text('04:00 PM'), findsOneWidget);
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('07:30 PM'), findsOneWidget);
-    expect(find.text('Smart Tracking'), findsOneWidget);
+    expect(find.text('Tap a time to set your own.'), findsOneWidget);
+    expect(find.text('Smart Tracking'), findsNothing);
 
     expect(switchValues(tester), [false, false, false, false, false]);
     expect(tester.getTopLeft(find.text('Lunch')).dy, lessThan(tester.getTopLeft(find.text('Snack')).dy));
@@ -263,6 +264,66 @@ void main() {
     testWidgets('says when only meal reminders are off', (tester) async {
       await pumpAndOpen(tester, loadedWith(const NotificationSettings(mealReminders: false)));
       expect(find.text('Meal reminders are turned off, so your meal reminders will not ring.'), findsOneWidget);
+    });
+  });
+
+  group('changing a reminder time', () {
+    Future<RemindersProvider> open(WidgetTester tester, TimeOfDay? picked, FakeReminderService server) async {
+      final reminders = RemindersProvider(
+        service: server,
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        notifications: FakeReminderNotifications(),
+      );
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => HistoryProvider()),
+            ChangeNotifierProvider(create: (_) => ProfileProvider()),
+            ChangeNotifierProvider.value(value: reminders),
+          ],
+          child: MaterialApp(home: RemindersScreen(timePicker: (_, _) async => picked)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return reminders;
+    }
+
+    testWidgets('tapping a time saves the new one and keeps the list in order', (tester) async {
+      final server = FakeReminderService();
+      final reminders = await open(tester, const TimeOfDay(hour: 22, minute: 0), server);
+      final dinner = reminders.reminders.firstWhere((r) => r.mealType == 'dinner');
+
+      await tester.tap(find.byKey(Key('reminder-time-${dinner.id}')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('10:00 PM'), findsOneWidget);
+      expect(reminders.reminders.last.mealType, 'dinner');
+      expect(server.saved.firstWhere((r) => r.id == dinner.id).hour, 22);
+    });
+
+    testWidgets('a failed save keeps the old time and says so', (tester) async {
+      final server = FakeReminderService();
+      final reminders = await open(tester, const TimeOfDay(hour: 22, minute: 0), server);
+      server.failWrites = true;
+      final dinner = reminders.reminders.firstWhere((r) => r.mealType == 'dinner');
+
+      await tester.tap(find.byKey(Key('reminder-time-${dinner.id}')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('07:30 PM'), findsOneWidget);
+      expect(find.text(reminderSaveFailedMessage), findsOneWidget);
+    });
+
+    testWidgets('cancelling the picker changes nothing', (tester) async {
+      final server = FakeReminderService();
+      final reminders = await open(tester, null, server);
+      await tester.tap(find.byKey(Key('reminder-time-${reminders.reminders.first.id}')));
+      await tester.pumpAndSettle();
+      expect(server.writes, 0);
     });
   });
 }

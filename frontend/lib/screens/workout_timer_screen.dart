@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/exercise_data.dart';
+import '../data/exercise_motion.dart';
 import '../providers/workout_session_provider.dart';
 import '../theme/app_colors.dart';
 import '../utils/monthly_plan.dart';
+import '../widgets/workout_actions.dart';
+import '../widgets/exercise_animation.dart';
 
 /// Section 4, part 2 — the active-workout timer screen: circular countdown,
 /// current set/exercise, rotating motivational text, and rest/pause
@@ -22,21 +25,15 @@ class WorkoutTimerScreen extends StatefulWidget {
     required this.queue,
     required this.level,
     this.sessionProvider,
-    this.onComplete,
-    this.onFeedback,
+    this.run,
   });
 
   final List<Exercise> queue;
   final String level;
   final WorkoutSessionProvider? sessionProvider;
 
-  /// Called once, only when the whole session finishes (not when the user
-  /// closes the timer early), with the seconds it ran — the workout is saved
-  /// and a plan day marked done here.
-  final ValueChanged<int>? onComplete;
-
-  /// Set for a plan workout: the finish screen then asks how it was.
-  final ValueChanged<WorkoutFeedback>? onFeedback;
+  /// Saves what gets done; without it the timer only times.
+  final WorkoutRun? run;
 
   @override
   State<WorkoutTimerScreen> createState() => _WorkoutTimerScreenState();
@@ -46,26 +43,33 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
   late final WorkoutSessionProvider _session = widget.sessionProvider ?? WorkoutSessionProvider();
   Timer? _timer;
   bool _completionReported = false;
+  int _reportedSets = 0;
 
-  void _reportCompletion() {
-    if (_completionReported || _session.phase != WorkoutPhase.complete) return;
-    _completionReported = true;
-    _timer?.cancel();
-    widget.onComplete?.call(_session.elapsedSeconds);
+  /// Saves after every set, and once when everything is done.
+  void _onSessionChanged() {
+    if (_completionReported) return;
+    if (_session.phase == WorkoutPhase.complete) {
+      _completionReported = true;
+      _timer?.cancel();
+      widget.run?.onComplete(_session.progress);
+    } else if (_session.newSets != _reportedSets) {
+      _reportedSets = _session.newSets;
+      widget.run?.onProgress(_session.progress);
+    }
   }
 
   @override
   void initState() {
     super.initState();
-    _session.addListener(_reportCompletion);
-    _session.start(exercises: widget.queue, level: widget.level);
+    _session.addListener(_onSessionChanged);
+    _session.start(exercises: widget.queue, level: widget.level, doneSets: widget.run?.doneSets ?? const {});
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _session.tick());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _session.removeListener(_reportCompletion);
+    _session.removeListener(_onSessionChanged);
     if (widget.sessionProvider == null) _session.dispose();
     super.dispose();
   }
@@ -77,9 +81,15 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
       child: Consumer<WorkoutSessionProvider>(
         builder: (context, session, _) {
           if (session.phase == WorkoutPhase.complete) {
-            return _CompleteScreen(onFeedback: widget.onFeedback, onDone: () => Navigator.of(context).pop());
+            return _CompleteScreen(onFeedback: widget.run?.onFeedback, onDone: () => Navigator.of(context).pop());
           }
-          return _ActiveTimer(session: session);
+          return PopScope(
+            // Closing early: keep the time spent on the sets done.
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop && !_completionReported && session.newSets > 0) widget.run?.onProgress(session.progress);
+            },
+            child: _ActiveTimer(session: session),
+          );
         },
       ),
     );
@@ -99,6 +109,7 @@ class _ActiveTimer extends StatelessWidget {
     final total = session.currentIntervalSeconds;
     final progress = total > 0 ? 1 - (session.remainingSeconds / total) : 0.0;
     final isWorking = session.phase == WorkoutPhase.working;
+    final shown = session.upNext ?? exercise;
     final repsTarget = exercise != null && exercise.duration.contains('reps') ? exercise.duration : null;
     final messageIndex = total > 0
         ? ((total - session.remainingSeconds) ~/ 4) % motivationalMessages.length
@@ -116,67 +127,86 @@ class _ActiveTimer extends StatelessWidget {
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
-            const Spacer(),
-            Text(
-              isReady ? 'Get Ready' : (isResting ? 'Rest' : (exercise?.name ?? '')),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            if (!isReady)
-              Text(
-                'Set ${session.currentSet}/${session.totalSetsCount} · Exercise ${session.exerciseIndex + 1}/${session.queue.length}',
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
-              ),
-            if (isWorking && repsTarget != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Target: $repsTarget',
-                style: const TextStyle(color: AppColors.primaryOnDark, fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-            ],
-            const SizedBox(height: 32),
-            SizedBox(
-              width: 220,
-              height: 220,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: 220,
-                    height: 220,
-                    child: CircularProgressIndicator(
-                      value: progress.clamp(0, 1),
-                      strokeWidth: 10,
-                      backgroundColor: Colors.white12,
-                      valueColor: AlwaysStoppedAnimation(
-                        isResting ? AppColors.info : AppColors.primaryOnDark,
+            // Shrinks on small phones instead of overflowing.
+            Expanded(
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: 360,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                    Text(
+                      isReady ? 'Get Ready' : (isResting ? 'Rest' : (exercise?.name ?? '')),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    if (!isReady)
+                      Text(
+                        'Set ${session.currentSet}/${session.totalSetsCount} · Exercise ${session.exerciseIndex + 1}/${session.queue.length}',
+                        style: const TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                    if (isWorking) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        repsTarget != null ? 'Target: $repsTarget' : 'Keep going until the timer ends',
+                        style: const TextStyle(color: AppColors.primaryOnDark, fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                    // While resting, the animation is of what comes next.
+                    if (motionSlug(shown?.name ?? '') case final slug?) ...[
+                      const SizedBox(height: 14),
+                      ExerciseAnimation(slug: slug, figure: motionFigureOf(context), size: 170),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: 190,
+                      height: 190,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            width: 190,
+                            height: 190,
+                            child: CircularProgressIndicator(
+                              value: progress.clamp(0, 1),
+                              strokeWidth: 10,
+                              backgroundColor: Colors.white12,
+                              valueColor: AlwaysStoppedAnimation(
+                                isResting ? AppColors.info : AppColors.primaryOnDark,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${session.remainingSeconds}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 56,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Text(
-                    '${session.remainingSeconds}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 56,
-                      fontWeight: FontWeight.w800,
+                    const SizedBox(height: 18),
+                    if (!isReady && !isResting)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          motivationalMessages[messageIndex],
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 32),
-            if (!isReady && !isResting)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Text(
-                  motivationalMessages[messageIndex],
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w600),
                 ),
               ),
-            const Spacer(),
-            if (isWorking && repsTarget != null)
+            ),
+            if (isWorking)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
                 child: SizedBox(

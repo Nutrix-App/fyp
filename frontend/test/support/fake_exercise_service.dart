@@ -40,5 +40,8 @@ class FakeExerciseService extends ExerciseService {
 
   @override
   Future<SavedExerciseProgress> addWorkout({required String token, required SavedWorkout workout}) async =>
-      _write(token, (s) => SavedExerciseProgress(monthlyPlan: s.monthlyPlan, workouts: [...s.workouts, workout]));
+      _write(token, (s) => SavedExerciseProgress(
+        monthlyPlan: s.monthlyPlan,
+        workouts: [...s.workouts.where((w) => w.workoutId != workout.workoutId), workout],
+      ));
 }

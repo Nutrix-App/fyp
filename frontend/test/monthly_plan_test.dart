@@ -182,6 +182,42 @@ void main() {
     });
   });
 
+  group('swapOptions', () {
+    List<Exercise> options(PlanDay d, int i, PlanLevel l, {int age = 28, double bmi = 22, List<Exercise>? pool}) =>
+        swapOptions(day: d, index: i, level: l, age: age, bmi: bmi, pool: pool);
+
+    test('only offers exercises of the same body part, never another muscle group', () {
+      for (final l in PlanLevel.values) {
+        for (final d in plan(l).where((d) => !d.isRest)) {
+          for (var i = 0; i < d.exercises.length; i++) {
+            for (final o in options(d, i, l)) {
+              expect(swapGroup(o), swapGroup(d.exercises[i]), reason: '${l.label} day ${d.day}: ${o.name}');
+              expect(d.exercises, isNot(contains(o)));
+              expect(isStretch(o), isFalse);
+            }
+          }
+        }
+      }
+    });
+
+    test('exercises that work the same muscles come first', () {
+      final d = plan(PlanLevel.moderate).firstWhere((d) => !d.isRest);
+      final current = d.exercises.first;
+      int shared(Exercise e) => e.musclesWorked.where(current.musclesWorked.contains).length;
+      final o = options(d, 0, PlanLevel.moderate);
+      expect(o, isNotEmpty);
+      for (var i = 1; i < o.length; i++) {
+        expect(shared(o[i - 1]), greaterThanOrEqualTo(shared(o[i])));
+      }
+    });
+
+    test('is empty, not another body part, when no other safe one is left', () {
+      final d = plan(PlanLevel.moderate).firstWhere((d) => !d.isRest);
+      final onlyOtherParts = allExercises.where((e) => swapGroup(e) != swapGroup(d.exercises.first)).toList();
+      expect(options(d, 0, PlanLevel.moderate, pool: onlyOtherParts), isEmpty);
+    });
+  });
+
   group('estimates', () {
     test('minutes follow the timer: exercises x 3 sets x (work + rest)', () {
       expect(estimatedMinutes(PlanLevel.moderate, 5), 15); // 5*3*(40+20)=900s

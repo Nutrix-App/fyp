@@ -47,11 +47,11 @@ class MealReminder {
   /// e.g. "08:30 AM".
   String get timeLabel => formatReminderTime(hour, minute);
 
-  MealReminder copyWith({String? id, bool? enabled}) => MealReminder(
+  MealReminder copyWith({String? id, bool? enabled, int? hour, int? minute}) => MealReminder(
     id: id ?? this.id,
     mealType: mealType,
-    hour: hour,
-    minute: minute,
+    hour: hour ?? this.hour,
+    minute: minute ?? this.minute,
     enabled: enabled ?? this.enabled,
   );
 }

@@ -34,10 +34,8 @@ Future<void> showSwapExerciseSheet(BuildContext context, {required PlanDay day, 
             const SizedBox(height: 4),
             Text(
               options.isEmpty
-                  ? 'There is no other safe exercise at your level.'
-                  : options.first.bodyPart == current.bodyPart
-                  ? 'Same body part, suited to you.'
-                  : 'No other one for this body part, so here are other safe exercises.',
+                  ? 'There is no other safe ${current.bodyPart} exercise for you today.'
+                  : 'Same muscle group, suited to you. The closest match is first.',
               style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(sheetContext)),
             ),
             const SizedBox(height: 14),

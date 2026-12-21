@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../data/exercise_data.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../utils/monthly_plan.dart';
+import '../providers/workout_session_provider.dart';
+import '../utils/exercise_personalization.dart';
+import '../widgets/workout_actions.dart';
+import '../data/exercise_motion.dart';
+import '../widgets/exercise_animation.dart';
 import 'workout_timer_screen.dart';
 
 /// "How to do it" screen (Section 4, part 1) — shown before a workout
@@ -21,17 +25,17 @@ class ExerciseDetailScreen extends StatelessWidget {
     required this.exercise,
     required this.queue,
     required this.level,
-    this.onComplete,
-    this.onFeedback,
+    this.beginRun,
   });
 
   final Exercise exercise;
   final List<Exercise> queue;
   final String level;
 
-  /// Forwarded to [WorkoutTimerScreen.onComplete] / [WorkoutTimerScreen.onFeedback].
-  final ValueChanged<int>? onComplete;
-  final ValueChanged<WorkoutFeedback>? onFeedback;
+  /// Called when Start is tapped; what it returns saves the workout.
+  final WorkoutRun Function()? beginRun;
+
+  bool get _isReps => exercise.duration.contains('reps');
 
   /// The whole queue, beginning with the exercise on screen and wrapping
   /// round, so opening the third one does not start the first.
@@ -60,13 +64,20 @@ class ExerciseDetailScreen extends StatelessWidget {
                   Text(exercise.name, style: AppTextStyles.headingOf(context).copyWith(fontSize: 24)),
                   const SizedBox(height: 4),
                   Text(
-                    '${exercise.duration} · ${levelLabels[exercise.level]}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.accentOf(context),
-                    ),
+                    _isReps
+                        ? '${WorkoutSessionProvider.totalSets} sets of ${exercise.duration} · ${levelLabels[exercise.level]}'
+                        : '${WorkoutSessionProvider.totalSets} sets × ${workoutTimingForLevel(level).workSeconds}s · ${levelLabels[exercise.level]}',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.accentOf(context)),
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _isReps ? 'Count your reps, then tap Done Set.' : 'A timed exercise: keep going until the timer ends.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+                  ),
+                  if (motionSlug(exercise.name) case final slug?) ...[
+                    const SizedBox(height: 16),
+                    _MotionCard(slug: slug),
+                  ],
                   const SizedBox(height: 20),
                   _SectionLabel('HOW TO DO IT'),
                   const SizedBox(height: 10),
@@ -116,8 +127,7 @@ class ExerciseDetailScreen extends StatelessWidget {
                       builder: (_) => WorkoutTimerScreen(
                         queue: _queueFromHere,
                         level: level,
-                        onComplete: onComplete,
-                        onFeedback: onFeedback,
+                        run: beginRun?.call(),
                       ),
                     ),
                   ),
@@ -203,6 +213,65 @@ class _BulletLine extends StatelessWidget {
               text,
               style: TextStyle(fontSize: 13.5, height: 1.4, color: AppColors.textSecondaryOf(context)),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The moving picture, what differs from the instructions, and the credit.
+class _MotionCard extends StatefulWidget {
+  const _MotionCard({required this.slug});
+
+  final String slug;
+
+  @override
+  State<_MotionCard> createState() => _MotionCardState();
+}
+
+class _MotionCardState extends State<_MotionCard> {
+  MotionView _view = MotionView.side;
+
+  /// Set when the user picks a figure; until then the one for their profile.
+  MotionFigure? _pickedFigure;
+
+  @override
+  Widget build(BuildContext context) {
+    final figure = _pickedFigure ?? motionFigureOf(context);
+    return Container(
+      key: const Key('exercise-motion'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      decoration: BoxDecoration(
+        color: AppColors.cardOf(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.borderOf(context)),
+      ),
+      child: Column(
+        children: [
+          ExerciseAnimation(slug: widget.slug, figure: figure, view: _view, size: 260),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final v in MotionView.values)
+                ChoiceChip(
+                  key: Key('motion-view-${v.name}'),
+                  label: Text(v == MotionView.side ? 'Side view' : 'Front view'),
+                  selected: _view == v,
+                  onSelected: (_) => setState(() => _view = v),
+                ),
+              for (final f in MotionFigure.values)
+                ChoiceChip(
+                  key: Key('motion-figure-${f.name}'),
+                  label: Text(f == MotionFigure.female ? 'Female' : 'Male'),
+                  selected: figure == f,
+                  onSelected: (_) => setState(() => _pickedFigure = f),
+                ),
+            ],
           ),
         ],
       ),

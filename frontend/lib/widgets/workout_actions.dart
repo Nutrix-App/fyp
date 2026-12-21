@@ -4,70 +4,91 @@ import 'package:provider/provider.dart';
 import '../models/saved_exercise_progress.dart';
 import '../providers/exercise_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/workout_session_provider.dart';
 import '../utils/monthly_plan.dart';
+import '../utils/pkt_date.dart';
 import 'exercise_save_feedback.dart';
 
-/// What happens when a workout is finished: it is saved to the history and,
-/// for a plan day, the day is marked done and the user can rate it.
+/// What the timer needs to save one run of a workout: where to continue from
+/// and what to call as sets are done.
+class WorkoutRun {
+  const WorkoutRun({this.doneSets = const {}, required this.onProgress, required this.onComplete, this.onFeedback});
+
+  /// Sets already done, by exercise id.
+  final Map<String, int> doneSets;
+
+  /// After each set, and when the timer is closed early.
+  final ValueChanged<SessionProgress> onProgress;
+
+  /// Once, when everything is done.
+  final ValueChanged<SessionProgress> onComplete;
+
+  /// Only plan workouts are rated.
+  final ValueChanged<WorkoutFeedback>? onFeedback;
+}
+
+/// Starts saving a run of a workout. Call it when the timer is opened.
 ///
-/// Build it when the workout is opened and pass [onComplete] / [onFeedback]
-/// to the timer.
-class WorkoutActions {
-  WorkoutActions._(this._exercises, this._messenger, this._weightKg, this._title, this._count, this._level, this.planDay);
+/// Every finished set goes into the history straight away (time, calories,
+/// exercises done). For a plan day ([planDay]) the sets are also remembered,
+/// so closing the timer and starting again continues where it stopped; when
+/// all are done the day is marked done. A plan day has one history entry per
+/// date; practice from the library gets its own each time.
+WorkoutRun beginWorkout(BuildContext context, {required String title, required String level, int? planDay}) {
+  final exercises = context.read<ExerciseProvider>();
+  final messenger = ScaffoldMessenger.of(context);
+  final weightKg = context.read<ProfileProvider>().profile.weightKg;
+  final now = DateTime.now();
+  final id = planDay == null
+      ? 'practice-${now.microsecondsSinceEpoch}'
+      : 'plan-$planDay-${pktDayKey(now).millisecondsSinceEpoch}';
+  // What this entry already held before this run.
+  final before = exercises.workouts.where((w) => w.workoutId == id).firstOrNull;
 
-  factory WorkoutActions.of(
-    BuildContext context, {
-    required String title,
-    required int exerciseCount,
-    required String level,
-    int? planDay,
-  }) => WorkoutActions._(
-    context.read<ExerciseProvider>(),
-    ScaffoldMessenger.of(context),
-    context.read<ProfileProvider>().profile.weightKg,
-    title,
-    exerciseCount,
-    level,
-    planDay,
-  );
-
-  final ExerciseProvider _exercises;
-  final ScaffoldMessengerState _messenger;
-  final double _weightKg;
-  final String _title;
-  final int _count;
-  final String _level;
-
-  /// Null for practice from the library.
-  final int? planDay;
-
-  void _warnIfNotSaved(Future<bool> saving) {
+  void warnIfNotSaved(Future<bool> saving) {
     saving.then((saved) {
-      if (saved || !_messenger.mounted) return;
-      _messenger
+      if (saved || !messenger.mounted) return;
+      messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text(exerciseSaveFailedMessage)));
     });
   }
 
-  void onComplete(int seconds) {
+  void record(SessionProgress done, {required bool complete}) {
+    final setsDone = (before?.setsDone ?? 0) + done.newSets;
+    if (setsDone == 0) return; // nothing done, nothing to remember
+    final seconds = (before?.seconds ?? 0) + done.seconds;
     final minutes = (seconds / 60).ceil().clamp(1, 240);
-    _warnIfNotSaved(
-      _exercises.finishWorkout(
+    warnIfNotSaved(
+      exercises.saveWorkout(
         SavedWorkout(
-          workoutId: DateTime.now().microsecondsSinceEpoch.toString(),
+          workoutId: id,
           planDay: planDay,
-          title: _title,
+          title: title,
           minutes: minutes,
-          kcal: estimatedKcal(planLevelFor(_level), minutes, _weightKg),
-          exerciseCount: _count,
+          kcal: estimatedKcal(planLevelFor(level), minutes, weightKg),
+          exerciseCount: (before?.exerciseCount ?? 0) + done.newExercises,
+          setsDone: setsDone,
+          seconds: seconds,
+          complete: complete || (before?.complete ?? false),
           completedAt: DateTime.now().toUtc(),
         ),
       ),
     );
   }
 
-  /// Only plan workouts are rated.
-  ValueChanged<WorkoutFeedback>? get onFeedback =>
-      planDay == null ? null : (feedback) => _warnIfNotSaved(_exercises.giveFeedback(feedback));
+  return WorkoutRun(
+    doneSets: planDay == null ? const {} : exercises.setsDoneOn(planDay),
+    onProgress: (done) {
+      record(done, complete: false);
+      if (planDay != null && !exercises.monthlyCompleted.contains(planDay)) {
+        warnIfNotSaved(exercises.savePartialDay(planDay, done.sets));
+      }
+    },
+    onComplete: (done) {
+      record(done, complete: true);
+      if (planDay != null) warnIfNotSaved(exercises.completeMonthlyDay(planDay));
+    },
+    onFeedback: planDay == null ? null : (feedback) => warnIfNotSaved(exercises.giveFeedback(feedback)),
+  );
 }

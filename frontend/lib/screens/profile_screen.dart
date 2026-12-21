@@ -22,6 +22,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/birthday.dart';
 import '../utils/health_metrics.dart';
+import '../utils/monthly_plan.dart';
 import '../utils/units.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
@@ -37,6 +38,7 @@ import '../widgets/log_choice_sheet.dart';
 import 'login_screen.dart';
 import 'exercise_screen.dart';
 import 'help_support_screen.dart';
+import 'monthly_plan_screen.dart';
 import 'notification_settings_screen.dart';
 import 'reminders_screen.dart';
 import 'signup_screen.dart';
@@ -76,12 +78,6 @@ class ProfileScreen extends StatelessWidget {
         transitionsBuilder: (_, animation, __, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
-    );
-  }
-
-  void _comingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature coming soon')),
     );
   }
 
@@ -493,47 +489,11 @@ class ProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               _BmiCard(heightCm: profile.heightCm, weightKg: profile.weightKg),
-              const SizedBox(height: 20),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: AppColors.cardOf(context),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Health Profile',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimaryOf(context),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => _comingSoon(context, 'Adding health conditions'),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add Condition'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textPrimaryOf(context),
-                        side: BorderSide(color: AppColors.borderOf(context)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                      ),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 14),
+              _ExerciseLevelCard(
+                onTap: () => _push(context, MonthlyPlanScreen(mealService: mealService, tokenStorage: tokenStorage)),
               ),
+              const SizedBox(height: 20),
               const SizedBox(height: 24),
               Text(
                 'PREFERENCES & ACCOUNT',
@@ -694,6 +654,64 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 64), // clears the FAB/nav bar
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The 30-day plan's level: suggested from the body stats, or the user's
+/// own choice (saved on the account). Tap to see the plan and change it.
+class _ExerciseLevelCard extends StatelessWidget {
+  const _ExerciseLevelCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<ProfileProvider>().profile;
+    final exercises = context.watch<ExerciseProvider>();
+    final level = exercises.planFor(profile).level;
+    return InkWell(
+      key: const Key('exercise-level-card'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: AppColors.cardOf(context),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4)),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.fitness_center_rounded, color: AppColors.accentOf(context)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Exercise Level',
+                    style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(context)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    level.label,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                  ),
+                  Text(
+                    exercises.chosenLevel == null ? 'Suggested for you' : 'Chosen by you',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+                  ),
+                ],
+              ),
+            ),
+            const SettingsChevron(),
+          ],
         ),
       ),
     );

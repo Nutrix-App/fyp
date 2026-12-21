@@ -86,6 +86,20 @@ class FakeReminderService extends ReminderService {
   }
 
   @override
+  Future<List<MealReminder>> setTime({
+    required String token,
+    required String id,
+    required int hour,
+    required int minute,
+  }) async {
+    _write(token);
+    final i = _list.indexWhere((r) => r.id == id);
+    if (i < 0) throw const AuthException('Reminder not found', statusCode: 404);
+    _list[i] = _list[i].copyWith(hour: hour, minute: minute);
+    return _sorted();
+  }
+
+  @override
   Future<List<MealReminder>> deleteReminder({required String token, required String id}) async {
     _write(token);
     final before = _list.length;

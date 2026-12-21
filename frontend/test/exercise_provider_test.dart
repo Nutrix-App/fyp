@@ -15,13 +15,15 @@ void main() {
   // 12:00 in Pakistan.
   DateTime noon(int day) => DateTime.utc(2026, 12, day, 7);
 
-  SavedWorkout workout(String id, DateTime at, {int? planDay, int minutes = 10, int kcal = 50}) => SavedWorkout(
+  SavedWorkout workout(String id, DateTime at, {int? planDay, int minutes = 10, int kcal = 50, bool complete = true}) =>
+      SavedWorkout(
     workoutId: id,
     planDay: planDay,
     title: 'W$id',
     minutes: minutes,
     kcal: kcal,
     exerciseCount: 4,
+    complete: complete,
     completedAt: at,
   );
 
@@ -60,23 +62,41 @@ void main() {
   });
 
   group('workout history', () {
-    test('totals, and finishing a plan workout marks its day', () async {
+    test('totals, and saving the same entry again replaces it', () async {
       final provider = ExerciseProvider();
-      await provider.finishWorkout(workout('a', noon(10), planDay: 1, minutes: 12, kcal: 80));
-      await provider.finishWorkout(workout('b', noon(11), minutes: 5, kcal: 20));
+      await provider.saveWorkout(workout('a', noon(10), planDay: 1, minutes: 4, kcal: 30, complete: false));
+      await provider.saveWorkout(workout('a', noon(10), planDay: 1, minutes: 12, kcal: 80));
+      await provider.saveWorkout(workout('b', noon(11), minutes: 5, kcal: 20));
 
       expect(provider.workouts.map((w) => w.workoutId), ['a', 'b']);
-      expect(provider.monthlyCompleted, {1});
       expect(provider.totalMinutes, 17);
       expect(provider.totalKcal, 100);
+      expect(provider.totalExercises, 8);
+    });
+
+    test('a half-done day is remembered until the day is completed', () async {
+      final provider = ExerciseProvider();
+      await provider.savePartialDay(2, {'crunches': 3, 'dead_bug': 1});
+      expect(provider.setsDoneOn(2), {'crunches': 3, 'dead_bug': 1});
+      expect(provider.setsDoneOn(3), isEmpty);
+
+      await provider.completeMonthlyDay(2);
+      expect(provider.setsDoneOn(2), isEmpty);
+
+      await provider.savePartialDay(3, {'crunches': 1});
+      await provider.startDayOver();
+      expect(provider.setsDoneOn(3), isEmpty);
     });
 
     test('done today means a plan workout on the Pakistani date', () async {
       final provider = ExerciseProvider();
-      await provider.addWorkout(workout('practice', noon(16)));
+      await provider.saveWorkout(workout('practice', noon(16)));
       expect(provider.planWorkoutDoneToday(now: noon(16)), isFalse);
       // 20:30 UTC on the 15th is already the 16th in Pakistan.
-      await provider.addWorkout(workout('a', DateTime.utc(2026, 12, 15, 20, 30), planDay: 1));
+      // half done does not count as done
+      await provider.saveWorkout(workout('half', noon(16), planDay: 1, complete: false));
+      expect(provider.planWorkoutDoneToday(now: noon(16)), isFalse);
+      await provider.saveWorkout(workout('a', DateTime.utc(2026, 12, 15, 20, 30), planDay: 1));
       expect(provider.planWorkoutDoneToday(now: noon(16)), isTrue);
       expect(provider.planWorkoutDoneToday(now: noon(17)), isFalse);
     });
@@ -85,7 +105,7 @@ void main() {
       final provider = ExerciseProvider();
       expect(provider.streak(now: noon(16)), 0);
       for (final day in [1, 9, 12, 14, 14]) {
-        await provider.addWorkout(workout('$day-${provider.workouts.length}', noon(day)));
+        await provider.saveWorkout(workout('$day-${provider.workouts.length}', noon(day)));
       }
       // 9, 12, 14 are in a row; 1 -> 9 is a break. Two workouts on the 14th count once.
       expect(provider.streak(now: noon(14)), 3);
@@ -109,7 +129,9 @@ void main() {
       final a = synced();
       expect(await a.chooseMonthlyLevel(PlanLevel.heavy), isTrue);
       expect(await a.swapExercise(day: 3, originalId: 'crunches', toId: 'dead_bug'), isTrue);
-      expect(await a.finishWorkout(workout('a', noon(10), planDay: 1)), isTrue);
+      expect(await a.saveWorkout(workout('a', noon(10), planDay: 1)), isTrue);
+      expect(await a.completeMonthlyDay(1), isTrue);
+      expect(await a.savePartialDay(2, {'crunches': 2}), isTrue);
       expect(await a.giveFeedback(WorkoutFeedback.easy), isTrue);
       expect(server.tokensSeen.toSet(), {'token-1'});
 
@@ -120,6 +142,7 @@ void main() {
       expect(b.chosenLevel, PlanLevel.heavy);
       expect(b.swaps, {'3:crunches': 'dead_bug'});
       expect(b.monthlyCompleted, {1});
+      expect(b.setsDoneOn(2), {'crunches': 2}); // continue after logging in again
       expect(b.effort, 1);
       expect(b.workouts.single.workoutId, 'a');
     });
@@ -129,8 +152,10 @@ void main() {
       await a.completeMonthlyDay(1);
       server.failWrites = true;
 
-      expect(await a.finishWorkout(workout('b', noon(10), planDay: 2)), isFalse);
+      expect(await a.saveWorkout(workout('b', noon(10), planDay: 2)), isFalse);
       expect(a.workouts, isEmpty);
+      expect(await a.savePartialDay(2, {'crunches': 1}), isFalse);
+      expect(a.setsDoneOn(2), isEmpty);
       expect(a.monthlyCompleted, {1});
 
       expect(await a.giveFeedback(WorkoutFeedback.hard), isFalse);

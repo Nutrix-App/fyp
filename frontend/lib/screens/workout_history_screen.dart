@@ -26,7 +26,7 @@ class WorkoutHistoryScreen extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(32),
                   child: Text(
-                    'No workouts yet. Finish one and it will show here.',
+                    'No workouts yet. Finish a set and it will show here.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textSecondaryOf(context)),
                   ),
@@ -48,7 +48,9 @@ class WorkoutHistoryScreen extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          w.planDay == null ? Icons.sports_gymnastics_rounded : Icons.check_circle_rounded,
+                          w.planDay == null
+                              ? Icons.sports_gymnastics_rounded
+                              : (w.complete ? Icons.check_circle_rounded : Icons.timelapse_rounded),
                           color: AppColors.accentOf(context),
                         ),
                         const SizedBox(width: 12),
@@ -66,7 +68,11 @@ class WorkoutHistoryScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${pktFullDateLabel(pktDayKey(w.completedAt))} · ${w.minutes} min · ≈ ${w.kcal} kcal',
+                                '${pktFullDateLabel(pktDayKey(w.completedAt))} · '
+                                '${w.exerciseCount} exercise${w.exerciseCount == 1 ? '' : 's'}'
+                                '${w.setsDone > 0 ? ', ${w.setsDone} sets' : ''} · '
+                                '${w.minutes} min · ≈ ${w.kcal} kcal'
+                                '${w.complete ? '' : ' · not finished'}',
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
                               ),
                             ],

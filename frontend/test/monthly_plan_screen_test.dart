@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:nutrix/widgets/workout_actions.dart';
 import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
@@ -180,7 +181,7 @@ void main() {
       var calls = 0;
       await tester.pumpWidget(
         MaterialApp(
-          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, onComplete: (_) => calls++),
+          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, run: WorkoutRun(onProgress: (_) {}, onComplete: (_) => calls++)),
         ),
       );
       for (var i = 0; i < 1000 && session.phase != WorkoutPhase.complete; i++) {
@@ -200,7 +201,7 @@ void main() {
       var calls = 0;
       await tester.pumpWidget(
         MaterialApp(
-          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, onComplete: (_) => calls++),
+          home: WorkoutTimerScreen(queue: [ex()], level: 'beginner', sessionProvider: session, run: WorkoutRun(onProgress: (_) {}, onComplete: (_) => calls++)),
         ),
       );
       for (var i = 0; i < 10; i++) {

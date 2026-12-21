@@ -261,9 +261,9 @@ List<Exercise> _applySwaps(
 }
 
 /// Exercises that can replace number [index] of [day]: safe for this user,
-/// at most one level away and not already in the day. Those for the same
-/// body part; if the day already uses them all, other body parts. Closest
-/// level first.
+/// at most one level away and not already in the day. Only exercises of the
+/// same muscle group (see [swapGroup]), never another one, so the list can be
+/// empty. Those working the same muscles come first, then the closest level.
 List<Exercise> swapOptions({
   required PlanDay day,
   required int index,
@@ -276,21 +276,29 @@ List<Exercise> swapOptions({
   final target = kLevels.indexOf(level.exerciseLevel);
   final lowImpactOnly = needsLowImpact(level: level, age: age, bmi: bmi);
   int distance(Exercise e) => (kLevels.indexOf(e.level) - target).abs();
-  final safe =
-      (pool ?? allExercises)
-          .where(
-            (e) =>
-                !isStretch(e) &&
-                !day.exercises.contains(e) &&
-                e.suitableForAge(age) &&
-                (!lowImpactOnly || e.lowImpact) &&
-                distance(e) <= 1,
-          )
-          .toList()
-        ..sort((a, b) => distance(a) != distance(b) ? distance(a) - distance(b) : a.name.compareTo(b.name));
-  final samePart = safe.where((e) => e.bodyPart == current.bodyPart).toList();
-  return samePart.isNotEmpty ? samePart : safe;
+  int sharedMuscles(Exercise e) => e.musclesWorked.where(current.musclesWorked.contains).length;
+  return (pool ?? allExercises)
+      .where(
+        (e) =>
+            swapGroup(e) == swapGroup(current) &&
+            !isStretch(e) &&
+            !day.exercises.contains(e) &&
+            e.suitableForAge(age) &&
+            (!lowImpactOnly || e.lowImpact) &&
+            distance(e) <= 1,
+      )
+      .toList()
+    ..sort((a, b) {
+      if (sharedMuscles(a) != sharedMuscles(b)) return sharedMuscles(b) - sharedMuscles(a);
+      if (distance(a) != distance(b)) return distance(a) - distance(b);
+      return a.name.compareTo(b.name);
+    });
 }
+
+/// The muscle group an exercise can be swapped within. Full Body and Cardio
+/// are one group: both work the whole body (burpees, bear crawls, jumping
+/// jacks), and between them they have too few exercises to swap otherwise.
+String swapGroup(Exercise e) => e.bodyPart == 'cardio' ? 'full_body' : e.bodyPart;
 
 /// Stretch/mobility moves (Cat-Cow, Child's Pose, stretch flows). They
 /// belong on rest days as recovery, not as the main work of a workout day.

@@ -170,4 +170,12 @@ void main() {
     expect(find.byType(SupportMessageScreen), findsOneWidget);
     expect(find.text('The scan button does nothing.'), findsOneWidget);
   });
+
+  testWidgets('Credits opens the animation licence', (tester) async {
+    await pumpHelp(tester);
+    await tester.tap(find.byKey(const Key('credits-row')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CC BY 4.0'), findsWidgets);
+    expect(find.textContaining('MakeHuman'), findsOneWidget);
+  });
 }

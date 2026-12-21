@@ -16,6 +16,9 @@ void main() {
     'minutes': 14,
     'kcal': 90,
     'exerciseCount': 4,
+    'setsDone': 12,
+    'seconds': 840,
+    'complete': true,
     'completedAt': '2026-12-16T10:00:00.000Z',
   };
   const planJson = {
@@ -26,6 +29,12 @@ void main() {
     'swaps': [
       {'day': 2, 'from': 'crunches', 'to': 'dead_bug'},
     ],
+    'partial': {
+      'day': 3,
+      'sets': [
+        {'id': 'crunches', 'done': 2},
+      ],
+    },
   };
   const progressJson = {
     'monthlyPlan': planJson,

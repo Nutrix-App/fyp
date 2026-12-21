@@ -31,11 +31,14 @@ const workout = (overrides = {}) => ({
   minutes: 14,
   kcal: 90,
   exerciseCount: 4,
+  setsDone: 12,
+  seconds: 840,
+  complete: true,
   completedAt: '2026-12-16T10:00:00.000Z',
   ...overrides,
 });
 
-const emptyPlan = { level: null, startedAt: null, completedDays: [], effort: 0, swaps: [] };
+const emptyPlan = { level: null, startedAt: null, completedDays: [], effort: 0, swaps: [], partial: null };
 
 const get = (token) => auth(request(app).get('/api/exercise/progress'), token);
 const putPlan = (token, body) => auth(request(app).put('/api/exercise/monthly-plan'), token).send(body);
@@ -74,6 +77,7 @@ describe('PUT /api/exercise/monthly-plan', () => {
       completedDays: [1, 3],
       effort: -1,
       swaps,
+      partial: null,
     });
 
     const auto = await putPlan(token, { level: null, startedAt: null, completedDays: [] });
@@ -89,14 +93,28 @@ describe('PUT /api/exercise/monthly-plan', () => {
   });
 });
 
+describe('a half-done plan workout', () => {
+  test('is remembered on the account, and cleared with null', async () => {
+    const { token } = await createUser();
+    const partial = { day: 2, sets: [{ id: 'crunches', done: 3 }, { id: 'dead_bug', done: 1 }] };
+    const saved = await putPlan(token, { partial });
+    expect(saved.body.monthlyPlan.partial).toEqual(partial);
+    expect((await get(token)).body.monthlyPlan.partial).toEqual(partial);
+    expect((await putPlan(token, {})).body.monthlyPlan.partial).toBeNull();
+    expect((await putPlan(token, { partial: { day: 40, sets: [] } })).status).toBe(400);
+    expect((await putPlan(token, { partial: { day: 1, sets: [{ id: 'x y', done: 1 }] } })).status).toBe(400);
+  });
+});
+
 describe('POST /api/exercise/workouts', () => {
-  test('adds to the history; the same workoutId is not counted twice', async () => {
+  test('adds to the history; the same workoutId replaces that entry', async () => {
     const { token } = await createUser();
     const first = await addWorkout(token, workout());
     expect(first.status).toBe(201);
     expect(first.body.workouts).toEqual([workout()]);
 
-    await addWorkout(token, workout());
+    const grown = await addWorkout(token, workout({ setsDone: 15, minutes: 17 }));
+    expect(grown.body.workouts).toEqual([workout({ setsDone: 15, minutes: 17 })]);
     const res = await addWorkout(token, workout({ workoutId: 'w2', planDay: null, title: 'Practice' }));
     expect(res.body.workouts.map((w) => [w.workoutId, w.planDay])).toEqual([
       ['w1', 1],
@@ -106,7 +124,7 @@ describe('POST /api/exercise/workouts', () => {
 
   test('validates the workout', async () => {
     const { token } = await createUser();
-    for (const bad of [{ workoutId: 'a b' }, { minutes: 0 }, { kcal: -1 }, { exerciseCount: 0 }, { title: ' ' }]) {
+    for (const bad of [{ workoutId: 'a b' }, { minutes: 0 }, { kcal: -1 }, { exerciseCount: -1 }, { setsDone: -1 }, { complete: 'no' }, { title: ' ' }]) {
       expect((await addWorkout(token, workout(bad))).status).toBe(400);
     }
     expect((await request(app).post('/api/exercise/workouts').send(workout())).status).toBe(401);

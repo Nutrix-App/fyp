@@ -59,26 +59,20 @@ class ExerciseScreen extends StatelessWidget {
     final day = today.day;
     final level = today.view.level;
 
-    WorkoutActions actions() => WorkoutActions.of(
+    WorkoutRun beginRun() => beginWorkout(
       context,
       title: 'Day ${day.day} · ${day.focus}',
-      exerciseCount: day.exercises.length,
       level: level.exerciseLevel,
       planDay: day.day,
     );
 
-    void start() {
-      final workout = actions();
-      _open(
-        context,
-        WorkoutTimerScreen(
-          queue: day.exercises,
-          level: level.exerciseLevel,
-          onComplete: workout.onComplete,
-          onFeedback: workout.onFeedback,
-        ),
-      );
-    }
+    final setsDone = exercises.setsDoneOn(day.day);
+    final halfDone = day.exercises.any((e) => (setsDone[e.id] ?? 0) > 0);
+
+    void start() => _open(
+      context,
+      WorkoutTimerScreen(queue: day.exercises, level: level.exerciseLevel, run: beginRun()),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
@@ -137,27 +131,34 @@ class ExerciseScreen extends StatelessWidget {
                 key: const Key('startTodayButton'),
                 onPressed: start,
                 icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(today.doneToday ? 'Do the Next Day' : 'Start Workout · ${today.minutes} min'),
+                label: Text(
+                  halfDone
+                      ? 'Continue Workout'
+                      : (today.doneToday ? 'Do the Next Day' : 'Start Workout · ${today.minutes} min'),
+                ),
               ),
+              if (halfDone)
+                TextButton(
+                  key: const Key('startOverButton'),
+                  onPressed: () => saveOrWarn(context, exercises.startDayOver()),
+                  child: const Text('Start this day over'),
+                ),
               const SizedBox(height: 14),
               for (var i = 0; i < day.exercises.length; i++)
                 PlanExerciseRow(
                   index: i + 1,
                   exercise: day.exercises[i],
                   workSeconds: level.timing.workSeconds,
-                  onTap: () {
-                    final workout = actions();
-                    _open(
-                      context,
-                      ExerciseDetailScreen(
-                        exercise: day.exercises[i],
-                        queue: day.exercises,
-                        level: level.exerciseLevel,
-                        onComplete: workout.onComplete,
-                        onFeedback: workout.onFeedback,
-                      ),
-                    );
-                  },
+                  setsDone: setsDone[day.exercises[i].id] ?? 0,
+                  onTap: () => _open(
+                    context,
+                    ExerciseDetailScreen(
+                      exercise: day.exercises[i],
+                      queue: day.exercises,
+                      level: level.exerciseLevel,
+                      beginRun: beginRun,
+                    ),
+                  ),
                   onSwap: () => showSwapExerciseSheet(context, day: day, index: i),
                 ),
             ],
@@ -290,7 +291,7 @@ class _Stats extends StatelessWidget {
           children: [
             _StatTile(key: const Key('stat-streak'), icon: Icons.local_fire_department_rounded, value: '$streak', label: 'Workout streak'),
             const SizedBox(width: 10),
-            _StatTile(key: const Key('stat-workouts'), icon: Icons.check_circle_rounded, value: '${exercises.workouts.length}', label: 'Workouts'),
+            _StatTile(key: const Key('stat-exercises'), icon: Icons.check_circle_rounded, value: '${exercises.totalExercises}', label: 'Exercises done'),
           ],
         ),
         const SizedBox(height: 10),

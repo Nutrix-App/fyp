@@ -6,6 +6,19 @@ import '../utils/exercise_personalization.dart';
 
 enum WorkoutPhase { idle, ready, working, resting, complete }
 
+/// What a session has done so far.
+class SessionProgress {
+  const SessionProgress({this.sets = const {}, this.newSets = 0, this.newExercises = 0, this.seconds = 0});
+
+  /// Sets done per exercise id, including ones done before this session.
+  final Map<String, int> sets;
+
+  /// Sets and whole exercises finished, and seconds run, in this session.
+  final int newSets;
+  final int newExercises;
+  final int seconds;
+}
+
 /// A pure, testable countdown-timer state machine for an active workout
 /// session (one or more exercises, each done for [totalSets] sets). The
 /// screen is responsible for calling [tick] once a second via a real
@@ -32,6 +45,9 @@ class WorkoutSessionProvider extends ChangeNotifier {
   int _remainingSeconds = 0;
   bool _paused = false;
   int _elapsedSeconds = 0;
+  final Map<String, int> _setsDone = {};
+  int _newSets = 0;
+  int _newExercises = 0;
   WorkoutPhase _phase = WorkoutPhase.idle;
 
   List<Exercise> get queue => _queue;
@@ -40,6 +56,30 @@ class WorkoutSessionProvider extends ChangeNotifier {
 
   /// Seconds the session has actually run (pauses not counted).
   int get elapsedSeconds => _elapsedSeconds;
+
+  int get newSets => _newSets;
+
+  SessionProgress get progress => SessionProgress(
+    sets: {..._setsDone},
+    newSets: _newSets,
+    newExercises: _newExercises,
+    seconds: _elapsedSeconds,
+  );
+
+  /// The first exercise from [start] on that still has sets left.
+  int? _unfinishedFrom(int start) {
+    for (var i = start; i < _queue.length; i++) {
+      if ((_setsDone[_queue[i].id] ?? 0) < totalSets) return i;
+    }
+    return null;
+  }
+
+  /// While resting after an exercise's last set: the one that comes next.
+  Exercise? get upNext {
+    if (_phase != WorkoutPhase.resting || _setIndex < totalSets - 1) return null;
+    final next = _unfinishedFrom(_exerciseIndex + 1);
+    return next == null ? null : _queue[next];
+  }
   bool get isPaused => _paused;
   int get currentSet => _setIndex + 1; // 1-based, for display
   int get totalSetsCount => totalSets;
@@ -58,20 +98,30 @@ class WorkoutSessionProvider extends ChangeNotifier {
     _ => 0,
   };
 
-  /// Starts a new session for [exercises], with per-interval timing derived
-  /// from [level] (see [workoutTimingForLevel]).
-  void start({required List<Exercise> exercises, required String level}) {
+  /// Starts a session for [exercises], with per-interval timing derived from
+  /// [level] (see [workoutTimingForLevel]). [doneSets] (by exercise id) are
+  /// sets finished earlier: the session continues after them.
+  void start({required List<Exercise> exercises, required String level, Map<String, int> doneSets = const {}}) {
     final timing = workoutTimingForLevel(level);
     _queue = exercises;
-    _exerciseIndex = 0;
-    _setIndex = 0;
+    _setsDone
+      ..clear()
+      ..addAll({
+        for (final e in exercises)
+          if ((doneSets[e.id] ?? 0) > 0) e.id: doneSets[e.id]!.clamp(0, totalSets),
+      });
+    _newSets = 0;
+    _newExercises = 0;
+    final first = _unfinishedFrom(0);
+    _exerciseIndex = first ?? 0;
+    _setIndex = first == null ? 0 : _setsDone[exercises[first].id] ?? 0;
     _workSeconds = timing.workSeconds;
     _restSeconds = timing.restSeconds;
     _paused = false;
     _elapsedSeconds = 0;
-    _phase = exercises.isEmpty ? WorkoutPhase.complete : WorkoutPhase.ready;
+    _phase = first == null ? WorkoutPhase.complete : WorkoutPhase.ready;
     _remainingSeconds = _readySeconds;
-    if (exercises.isNotEmpty) {
+    if (first != null) {
       _tts.speak('Get ready!');
     }
     notifyListeners();
@@ -139,8 +189,12 @@ class WorkoutSessionProvider extends ChangeNotifier {
         _remainingSeconds = _workSeconds;
         _tts.speak('Go!');
       case WorkoutPhase.working:
+        final id = currentExercise!.id;
+        _setsDone[id] = _setIndex + 1;
+        _newSets++;
         final isLastSet = _setIndex >= totalSets - 1;
-        final isLastExercise = _exerciseIndex >= _queue.length - 1;
+        if (isLastSet) _newExercises++;
+        final isLastExercise = _unfinishedFrom(_exerciseIndex + 1) == null;
         if (isLastSet && isLastExercise) {
           _phase = WorkoutPhase.complete;
           _remainingSeconds = 0;
@@ -154,11 +208,11 @@ class WorkoutSessionProvider extends ChangeNotifier {
         if (_setIndex < totalSets - 1) {
           _setIndex++;
         } else {
-          _setIndex = 0;
-          _exerciseIndex++;
-          final next = currentExercise;
+          final next = _unfinishedFrom(_exerciseIndex + 1);
           if (next != null) {
-            _tts.speak('Next up: ${next.name}');
+            _exerciseIndex = next;
+            _setIndex = _setsDone[_queue[next].id] ?? 0;
+            _tts.speak('Next up: ${_queue[next].name}');
           }
         }
         _phase = WorkoutPhase.working;
@@ -171,6 +225,9 @@ class WorkoutSessionProvider extends ChangeNotifier {
 
   void reset() {
     _queue = const [];
+    _setsDone.clear();
+    _newSets = 0;
+    _newExercises = 0;
     _exerciseIndex = 0;
     _setIndex = 0;
     _paused = false;

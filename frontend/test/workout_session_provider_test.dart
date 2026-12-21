@@ -230,4 +230,30 @@ void main() {
       expect(session.remainingSeconds, 0);
     });
   });
+
+  group('continuing after sets done earlier', () {
+    test('starts at the first unfinished set and skips finished exercises', () {
+      final queue = allExercises.take(3).toList();
+      final session = WorkoutSessionProvider(tts: FakeTtsService())
+        ..start(exercises: queue, level: 'beginner', doneSets: {queue[0].id: 3, queue[1].id: 2});
+      expect(session.currentExercise, queue[1]);
+      expect(session.currentSet, 3);
+      expect(session.newSets, 0);
+
+      while (session.phase == WorkoutPhase.ready) {
+        session.tick();
+      }
+      session.finishSet();
+      expect(session.upNext, queue[2]);
+      expect(session.progress.sets, {queue[0].id: 3, queue[1].id: 3});
+      expect((session.progress.newSets, session.progress.newExercises), (1, 1));
+    });
+
+    test('everything already done is complete at once', () {
+      final queue = allExercises.take(1).toList();
+      final session = WorkoutSessionProvider(tts: FakeTtsService())
+        ..start(exercises: queue, level: 'beginner', doneSets: {queue[0].id: 3});
+      expect(session.phase, WorkoutPhase.complete);
+    });
+  });
 }

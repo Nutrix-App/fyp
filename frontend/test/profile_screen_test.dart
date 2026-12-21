@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/screens/monthly_plan_screen.dart';
+import 'package:nutrix/utils/monthly_plan.dart';
 import 'package:nutrix/providers/chat_provider.dart';
 import 'package:nutrix/providers/dashboard_provider.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
@@ -81,8 +83,11 @@ void main() {
     expect(find.text('175'), findsOneWidget);
     expect(find.text('72'), findsOneWidget);
     expect(find.text('70'), findsOneWidget);
-    expect(find.text('Health Profile'), findsOneWidget);
-    expect(find.text('Add Condition'), findsOneWidget);
+    expect(find.text('Health Profile'), findsNothing);
+    expect(find.text('Add Condition'), findsNothing);
+    expect(find.text('Exercise Level'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Suggested for you'), findsOneWidget);
     expect(find.text('Theme (Dark/Light)'), findsOneWidget);
     expect(find.text('Reminders'), findsOneWidget);
     expect(find.text('Account & Security'), findsOneWidget);
@@ -102,13 +107,17 @@ void main() {
     expect(find.text('BMI: 23.5 — Healthy range'), findsOneWidget);
   });
 
-  testWidgets('Add Condition shows a coming-soon snackbar, no medical logic', (tester) async {
+  testWidgets('the exercise level opens the plan, and a chosen level shows here', (tester) async {
     await pumpTall(tester);
-
-    await tester.tap(find.text('Add Condition'));
+    final context = tester.element(find.byType(ProfileScreen));
+    await context.read<ExerciseProvider>().chooseMonthlyLevel(PlanLevel.moderate);
     await tester.pump();
+    expect(find.text('Moderate'), findsOneWidget);
+    expect(find.text('Chosen by you'), findsOneWidget);
 
-    expect(find.textContaining('coming soon'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('exercise-level-card')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MonthlyPlanScreen), findsOneWidget);
   });
 
   testWidgets('camera badge on the photo opens a photo-source picker sheet', (tester) async {

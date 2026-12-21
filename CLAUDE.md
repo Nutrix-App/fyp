@@ -4981,6 +4981,64 @@ plan, goal/body-part screens aur custom plans **hata diye** (dobara mat banao).
 - free-exercise-db / wrkout: images "scraped off the internet" — **use mat karo**.
 - wger / Everkinetic: CC-BY-SA (attribution + share-alike).
 
+## Exercise Tasveerein / Animation — Lag Gayi (2026-12-16)
+
+> **⚠️ SUPERSEDED (2026-12-21):** yeh line-art hata di gayi, ab hamari apni 3D animations hain — dekho "Exercise Animations — Apni 3D Animations".
+
+- Source: **Workout Guide by Bryl Lim** (Everkinetic par mabni), **CC BY-SA 4.0** (LICENSE-ASSETS
+  aur ATTRIBUTION.md khud parhe). RepDB / CrossFitOS use nahi hue. Wikimedia ki 6 GIFs nahi
+  li: wohi exercises pehle se thin aur style alag hota.
+- 64 mein se **43** pe tasveer (38 drawings, 108 PNG, `frontend/assets/exercises/`, saath
+  LICENSE-ASSETS.txt + CREDITS.md). `lib/data/exercise_art.dart` (file script se bani thi).
+  8 pe note ("picture shows dumbbells..."). Galat movement wali nahi lagayi (toe touch,
+  inchworm, barre hamstring stretch). Prone Y-Raises sirf pehla frame.
+- `ExerciseAnimation` (1-2-3-2 loop, phone "no animations" ho to still): how-to screen, timer
+  (rest mein agli exercise), list thumbnails. Credit: how-to screen + Help & Support → Credits.
+- **Kami:** 21 exercises bina tasveer. Light plan mein sirf ~51-58% tasveer (Marching in
+  Place, Standing Toe Taps, Step Touch, Squat to Overhead Reach nahi mili) — pehle inki
+  talash karo.
+- Tests: Flutter 758+ pass.
+
+## Exercise Animations — Apni 3D Animations (2026-12-21)
+
+User ne `exercise_animations/` folder diya (Blender se hamari apni banayi, **CC BY 4.0**, figures MakeHuman
+CC0): 60 movements, male + female, side + front, animated WebP. **Purani CC BY-SA line-art (Workout Guide)
+hata di gayi** — backup: `Desktop/NutriX_old_exercise_drawings_backup_2026-12-21.zip`.
+
+- Assets: `frontend/assets/exercise_motion/{male,female}/<slug>_side.webp | _front.webp | _poster.webp`
+  (poster = 240px still, sirf lists/"no animations" ke liye). `exercise_animations/` ke mp4/png app mein nahi.
+  Total ~69 MB (originals jaise hain, dobara compress nahi kiye — timing safe rahe).
+- `lib/data/exercise_motion.dart` — name→slug (**64 exercises sab ki animation hai**; 4 movements do naamon
+  ke liye shared), `figureForGender` (male→male, baaki female), credit text.
+- `widgets/exercise_animation.dart` — `ExerciseAnimation` (animated; phone "no animations" ho to poster),
+  `ExerciseThumbnail`, `motionFigureOf(context)` (profile gender; provider na ho to female).
+- How-to screen: Side/Front aur Female/Male chips; timer (rest mein agli exercise) aur lists mein bhi.
+- How-to screen pe licence ki line **nahi** (user ne hatwayi); credit sirf Help & Support → Credits mein.
+- **Change (swap) ab sirf usi muscle group ki exercises** deta hai (`swapGroup`: Cardio aur Full Body ek
+  group), jo bilkul wahi muscles chalati hon woh pehle; doosre group ki kabhi nahi. Kuch cases mein list
+  khaali hoti hai (Light mein cardio ~12/59, Heavy mein ~33/144; Moderate mein 0/100) — sheet likhti hai
+  "no other safe ... exercise for you today".
+- Help & Support → Credits ab "Exercise animations (CC BY 4.0)". NutriBot `APP_FEATURES_KNOWLEDGE` update.
+- Tests: `exercise_motion_test.dart` (har exercise ki 6 files maujood), `swapOptions` group. Flutter 770, backend 349 pass.
+- Dhyan: `exercise_animations/` repo mein ~104 MB hai (git mein add karne se pehle socho, ya sirf
+  `frontend/assets/exercise_motion/` rakho). **Real phone/Chrome pe dekha nahi.**
+
+## Exercise — Adhoora Workout Jari, Per-Set History + Profile/Reminder Fixes (2026-12-16)
+
+User ki testing ke baad:
+- **Har set ke baad save** (`beginWorkout` / `WorkoutRun`, `widgets/workout_actions.dart`): ek plan
+  din ki ek hi history entry per PKT tareekh (upsert), `setsDone`, `seconds`, `complete`. Adhoori
+  workout bhi streak, minutes, kcal aur "Exercises done" mein ginti hai. Pehle sirf poora session
+  khatam hone pe record hota tha.
+- **Continue:** adhoora din `monthlyPlan.partial {day, sets}` mein account pe save; button
+  "Continue Workout", saath "Start this day over". Din tabhi complete jab saare sets hon.
+- **Done Set** ab har exercise pe (reps wali: "Target: N reps"; timed/hold wali: "Keep going until
+  the timer ends"). Swap icon ki jagah likha hua **Change** button.
+- Profile: BMI ke neeche **Exercise Level** card; "Health Profile / Add Condition" card hata diya
+  (diseases wale faisle ke waqt reh gaya tha).
+- Reminders: time pe tap karke apna waqt set karo (`setTime`, PATCH). "Smart Tracking / AI learns
+  your habits" card hata diya (aisa koi feature nahi tha).
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

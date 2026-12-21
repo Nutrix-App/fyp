@@ -35,7 +35,10 @@ Future<void> _reportSave(BuildContext context, Future<ReminderSaveResult> change
 }
 
 class RemindersScreen extends StatefulWidget {
-  const RemindersScreen({super.key, this.mealService, this.tokenStorage});
+  const RemindersScreen({super.key, this.mealService, this.tokenStorage, this.timePicker});
+
+  /// Picks a new reminder time; tests pass a fake.
+  final Future<TimeOfDay?> Function(BuildContext context, TimeOfDay initial)? timePicker;
 
   /// Forwarded to History (which eager-fetches on open), same reasoning
   /// as HomeScreen's own DI chain — not used by Reminders itself.
@@ -69,6 +72,21 @@ class _RemindersScreenState extends State<RemindersScreen> {
       ),
     );
   }
+
+  Future<void> _changeTime(BuildContext context, MealReminder reminder) async {
+    final picked = await (widget.timePicker ?? _pickTime)(
+      context,
+      TimeOfDay(hour: reminder.hour, minute: reminder.minute),
+    );
+    if (picked == null || !context.mounted) return;
+    await _reportSave(
+      context,
+      context.read<RemindersProvider>().setTime(reminder.id, hour: picked.hour, minute: picked.minute),
+    );
+  }
+
+  static Future<TimeOfDay?> _pickTime(BuildContext context, TimeOfDay initial) =>
+      showTimePicker(context: context, initialTime: initial);
 
   Future<void> _openAddReminderSheet(BuildContext context) async {
     var selectedMealType = 'breakfast';
@@ -278,6 +296,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   ),
                 ],
               ),
+              Text(
+                'Tap a time to set your own.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+              ),
               const SizedBox(height: 10),
               if (!reminders.settings.mealRemindersActive || !reminders.settings.workoutRemindersActive)
                 _PausedCard(
@@ -354,7 +376,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
                         ),
                         const SizedBox(width: 14),
                         Expanded(
-                          child: Column(
+                          child: InkWell(
+                            key: Key('reminder-time-${reminder.id}'),
+                            onTap: () => _changeTime(context, reminder),
+                            child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
@@ -365,11 +390,22 @@ class _RemindersScreenState extends State<RemindersScreen> {
                                   color: AppColors.textPrimaryOf(context),
                                 ),
                               ),
-                              Text(
-                                reminder.timeLabel,
-                                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+                              Row(
+                                children: [
+                                  Text(
+                                    reminder.timeLabel,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.accentOf(context),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.edit_rounded, size: 14, color: AppColors.accentOf(context)),
+                                ],
                               ),
                             ],
+                          ),
                           ),
                         ),
                         Switch(
@@ -382,54 +418,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryDark,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Smart Tracking',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'NutriX AI learns your habits to optimize reminder times.',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 13,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white38, width: 1.5),
-                      ),
-                      child: const Icon(Icons.smart_toy_outlined, color: Colors.white, size: 26),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 64), // clears the FAB/nav bar
             ],
           ),
         ),

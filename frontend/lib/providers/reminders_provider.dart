@@ -213,6 +213,24 @@ class RemindersProvider extends ChangeNotifier {
     );
   }
 
+  /// Changes when a reminder rings.
+  Future<ReminderSaveResult> setTime(String id, {required int hour, required int minute}) {
+    final index = _reminders.indexWhere((r) => r.id == id);
+    if (index < 0) return Future.value(ReminderSaveResult.failed);
+    final before = _reminders[index];
+    if (before.hour == hour && before.minute == minute) return Future.value(ReminderSaveResult.saved);
+    _reminders[index] = before.copyWith(hour: hour, minute: minute);
+    _sort();
+    return _save(
+      (service, token) => service.setTime(token: token, id: id, hour: hour, minute: minute),
+      () {
+        final i = _reminders.indexWhere((r) => r.id == id);
+        if (i >= 0) _reminders[i] = before;
+        _sort();
+      },
+    );
+  }
+
   Future<ReminderSaveResult> remove(String id) {
     final index = _reminders.indexWhere((r) => r.id == id);
     if (index < 0) return Future.value(ReminderSaveResult.failed);

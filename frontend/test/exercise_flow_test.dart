@@ -32,14 +32,6 @@ void main() {
     );
   }
 
-  /// Runs the session to its end.
-  Future<void> finish(WidgetTester tester, WorkoutSessionProvider session) async {
-    for (var i = 0; i < 2000 && session.phase != WorkoutPhase.complete; i++) {
-      session.tick();
-    }
-    await tester.pumpAndSettle();
-  }
-
   testWidgets('Start begins with the exercise that was opened and wraps round', (tester) async {
     final queue = allExercises.take(3).toList();
     await pump(tester, ExerciseProvider(), ExerciseDetailScreen(exercise: queue[2], queue: queue, level: 'beginner'));
@@ -74,39 +66,97 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a finished plan workout is recorded, marks the day, and can be rated once', (tester) async {
-    final exercises = ExerciseProvider();
-    final queue = allExercises.take(2).toList();
+  /// Opens the timer for plan day 1 the way the screens do.
+  Future<WorkoutSessionProvider> openDay(WidgetTester tester, ExerciseProvider exercises, List<Exercise> queue) async {
     final session = WorkoutSessionProvider(tts: FakeTtsService());
     await pump(
       tester,
       exercises,
       Builder(
-        builder: (context) {
-          final actions = WorkoutActions.of(
-            context,
-            title: 'Day 1',
-            exerciseCount: queue.length,
-            level: 'beginner',
-            planDay: 1,
-          );
-          return WorkoutTimerScreen(
-            queue: queue,
-            level: 'beginner',
-            sessionProvider: session,
-            onComplete: actions.onComplete,
-            onFeedback: actions.onFeedback,
-          );
-        },
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () {
+              final run = beginWorkout(context, title: 'Day 1', level: 'beginner', planDay: 1);
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => WorkoutTimerScreen(queue: queue, level: 'beginner', sessionProvider: session, run: run),
+                ),
+              );
+            },
+            child: const Text('Open'),
+          ),
+        ),
       ),
     );
-    await finish(tester, session);
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    return session;
+  }
+
+  /// Gets ready, then finishes [sets] sets.
+  Future<void> doSets(WidgetTester tester, WorkoutSessionProvider session, int sets) async {
+    while (session.phase == WorkoutPhase.ready) {
+      session.tick();
+    }
+    for (var i = 0; i < sets; i++) {
+      if (session.phase == WorkoutPhase.resting) session.skipRest();
+      session.tick();
+      session.finishSet();
+    }
+    await tester.pump();
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('closing half way keeps the work, and Start continues from there', (tester) async {
+    final exercises = ExerciseProvider();
+    final queue = allExercises.take(3).toList();
+    final first = await openDay(tester, exercises, queue);
+    await doSets(tester, first, 4); // all of exercise 1, one set of exercise 2
+    await close(tester);
+
+    var entry = exercises.workouts.single;
+    expect((entry.exerciseCount, entry.setsDone, entry.complete), (1, 4, false));
+    expect(entry.minutes, greaterThan(0));
+    expect(exercises.totalKcal, greaterThan(0));
+    expect(exercises.streak(), 1);
+    expect(exercises.monthlyCompleted, isEmpty);
+    expect(exercises.setsDoneOn(1), {queue[0].id: 3, queue[1].id: 1});
+
+    final second = await openDay(tester, exercises, queue);
+    expect(second.currentExercise, queue[1]);
+    expect(second.currentSet, 2);
+    await doSets(tester, second, 5); // the rest of the day
+    await tester.pumpAndSettle();
+
+    entry = exercises.workouts.single;
+    expect((entry.exerciseCount, entry.setsDone, entry.complete), (3, 9, true));
+    expect(exercises.monthlyCompleted, {1});
+    expect(exercises.setsDoneOn(1), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('opening and closing without finishing a set records nothing', (tester) async {
+    final exercises = ExerciseProvider();
+    await openDay(tester, exercises, allExercises.take(2).toList());
+    await close(tester);
+    expect(exercises.workouts, isEmpty);
+    expect(exercises.setsDoneOn(1), isEmpty);
+  });
+
+  testWidgets('a finished plan workout can be rated once', (tester) async {
+    final exercises = ExerciseProvider();
+    final session = await openDay(tester, exercises, allExercises.take(2).toList());
+    await doSets(tester, session, 6);
+    await tester.pumpAndSettle();
 
     final done = exercises.workouts.single;
-    expect(done.planDay, 1);
-    expect(done.minutes, (session.elapsedSeconds / 60).ceil());
+    expect(done.minutes, (done.seconds / 60).ceil());
     expect(done.kcal, estimatedKcal(PlanLevel.light, done.minutes, 72));
-    expect(exercises.monthlyCompleted, {1});
 
     await tester.tap(find.byKey(const Key('feedback-easy')));
     await tester.pump();
@@ -114,6 +164,22 @@ void main() {
     expect(find.text('Noted. Your next days get a bit more.'), findsOneWidget);
     expect(find.byKey(const Key('feedback-hard')), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('timed exercises have Done Set too, and the how-to screen says which kind it is', (tester) async {
+    final hold = allExercises.firstWhere((e) => e.name == 'Chest Squeeze Isometric Press');
+    final session = WorkoutSessionProvider(tts: FakeTtsService());
+    await pump(tester, ExerciseProvider(), WorkoutTimerScreen(queue: [hold], level: 'beginner', sessionProvider: session));
+    while (session.phase == WorkoutPhase.ready) {
+      session.tick();
+    }
+    await tester.pump();
+    expect(find.text('Keep going until the timer ends'), findsOneWidget);
+    expect(find.text('Done Set'), findsOneWidget);
+
+    await pump(tester, ExerciseProvider(), ExerciseDetailScreen(exercise: hold, queue: [hold], level: 'beginner'));
+    await tester.pump();
+    expect(find.textContaining('A timed exercise'), findsOneWidget);
   });
 
   testWidgets('the library filters by body part and goal', (tester) async {

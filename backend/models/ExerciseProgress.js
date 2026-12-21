@@ -15,6 +15,18 @@ const swapSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Where a half-done plan workout stopped, so it can be continued.
+const partialSchema = new mongoose.Schema(
+  {
+    day: { type: Number, required: true },
+    sets: {
+      type: [new mongoose.Schema({ id: { type: String, required: true }, done: { type: Number, required: true } }, { _id: false })],
+      default: [],
+    },
+  },
+  { _id: false }
+);
+
 const monthlyPlanSchema = new mongoose.Schema(
   {
     // null = follow the app's suggestion (auto).
@@ -25,11 +37,13 @@ const monthlyPlanSchema = new mongoose.Schema(
     // taken from each day.
     effort: { type: Number, default: 0, min: -2, max: 2 },
     swaps: { type: [swapSchema], default: [] },
+    partial: { type: partialSchema, default: null },
   },
   { _id: false }
 );
 
-// One finished workout (history and streak).
+// One workout (history and streak). Saved after every set, so a workout left
+// half way still counts.
 const workoutSchema = new mongoose.Schema(
   {
     // Made by the app, so a retried save doesn't count twice.
@@ -38,8 +52,11 @@ const workoutSchema = new mongoose.Schema(
     title: { type: String, required: true },
     minutes: { type: Number, required: true },
     kcal: { type: Number, required: true }, // estimate
-    exerciseCount: { type: Number, required: true },
-    completedAt: { type: Date, required: true },
+    exerciseCount: { type: Number, required: true }, // exercises fully done
+    setsDone: { type: Number, default: 0 },
+    seconds: { type: Number, default: 0 },
+    complete: { type: Boolean, default: true }, // false = not all of it
+    completedAt: { type: Date, required: true }, // last time something was done
   },
   { _id: false }
 );

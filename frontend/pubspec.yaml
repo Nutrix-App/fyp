@@ -75,6 +75,9 @@ flutter:
 
   assets:
     - assets/images/
+    # Exercise animations (made by us, CC BY 4.0, see CREDITS.md in the folder).
+    - assets/exercise_motion/male/
+    - assets/exercise_motion/female/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

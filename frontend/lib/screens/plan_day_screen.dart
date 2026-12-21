@@ -39,24 +39,20 @@ class PlanDayScreen extends StatelessWidget {
     final kcal = estimatedKcal(level, minutes, profile.weightKg);
     final timing = level.timing;
 
-    WorkoutActions actions() => WorkoutActions.of(
+    WorkoutRun beginRun() => beginWorkout(
       context,
       title: 'Day ${day.day} · ${day.focus}',
-      exerciseCount: day.exercises.length,
       level: level.exerciseLevel,
       planDay: day.day,
     );
 
+    final setsDone = provider.setsDoneOn(day.day);
+    final halfDone = !isDone && day.exercises.any((e) => (setsDone[e.id] ?? 0) > 0);
+
     void startWorkout() {
-      final workout = actions();
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => WorkoutTimerScreen(
-            queue: day.exercises,
-            level: level.exerciseLevel,
-            onComplete: workout.onComplete,
-            onFeedback: workout.onFeedback,
-          ),
+          builder: (_) => WorkoutTimerScreen(queue: day.exercises, level: level.exerciseLevel, run: beginRun()),
         ),
       );
     }
@@ -118,11 +114,12 @@ class PlanDayScreen extends StatelessWidget {
                         index: i + 1,
                         exercise: day.exercises[i],
                         workSeconds: timing.workSeconds,
+                        setsDone: isDone ? 0 : setsDone[day.exercises[i].id] ?? 0,
                         // An open day runs as a whole, starting from the
                         // tapped exercise; a locked one is only practice.
                         onTap: () => isLocked
                             ? _openHowTo(context, day.exercises[i], [day.exercises[i]], level.exerciseLevel, null)
-                            : _openHowTo(context, day.exercises[i], day.exercises, level.exerciseLevel, actions()),
+                            : _openHowTo(context, day.exercises[i], day.exercises, level.exerciseLevel, beginRun),
                         onSwap: isDone ? null : () => showSwapExerciseSheet(context, day: day, index: i),
                       ),
                     const SizedBox(height: 4),
@@ -146,7 +143,7 @@ class PlanDayScreen extends StatelessWidget {
                     label: Text(
                       isLocked
                           ? 'Finish Day $next first'
-                          : (isDone ? 'Do It Again' : 'Start Workout · $minutes min'),
+                          : (isDone ? 'Do It Again' : (halfDone ? 'Continue Workout' : 'Start Workout · $minutes min')),
                     ),
                   ),
                 ),
@@ -157,18 +154,15 @@ class PlanDayScreen extends StatelessWidget {
     );
   }
 
-  /// [workout] is the plan day being run; without it this is practice.
-  void _openHowTo(BuildContext context, Exercise e, List<Exercise> queue, String level, WorkoutActions? workout) {
-    final actions =
-        workout ?? WorkoutActions.of(context, title: e.name, exerciseCount: queue.length, level: level);
+  /// [beginRun] saves a run of the plan day; without it this is practice.
+  void _openHowTo(BuildContext context, Exercise e, List<Exercise> queue, String level, WorkoutRun Function()? beginRun) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ExerciseDetailScreen(
           exercise: e,
           queue: queue,
           level: level,
-          onComplete: actions.onComplete,
-          onFeedback: actions.onFeedback,
+          beginRun: beginRun ?? () => beginWorkout(context, title: e.name, level: level),
         ),
       ),
     );

@@ -25,14 +25,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   ];
 
   void _open(Exercise exercise) {
-    final actions = WorkoutActions.of(context, title: exercise.name, exerciseCount: 1, level: exercise.level);
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ExerciseDetailScreen(
           exercise: exercise,
           queue: [exercise],
           level: exercise.level,
-          onComplete: actions.onComplete,
+          beginRun: () => beginWorkout(context, title: exercise.name, level: exercise.level),
         ),
       ),
     );

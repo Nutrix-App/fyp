@@ -89,6 +89,20 @@ class ReminderService {
         await _send('PATCH', '/api/reminders/${Uri.encodeComponent(id)}', token: token, body: {'enabled': enabled}),
       );
 
+  Future<List<MealReminder>> setTime({
+    required String token,
+    required String id,
+    required int hour,
+    required int minute,
+  }) async => _parseList(
+    await _send(
+      'PATCH',
+      '/api/reminders/${Uri.encodeComponent(id)}',
+      token: token,
+      body: {'hour': hour, 'minute': minute},
+    ),
+  );
+
   Future<List<MealReminder>> deleteReminder({required String token, required String id}) async =>
       _parseList(await _send('DELETE', '/api/reminders/${Uri.encodeComponent(id)}', token: token));
 

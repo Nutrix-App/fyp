@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../data/exercise_motion.dart';
 import '../data/exercise_data.dart';
+import 'exercise_animation.dart';
 import '../theme/app_colors.dart';
 
 /// A single exercise row (name, duration and level) — used by the Exercise
@@ -33,7 +35,9 @@ class ExerciseListTile extends StatelessWidget {
                 color: AppColors.accentOf(context).withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: Icon(bodyPartIcons[exercise.bodyPart], color: AppColors.accentOf(context), size: 18),
+              child: motionSlug(exercise.name) != null
+                  ? ExerciseThumbnail(slug: motionSlug(exercise.name)!, figure: motionFigureOf(context), size: 40)
+                  : Icon(bodyPartIcons[exercise.bodyPart], color: AppColors.accentOf(context), size: 18),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -50,7 +54,7 @@ class ExerciseListTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${exercise.duration} · ${levelLabels[exercise.level]}',
+                    '${exercise.duration.contains('reps') ? exercise.duration : 'Timed'} · ${levelLabels[exercise.level]}',
                     style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
                   ),
                 ],

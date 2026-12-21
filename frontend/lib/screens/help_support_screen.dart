@@ -6,6 +6,8 @@ import '../services/support_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../widgets/settings_row.dart';
+import '../data/exercise_motion.dart';
+import 'legal_document_screen.dart';
 import 'support_message_screen.dart';
 
 /// Questions people ask most, answered from how the app works today.
@@ -194,6 +196,19 @@ class HelpSupportScreen extends StatelessWidget {
                     icon: Icons.info_outline_rounded,
                     title: 'NutriX',
                     subtitle: 'Version $appVersionName',
+                  ),
+                  Divider(height: 1, color: AppColors.borderOf(context)),
+                  SettingsRow(
+                    key: const Key('credits-row'),
+                    icon: Icons.brush_outlined,
+                    title: 'Credits',
+                    subtitle: 'Exercise animations (CC BY 4.0)',
+                    trailing: const SettingsChevron(),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const LegalDocumentScreen(title: 'Credits', body: exerciseMotionCreditsText),
+                      ),
+                    ),
                   ),
                   Divider(height: 1, color: AppColors.borderOf(context)),
                   const SettingsRow(
