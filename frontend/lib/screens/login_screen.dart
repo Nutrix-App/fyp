@@ -12,6 +12,7 @@ import '../widgets/app_text_field.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
+import '../widgets/terms_agreement.dart';
 import 'forgot_password_screen.dart';
 import 'home_screen.dart';
 import 'signup_screen.dart';
@@ -291,7 +292,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   isLoading: _isGoogleLoading,
                   isDisabled: _isLoading,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 10),
+                const TermsNotice(),
+                const SizedBox(height: 16),
                 Wrap(
                   alignment: WrapAlignment.center,
                   children: [

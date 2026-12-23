@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- mobile_scanner (Barcode Scan option) needs camera access. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- NutriBot's mic button: speech to text. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Export Report saves the PDF into Downloads; only Android 9 and older need this. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Meal reminders (flutter_local_notifications): re-schedule after a reboot. -->
@@ -54,6 +56,10 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Lets NutriBot's mic find the phone's speech recognition service. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

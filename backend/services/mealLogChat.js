@@ -105,23 +105,32 @@ const resolveItem = async ({ name, quantity, unit }) => {
 
 const UNIT_WORDS = { g: 'grams', piece: 'piece', katori: 'katori', plate: 'plate', chamach: 'chamach' };
 
+const unitWord = (unit, amount) => (unit === 'piece' && amount !== 1 ? 'pieces' : UNIT_WORDS[unit]);
+
+/// "2 pieces Gulab Jamun" / "150 g Daal Mash".
+const itemAmount = (i) => (i.unit ? `${i.amount} ${unitWord(i.unit, i.amount)} ${i.label}` : `${i.grams} g ${i.label}`);
+
+const totalOf = (pending) => Math.round(pending.items.reduce((sum, i) => sum + i.calories, 0));
+
+// Plain, friendly text: the chat shows no bold, and quotes or dashes read
+// like a form (see utils/plainReply.js).
+// The app shows "Haan, add karo" / "Nahi" buttons under this (see
+// confirmChoices in chatService); typing haan or nahi works too.
 const listMeal = (pending, lang) => {
-  const lines = pending.items.map((i) => {
-    const amount = i.unit ? `${i.amount} ${UNIT_WORDS[i.unit]} (${i.grams} g)` : `${i.grams} g`;
-    return `- ${i.label}: ${amount}, ${Math.round(i.calories)} kcal`;
-  });
-  const total = Math.round(pending.items.reduce((sum, i) => sum + i.calories, 0));
+  const total = totalOf(pending);
+  const meal = pending.mealType;
+  const lines = pending.items.map((i) => `• ${itemAmount(i)} (${i.grams} g), ${Math.round(i.calories)} kcal`).join('\n');
   return lang === 'en'
-    ? `Add this to your **${pending.mealType}**?\n${lines.join('\n')}\nTotal: **${total} kcal** (estimate). Reply "yes" or "no".`
-    : `Yeh aap ke **${pending.mealType}** mein add karoon?\n${lines.join('\n')}\nTotal: **${total} kcal** (andaza). "haan" ya "nahi" bolein.`;
+    ? `Should I add this to your ${meal}?\n${lines}\nAbout ${total} kcal in all.`
+    : `${meal.charAt(0).toUpperCase()}${meal.slice(1)} mein yeh add kar doon?\n${lines}\nKul taqreeban ${total} kcal.`;
 };
 
 const problemLine = (p, lang) => {
   if (p.type === 'unknown') {
-    return lang === 'en' ? `- "${p.name}" isn't in the food list.` : `- "${p.name}" food list mein nahi mila.`;
+    return lang === 'en' ? `• I couldn't find ${p.name} in the food list.` : `• ${p.name} food list mein nahi mila.`;
   }
   const choices = p.choices.map((c) => UNIT_WORDS[c]).join(lang === 'en' ? ' or ' : ' ya ');
-  return lang === 'en' ? `- ${p.name}: how much? (in ${choices})` : `- ${p.name}: kitna? (${choices} mein batayein)`;
+  return lang === 'en' ? `• How much ${p.name}? Tell me in ${choices}.` : `• ${p.name} kitna tha? ${choices} mein bata dein.`;
 };
 
 /// The reply to a "log this food" message. `pendingMeal` is null when
@@ -132,8 +141,8 @@ const proposeMeal = async ({ items, mealType, lang, now }) => {
     return {
       reply:
         lang === 'en'
-          ? 'Which food should I add, and how much? For example: "200 grams daal in lunch".'
-          : 'Kaunsa khana add karoon, aur kitna? Misal: "lunch mein 200 grams daal add karo".',
+          ? 'Which food should I add, and how much? For example, 200 grams daal for lunch.'
+          : 'Kaunsa khana add karoon, aur kitna? Jaise lunch mein 200 grams daal.',
       pendingMeal: null,
     };
   }
@@ -141,7 +150,7 @@ const proposeMeal = async ({ items, mealType, lang, now }) => {
   const results = await Promise.all(cleaned.map(resolveItem));
   const problems = results.filter((r) => r.problem).map((r) => r.problem);
   if (problems.length) {
-    const head = lang === 'en' ? 'I need a bit more before adding it:' : 'Add karne se pehle yeh batayein:';
+    const head = lang === 'en' ? 'I just need a little more before I add it.' : 'Add karne se pehle thora sa aur bata dein.';
     return { reply: `${head}\n${problems.map((p) => problemLine(p, lang)).join('\n')}`, pendingMeal: null };
   }
 
@@ -172,9 +181,12 @@ const saveMeal = (userId, pending) =>
     }))
   );
 
-const savedMessage = (pending, lang) =>
-  lang === 'en'
-    ? `Done! Added to your **${pending.mealType}**.`
-    : `Done! Aap ke **${pending.mealType}** mein add kar diya hai.`;
+const savedMessage = (pending, lang) => {
+  const what = pending.items.map(itemAmount).join(lang === 'en' ? ' and ' : ' aur ');
+  const total = totalOf(pending);
+  return lang === 'en'
+    ? `Done! I've added ${what} (${total} kcal) to your ${pending.mealType}.`
+    : `Ho gaya! ${what} (${total} kcal) aap ke ${pending.mealType} mein add kar diya.`;
+};
 
 module.exports = { proposeMeal, saveMeal, savedMessage, listMeal, mealTypeForNow, cleanItems };

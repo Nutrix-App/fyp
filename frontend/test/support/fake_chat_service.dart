@@ -15,6 +15,8 @@ ChatService fakeChatService({
   List<Map<String, dynamic>> conversations = const [],
   Map<String, Map<String, dynamic>> conversationDetails = const {},
   Duration delay = Duration.zero,
+  Map<String, String>? confirm,
+  List<String>? sent,
 }) {
   var counter = 0;
 
@@ -27,7 +29,16 @@ ChatService fakeChatService({
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         counter += 1;
         final id = body['conversationId'] as String? ?? 'new-conv-$counter';
-        return http.Response(jsonEncode({'reply': reply, 'conversationId': id}), 200);
+        sent?.add(body['message'] as String);
+        // A question waiting for yes/no comes with button labels (only for
+        // the first message here, so the answer gets a plain reply).
+        final withButtons = confirm != null && counter == 1;
+        // UTF-8, as the backend sends it (replies can hold "•").
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({'reply': reply, 'conversationId': id, if (withButtons) 'confirm': confirm})),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       }
 
       if (request.url.path.endsWith('/conversations')) {

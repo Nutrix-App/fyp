@@ -5108,6 +5108,41 @@ folder mein (poora path nahi).
 - Tests: backend 366, Flutter 776; debug APK build hua (Kotlin compile). Live (throwaway account): teeno
   periods 200 PDF + notice. **Asli phone pe Downloads mein save abhi dekha nahi.**
 
+## Terms/Privacy Approved, NutriBot Polish, Consent, Camera, Mic (2026-12-24)
+
+- **Terms & Conditions + Privacy Policy:** user ne approve kiye (draft doc:
+  https://claude.ai/artifact/YAscHXxQgT4ZQncAGwCtvQ), app mein daale; Effective/Last updated 23 Dec 2026.
+  `LegalDocumentScreen` ab chhote marks parhta hai (`## ` section, `**...**` line = chhota heading, `> `
+  summary dabba, `- ` bullet, `1. ` numbered, `**bold**`), `parseLegalBlocks()`. Privacy mein baad mein
+  **Microphone** permission ki line add hui (NutriBot mic) — approve ke baad ka badlaav, user ko bataya.
+- **Signup "I agree"** checkbox (`widgets/terms_agreement.dart`, `TermsAgreement`): tick ke baghair na email
+  na Google se account; dono naam documents kholte hain. Login pe `TermsNotice` line ("By continuing...").
+- **Camera "Don't allow":** `utils/camera_errors.dart` `cameraErrorMessage()` — `camera_access_denied` /
+  `photo_access_denied` pe "...turned off for NutriX. Allow it in your phone's Settings". Log, Confirm & Log,
+  profile photo. (Permission dialog phone khud dikhata hai.)
+- **NutriBot:**
+  - Chat **band** jab app doosri screen pe jaye: `navigation/chat_overlay_closer.dart` (NavigatorObserver,
+    `main.dart` mein), `ChatProvider.attachOverlayCloser/closeOverlay`; sign-out (`reset`) bhi band karta hai.
+  - **Plain, insaani jawab:** fixed templates se `**`, quotes, `—`, `- ` hataye; `REPLY_SYSTEM` mein "sirf
+    plain text" rule; aakhri safai `backend/utils/plainReply.js` (har reply pe, controller mein).
+  - Meal offer ab list jaisa: "Lunch mein yeh add kar doon?\n• 2 pieces Gulab Jamun (90 g), 288 kcal\nKul
+    taqreeban 288 kcal." Saved: "Ho gaya! 2 pieces Gulab Jamun (288 kcal) aap ke snack mein add kar diya."
+  - **Yes/No buttons:** backend response mein `confirm: {yes, no}` ("Haan, add karo"/"Nahi", "Yes, add it"/
+    "No"; profile: "Haan, kar do") jab sawal yes/no ka intezar kare; app aakhri bot bubble ke neeche do button
+    dikhati hai, tap = wahi lafz bhejna. Typing bhi chalti hai.
+  - **Correction pe dobara nahi poochta:** offer ke baad "nahi, snack mein add kar do" / "haan lekin snack
+    mein" (meal type/miqdar badla + add ka lafz, `tellsToAdd`) -> seedha save (`correctsOffer`).
+    "add mat karo" save nahi karta; "nahi, 3 gulab jamun karo" (add lafz nahi) naya offer.
+  - **Mic:** `speech_to_text` 7.4.0, `services/voice_input.dart` (`VoiceInput`/`SpeechVoiceInput`), input bar
+    mein mic + EN/UR switch; bola hua text box mein aata hai, user khud send karta hai. Android RECORD_AUDIO +
+    `<queries>` RecognitionService; iOS mic + speech plist strings. Mic na mile to saaf message.
+- **Designs** (canvas https://claude.ai/artifact/X6gdVXG6RnHV5n71sH9XiU): splash dobara (halka background,
+  plate pe logo pop, ghoomta scan ring, ingredient dots, "NutriX" rise, loading bar; reduced-motion pe ruki);
+  onboarding 1 pe scan animation (ring ghoomta/breathe, kone zoom in/out, scan line); dots teenon pe beech
+  mein. **App mein abhi nahi lage** (user ki approval baaki).
+- Tests: backend 374, Flutter 791; debug APK build (speech_to_text ke saath) theek. Mic/yes-no buttons asli
+  phone/Gemini pe nahi dekhe.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

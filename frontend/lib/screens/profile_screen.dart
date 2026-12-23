@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/camera_errors.dart';
 import '../navigation/route_names.dart';
 import '../providers/chat_provider.dart';
 import '../providers/dashboard_provider.dart';
@@ -121,8 +122,8 @@ class ProfileScreen extends StatelessWidget {
         bytes = await (photoPicker ?? pickResizedPhoto)(
           choice == _PhotoAction.camera ? ImageSource.camera : ImageSource.gallery,
         );
-      } catch (_) {
-        if (context.mounted) _showSnack(context, 'Could not open the photo. Please try again.');
+      } catch (e) {
+        if (context.mounted) _showSnack(context, cameraErrorMessage(e, gallery: choice != _PhotoAction.camera));
         return;
       }
       if (bytes == null || !context.mounted) return; // user cancelled

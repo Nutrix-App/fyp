@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../utils/camera_errors.dart';
 import '../models/analysis_result.dart';
 import '../models/manual_food.dart';
 import '../services/auth_service.dart' show AuthException;
@@ -414,7 +415,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
       file = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Could not open camera: $e');
+      _showSnack(cameraErrorMessage(e));
       return;
     }
     if (file == null || !mounted) return; // user cancelled

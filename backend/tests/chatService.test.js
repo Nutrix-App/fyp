@@ -437,7 +437,7 @@ describe('respondToMessage — profile_update (detect + validate, no DB write ye
 
     const result = await respondToMessage({ userId: user._id, user, message: 'mera weight 70kg kar do' });
 
-    expect(result.reply).toContain('Confirm');
+    expect(result.reply).toContain('confirm kar dein');
     expect(result.reply).toContain('68');
     expect(result.reply).toContain('70');
     expect(result.pendingUpdate).toEqual({ field: 'weight', oldValue: 68, newValue: 70, language: 'roman' });
@@ -477,7 +477,7 @@ describe('respondToMessage — profile_update (detect + validate, no DB write ye
 
     const result = await respondToMessage({ userId: user._id, user, message: 'please change my weight to 70kg' });
 
-    expect(result.reply).toBe('Just to confirm: change your **weight (kg)** from **68** to **70**? (Reply "yes" or "no")');
+    expect(result.reply).toBe('Just to check, should I change your weight (kg) from 68 to 70?');
     expect(result.pendingUpdate.language).toBe('en');
   });
 
@@ -536,7 +536,7 @@ describe('handleConfirmationResponse (the confirm turn — no Gemini call)', () 
     const outcome = await handleConfirmationResponse({ user, pending, message: 'haan' });
 
     expect(outcome.clearPending).toBe(true);
-    expect(outcome.reply).toContain('Done');
+    expect(outcome.reply).toBe('Ho gaya! Aap ka weight (kg) ab 70 hai.');
     const reloaded = await User.findById(user._id);
     expect(reloaded.weight).toBe(70);
     expect(geminiClient.generateJson).not.toHaveBeenCalled();
@@ -556,14 +556,14 @@ describe('handleConfirmationResponse (the confirm turn — no Gemini call)', () 
     const outcome = await handleConfirmationResponse({ user, pending, message: 'kal batana' });
 
     expect(outcome.clearPending).toBe(false);
-    expect(outcome.reply).toContain('haan');
+    expect(outcome.reply).toContain('Haan ya nahi');
     const reloaded = await User.findById(user._id);
     expect(reloaded.weight).toBe(68); // untouched
   });
 
   test('an English "yes" is answered in English', async () => {
     const outcome = await handleConfirmationResponse({ user, pending, message: 'yes' });
-    expect(outcome.reply).toBe('Done! Your **weight (kg)** is now **70**.');
+    expect(outcome.reply).toBe('Done! Your weight (kg) is now 70.');
   });
 
   test('an English "no" is answered in English', async () => {
@@ -577,6 +577,6 @@ describe('handleConfirmationResponse (the confirm turn — no Gemini call)', () 
       pending: { ...pending, language: 'en' },
       message: 'ok',
     });
-    expect(outcome.reply).toBe('Done! Your **weight (kg)** is now **70**.');
+    expect(outcome.reply).toBe('Done! Your weight (kg) is now 70.');
   });
 });

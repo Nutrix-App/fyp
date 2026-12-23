@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../utils/camera_errors.dart';
 import '../theme/app_colors.dart';
 import 'analyzing_screen.dart';
 
@@ -56,7 +57,7 @@ class _LogScreenState extends State<LogScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open camera: $e')),
+        SnackBar(content: Text(cameraErrorMessage(e))),
       );
     } finally {
       if (mounted) setState(() => _isPicking = false);

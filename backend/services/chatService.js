@@ -358,8 +358,8 @@ const confirmationPromptMessage = (v, lang = 'roman') => {
   const from = formatProfileValue(v.field, v.oldValue);
   const to = formatProfileValue(v.field, v.newValue);
   return lang === 'en'
-    ? `Just to confirm: change your **${label}** from **${from}** to **${to}**? (Reply "yes" or "no")`
-    : `Confirm karein: **${label}** ko **${from}** se **${to}** update karna chahte hain? ("haan" ya "nahi" bolein)`;
+    ? `Just to check, should I change your ${label} from ${from} to ${to}?`
+    : `Bas confirm kar dein, aap ka ${label} ${from} se ${to} kar doon?`;
 };
 
 const rejectionMessage = (v, lang = 'roman') => {
@@ -369,16 +369,16 @@ const rejectionMessage = (v, lang = 'roman') => {
       : 'Aap ki umar aap ki date of birth se khud calculate hoti hai. Badalni ho to Profile mein Birthday edit karein.';
   }
   return lang === 'en'
-    ? `I couldn't make that change — ${profileFieldLabel(v.field)} ${v.reason}. Please try again with a valid value.`
-    : `Yeh update nahi ho saka — ${profileFieldLabel(v.field)} ${v.reason}. Ek valid value ke sath dobara try karein.`;
+    ? `I couldn't make that change because ${profileFieldLabel(v.field)} ${v.reason}. Try again with a valid value.`
+    : `Yeh update nahi ho saka, kyunke ${profileFieldLabel(v.field)} ${v.reason}. Sahi value ke saath dobara try karein.`;
 };
 
 const appliedMessage = (pending, lang = 'roman') => {
   const label = profileFieldLabel(pending.field);
   const to = formatProfileValue(pending.field, pending.newValue);
   return lang === 'en'
-    ? `Done! Your **${label}** is now **${to}**.`
-    : `Done! **${label}** ko **${to}** par update kar diya hai.`;
+    ? `Done! Your ${label} is now ${to}.`
+    : `Ho gaya! Aap ka ${label} ab ${to} hai.`;
 };
 
 const cancelledMessage = (lang = 'roman') =>
@@ -388,8 +388,8 @@ const unclearConfirmationMessage = (pending, lang = 'roman') => {
   const label = profileFieldLabel(pending.field);
   const to = formatProfileValue(pending.field, pending.newValue);
   return lang === 'en'
-    ? `Sorry, I didn't catch that — do you want to change your **${label}** to **${to}**? Please answer "yes" or "no".`
-    : `Samajh nahi aaya — kya aap **${label}** ko **${to}** par update karna chahte hain? "haan" ya "nahi" mein jawab dein.`;
+    ? `Sorry, I didn't catch that. Should I change your ${label} to ${to}? Yes or no?`
+    : `Maaf kijiye, samajh nahi aaya. Aap ka ${label} ${to} kar doon? Haan ya nahi?`;
 };
 
 // Word/phrase lists kept short and unambiguous on purpose — a deterministic
@@ -428,6 +428,24 @@ const asksForChange = (message, pending) => {
   const text = String(message || '').toLowerCase();
   if (/\d/.test(text) || CHANGE_WORDS.test(text)) return true;
   return ['breakfast', 'lunch', 'dinner', 'snack'].some((m) => m !== pending.mealType && text.includes(m));
+};
+
+// "snack mein add kar do", "add it to dinner": the message itself says to
+// save, so a corrected meal is saved at once instead of asked about again.
+// "add mat karo" / "don't add" is not an instruction to save.
+const ADD_WORDS = /\b(add|daal|daalo|daldo|dal do|kar do|kardo|kar dein|kardein|save|log)\b/i;
+const NOT_WORDS = /\b(mat|don'?t|do not|dont)\b/i;
+const tellsToAdd = (message) => {
+  const text = String(message || '');
+  return !NOT_WORDS.test(text) && (ADD_WORDS.test(text) || classifyConfirmResponse(text) === 'yes');
+};
+
+/// The two answer buttons the app shows under a question that waits for
+/// yes/no. Tapping one sends its words, which read as yes / no.
+const confirmChoices = (kind, lang) => {
+  const en = lang === 'en';
+  if (kind === 'meal') return en ? { yes: 'Yes, add it', no: 'No' } : { yes: 'Haan, add karo', no: 'Nahi' };
+  return en ? { yes: 'Yes, change it', no: 'No' } : { yes: 'Haan, kar do', no: 'Nahi' };
 };
 
 const handleMealConfirmation = async ({ user, pending, message }) => {
@@ -498,14 +516,15 @@ const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use
 - Home Dashboard: today's calories vs goal (a ring + remaining/over indicator), carbs/protein/fats progress bars, per-meal-type cards (Breakfast/Lunch/Dinner/Snack), a Weekly Consistency strip (7-day heat-map of how many days were within the calorie goal + a day streak), and a preview of Nutrition Insights.
 - History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
-- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes), explain app features, and (with the user's explicit confirmation) update their profile stats.
+- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes; if the user corrects it and says to add it, e.g. "nahi, snack mein add kar do", it saves straight away), explain app features, and (with the user's explicit confirmation) update their profile stats. The chat has a mic button: the user can speak (English or Urdu, the EN/UR switch) and the words appear in the message box to send. Tapping another screen in the bottom bar closes the chat.
 - Exercise tab (no equipment): one 30-day plan (Light/Moderate/Heavy, suggested from activity level, BMI and age; the user can change it). "Today's Workout" at the top has Start; each exercise has instructions, common mistakes and muscles worked, each has a short animated demonstration in a male or female figure, side or front view (made by the NutriX team, CC BY 4.0, credited under Help & Support -> Credits), and can be swapped for a similar one; a guided timer with voice cues runs the workout. After a plan workout the user says Too easy / Just right / Too hard and the next days get more or fewer exercises. A streak, workout history (minutes and estimated calories) and the 30-day progress are shown; finished workouts are saved on the account. "Exercise Library" lists all exercises by body part and goal for practice. A daily Workout reminder can be turned on in Reminders (Notifications has its own switch for it). NutriBot can tell the user which exercises are on today's plan.
 - Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override, set in Edit Stats and saved on the account), Units (height in cm or feet/inches, weight in kg or lb — first picked in Setup, changeable later; the report uses them too), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — saved straight into the phone's files (Android: Downloads; iPhone: Files > On My iPhone > NutriX; web: the browser's Downloads) or emailed to the account's email; if the meal history is shorter than the period, the report is still made from the meals there are and says so at the top), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), Notifications (a master switch plus Meal reminders, Workout reminders and Birthday wish switches, saved on the account; turning one off only pauses — each reminder keeps its own on/off and time and comes back when switched on again), Help & Support (common questions, Report a problem and Contact us forms that send the message to the NutriX team at nutrixapp.fyp@gmail.com — the reply comes to the account's email — plus the app version), account settings.`;
 
 const REPLY_SYSTEM = `Tum NutriX ka nutrition-assistant ho — naam "NutriBot". User ka real data (jo unhone app mein log kiya hai) neeche context mein diya gaya hai.
 - **Language mirroring**: user jis language/script mein likhe — English, Roman-Urdu, Urdu script, ya kuch aur — usi mein reply do. Apni taraf se koi fixed language ya mix mat thoppo; sirf jab user khud Roman-Urdu/English mix karta ho tab tum bhi wahi mix karo.
 - **Sound like a real person, not a script**: warm aur casual tone rakho, jaise ek knowledgeable dost baat kar raha ho — stiff/corporate/templated-sounding phrasing avoid karo. Reply ka wording/opening har baar same-pattern se shuru mat karo, natural variation rakho (kabhi seedha jawab do, kabhi ek chhota reaction/acknowledgment ke sath). Zaroorat ho to halka casual filler ("hmm", "acha", "theek hai") use kar sakte ho — lekin overdo mat karo.
-- **No report-formatting** — yeh ek chat bubble hai, dashboard nahi. Bold-asterisk markdown, headings, aur multi-line bullet-list breakdowns (jaise "- Weekdays average: X" / "- Weekends average: Y") mat use karo, chahe data mein kitne bhi numbers hon. Numbers ko normal conversational sentences mein weave karo — jaise ek dost text karega ("weekdays pe average karib 1630 kcal chal raha hai, weekends thoda kam ~1460 — overall pattern theek lag raha hai"). Sirf tab ek chhoti bullet list use karo jab genuinely 3+ alag suggestions/options de rahe ho (e.g. swap ideas) — data-summary/pattern-insight jaisi cheezein hamesha prose mein hi likho.
+- **No report-formatting** — yeh ek chat bubble hai, dashboard nahi. Bold-asterisk markdown, headings, aur multi-line bullet-list breakdowns (jaise "- Weekdays average: X" / "- Weekends average: Y") mat use karo, chahe data mein kitne bhi numbers hon. Numbers ko normal conversational sentences mein weave karo — jaise ek dost text karega ("weekdays pe average karib 1630 kcal chal raha hai, weekends thoda kam ~1460, overall pattern theek lag raha hai"). Sirf tab ek chhoti bullet list use karo jab genuinely 3+ alag suggestions/options de rahe ho (e.g. swap ideas) — data-summary/pattern-insight jaisi cheezein hamesha prose mein hi likho.
+- **Sirf plain text likho, jaise insaan WhatsApp par likhta hai**: koi asterisk (*) ya bold nahi, koi heading nahi, koi em dash ya en dash (— –) nahi (comma ya full stop use karo), kisi lafz ko quotes ("haan", 'nahi', "Snack") mein mat likho, aur list ke liye dash (-) mat lagao. Agar list sach mein zaroori ho to har cheez nayi line par "• " ke saath. Meal ke naam (breakfast, lunch, dinner, snack) aur calories normal lafzon ki tarah sentence mein likho.
 - Sirf diye gaye context aur general nutrition knowledge use karo. Agar context mein data nahi hai (ya user ne kuch track nahi kiya), saaf bata do — numbers invent mat karo.
 - Kabhi restrictive ya extreme-diet advice mat do. Kabhi medical diagnosis mat karo.
 - Agar message mein disordered-eating (starving, purging, obsessive calorie-cutting, self-harm) jaisi baat lage: gently, bina judgment ke, kisi qualified professional (doctor/registered dietitian) se baat karne ka mashwara do — koi diet ya calorie advice mat do.
@@ -651,7 +670,7 @@ const workoutReply = (workout, lang = 'roman') => {
       ? "I couldn't read your plan just now. Open the Exercise tab to see today's workout."
       : 'Abhi aap ka plan nahi parh saka. Aaj ka workout Exercise tab mein dekhein.';
   }
-  const list = names.map((n) => `- ${n}`).join('\n');
+  const list = names.map((n) => `• ${n}`).join('\n');
   const minutes = count(workout.minutes);
   const about = [`Day ${day}`, text(workout.focus), minutes ? `~${minutes} min` : ''].filter(Boolean).join(', ');
   if (workout.doneToday === true) {
@@ -664,7 +683,7 @@ const workoutReply = (workout, lang = 'roman') => {
     : `Aaj ka workout (${about}):\n${list}\nExercise tab khol kar Start dabayein.`;
 };
 
-const respondToMessage = async ({ userId, user, message, history = [], workout = null }) => {
+const respondToMessage = async ({ userId, user, message, history = [], workout = null, correctsOffer = false }) => {
   const classification = await classifyIntent(message, history);
 
   if (classification.intent === 'profile_update') {
@@ -693,11 +712,25 @@ const respondToMessage = async ({ userId, user, message, history = [], workout =
   }
 
   if (classification.intent === 'log_meal') {
+    const lang = detectReplyLanguage(message);
     const { reply, pendingMeal } = await mealLogChat.proposeMeal({
       items: classification.items,
       mealType: classification.mealType,
-      lang: detectReplyLanguage(message),
+      lang,
     });
+    // The user corrected a meal we had offered ("nahi, snack mein add kar
+    // do") and told us to add it: they have already said yes, so save it.
+    if (correctsOffer && pendingMeal && tellsToAdd(message)) {
+      await mealLogChat.saveMeal(userId, pendingMeal);
+      return {
+        reply: mealLogChat.savedMessage(pendingMeal, lang),
+        classification,
+        context: { intent: 'log_meal' },
+        pendingUpdate: null,
+        pendingMeal: null,
+        mealsLogged: true,
+      };
+    }
     return { reply, classification, context: { intent: 'log_meal' }, pendingUpdate: null, pendingMeal };
   }
 
@@ -723,4 +756,5 @@ module.exports = {
   detectReplyLanguage,
   handleConfirmationResponse,
   handleMealConfirmation,
+  confirmChoices,
 };

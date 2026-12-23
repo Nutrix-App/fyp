@@ -70,8 +70,18 @@ class ChatProvider extends ChangeNotifier {
   void setOverlayOpen(bool open) {
     if (_overlayOpen == open) return;
     _overlayOpen = open;
+    if (!open) _overlayCloser = null;
     notifyListeners();
   }
+
+  /// Closes the open chat overlay (set by `showChatSheet`, cleared when it
+  /// closes). Called when the app moves to another screen, so the chat does
+  /// not stay on top of a screen the user just opened from the bottom bar.
+  VoidCallback? _overlayCloser;
+
+  void attachOverlayCloser(VoidCallback closer) => _overlayCloser = closer;
+
+  void closeOverlay() => _overlayCloser?.call();
 
   /// Reset to a fresh, unsaved conversation (the "New Chat" button).
   void startNewChat() {
@@ -106,7 +116,12 @@ class ChatProvider extends ChangeNotifier {
       _conversationId = result.conversationId;
       if (result.mealsLogged) mealsChanged.value++;
       _messages.add(
-        ChatMessageModel(role: ChatRole.bot, text: result.reply, timestamp: DateTime.now()),
+        ChatMessageModel(
+          role: ChatRole.bot,
+          text: result.reply,
+          timestamp: DateTime.now(),
+          confirm: result.confirm,
+        ),
       );
       // Keep the history list fresh so a brand-new thread shows up there.
       unawaited(loadHistory(silent: true));
@@ -178,7 +193,9 @@ class ChatProvider extends ChangeNotifier {
     _isSending = false;
     _sendError = null;
     _historyError = null;
+    closeOverlay();
     _overlayOpen = false;
+    _overlayCloser = null;
     notifyListeners();
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'navigation/chat_overlay_closer.dart';
 import 'navigation/route_names.dart';
 import 'providers/chat_provider.dart';
 import 'providers/dashboard_provider.dart';
@@ -67,7 +68,7 @@ class NutriXApp extends StatelessWidget {
             darkTheme: AppTheme.dark,
             themeMode: profileProvider.profile.darkTheme ? ThemeMode.dark : ThemeMode.light,
             navigatorKey: appNavigatorKey,
-            navigatorObservers: [routeObserver],
+            navigatorObservers: [routeObserver, chatOverlayCloser],
             // The persistent floating NutriBot chat bubble lives above the
             // Navigator so it stays put across screens.
             builder: (context, child) => ChatBubbleHost(child: child ?? const SizedBox.shrink()),

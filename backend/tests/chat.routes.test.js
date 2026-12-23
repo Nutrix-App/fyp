@@ -285,7 +285,7 @@ describe('POST /api/chat — profile_update flow (multi-turn confirmation)', () 
       .send({ message: 'mera weight 70kg kar do' });
 
     expect(first.status).toBe(200);
-    expect(first.body.reply).toContain('Confirm');
+    expect(first.body.reply).toContain('confirm kar dein');
     expect(first.body.reply).toContain('70');
     expect(geminiClient.generateText).not.toHaveBeenCalled(); // deterministic template, no 2nd Gemini call
 
@@ -303,7 +303,7 @@ describe('POST /api/chat — profile_update flow (multi-turn confirmation)', () 
       .send({ message: 'haan', conversationId: first.body.conversationId });
 
     expect(second.status).toBe(200);
-    expect(second.body.reply).toContain('Done');
+    expect(second.body.reply).toContain('Ho gaya');
     expect(geminiClient.generateJson.mock.calls.length).toBe(classifyCallsBefore); // no re-classification
 
     stored = await User.findById(user._id);
@@ -398,7 +398,7 @@ describe('POST /api/chat — profile_update flow (multi-turn confirmation)', () 
       .send({ message: 'kal batana', conversationId: first.body.conversationId });
 
     expect(second.status).toBe(200);
-    expect(second.body.reply).toContain('haan');
+    expect(second.body.reply).toContain('Haan ya nahi');
     expect(geminiClient.generateJson.mock.calls.length).toBe(classifyCallsAfterFirst); // still no re-classification
 
     let convo = await ChatConversation.findById(first.body.conversationId);
@@ -410,7 +410,7 @@ describe('POST /api/chat — profile_update flow (multi-turn confirmation)', () 
       .set('Authorization', `Bearer ${token}`)
       .send({ message: 'haan confirm', conversationId: first.body.conversationId });
 
-    expect(third.body.reply).toContain('Done');
+    expect(third.body.reply).toContain('Ho gaya');
     const stored = await User.findById(user._id);
     expect(stored.height).toBe(175);
 
@@ -437,7 +437,7 @@ describe("POST /api/chat — today's workout", () => {
     const res = await ask({ message: 'aaj kaunsi exercise karni hai?', workout });
     expect(res.status).toBe(200);
     expect(res.body.reply).toContain('Aaj ka workout (Day 3, Cardio, ~14 min)');
-    expect(res.body.reply).toContain('- Step Touch');
+    expect(res.body.reply).toContain('• Step Touch');
     expect(geminiClient.generateText).not.toHaveBeenCalled();
   });
 

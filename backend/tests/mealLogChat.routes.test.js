@@ -50,12 +50,18 @@ test('offers the meal first and saves it only after "haan"', async () => {
   ]);
   const offer = await say('lunch mein 200g daal aur 2 gulab jamun add karo');
 
-  expect(offer.body.reply).toContain('Daal: 200 g, 200 kcal');
-  expect(offer.body.reply).toContain('2 piece');
+  expect(offer.body.reply).toMatch(/^Lunch mein yeh add kar doon\?/);
+  expect(offer.body.reply).toContain('• 200 g Daal (200 g), 200 kcal');
+  // the app shows these as two buttons under the question
+  expect(offer.body.confirm).toEqual({ yes: 'Haan, add karo', no: 'Nahi' });
+  expect(offer.body.reply).toContain('2 pieces Gulab Jamun');
+  expect(offer.body.reply).not.toMatch(/\*|"|—/); // plain text: no stars, quotes or dashes
   expect(await MealLog.countDocuments()).toBe(0);
 
   const done = await say('haan', offer.body.conversationId);
   expect(done.body.mealsLogged).toBe(true);
+  expect(done.body.confirm).toBeNull(); // nothing left to answer
+  expect(done.body.reply).toMatch(/^Ho gaya! 200 g Daal aur 2 pieces Gulab Jamun \(\d+ kcal\) aap ke lunch mein add kar diya\.$/);
   const logs = await MealLog.find({ userId: user._id }).sort({ estimatedGrams: -1 }).lean();
   expect(logs).toHaveLength(2);
   expect(logs.every((l) => l.mealType === 'lunch' && l.entryMethod === 'manual')).toBe(true);
@@ -65,11 +71,29 @@ test('offers the meal first and saves it only after "haan"', async () => {
   expect(geminiClient.generateText).not.toHaveBeenCalled();
 });
 
+test('tapping the "Haan, add karo" button saves the meal', async () => {
+  understands([{ name: 'daal', quantity: 150, unit: 'g' }]);
+  const offer = await say('lunch mein 150g daal add karo');
+  const done = await say(offer.body.confirm.yes, offer.body.conversationId);
+  expect(done.body.mealsLogged).toBe(true);
+  expect(await MealLog.countDocuments()).toBe(1);
+});
+
+test('tapping "Nahi" saves nothing', async () => {
+  understands([{ name: 'daal', quantity: 150, unit: 'g' }]);
+  const offer = await say('lunch mein 150g daal add karo');
+  const done = await say(offer.body.confirm.no, offer.body.conversationId);
+  expect(done.body.reply).toBe('Theek hai, kuch add nahi kiya.');
+  expect(await MealLog.countDocuments()).toBe(0);
+});
+
 test('"nahi" saves nothing, and an unclear reply asks again', async () => {
   understands([{ name: 'daal', quantity: 100, unit: 'g' }]);
   const offer = await say('add 100 grams daal');
   const again = await say('hmm', offer.body.conversationId);
   expect(again.body.reply).toContain('Daal');
+  expect(offer.body.confirm).toEqual({ yes: 'Yes, add it', no: 'No' }); // asked in English
+  expect(again.body.confirm).toEqual({ yes: 'Yes, add it', no: 'No' }); // still waiting
 
   await say('nahi', offer.body.conversationId);
   await say('yes', offer.body.conversationId).then(() => {});
@@ -82,8 +106,8 @@ test('asks for a missing amount or unknown food instead of guessing', async () =
     { name: 'sushi', quantity: 1, unit: 'plate' },
   ]);
   const res = await say('daal aur sushi add karo');
-  expect(res.body.reply).toContain('Daal: kitna?');
-  expect(res.body.reply).toContain('"sushi"');
+  expect(res.body.reply).toContain('Daal kitna tha?');
+  expect(res.body.reply).toContain('sushi food list mein nahi mila');
   expect(await MealLog.countDocuments()).toBe(0);
 });
 
@@ -98,31 +122,60 @@ test('"chicken biryani" finds the listed "Biryani"', async () => {
   await ManualFood.create(food('Biryani', 'Biryani', { nutrixKey: 'biryani' }));
   understands([{ name: 'chicken biryani', quantity: 1, unit: 'plate' }]);
   const res = await say('1 plate chicken biryani add karo');
-  expect(res.body.reply).toContain('Biryani: 1 plate (392 g)');
+  expect(res.body.reply).toContain('1 plate Biryani (392 g');
 });
 
-test.each(['haan lekin dinner mein', 'nahi, 3 gulab jamun karo'])(
-  '"%s" does not save the old offer; a new one is made',
+test('"nahi, 3 gulab jamun karo" does not save the old offer; a new one is made', async () => {
+  understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
+  const offer = await say('add 2 gulab jamun to lunch');
+  understands([{ name: 'gulab jamun', quantity: 3, unit: null }], 'dinner');
+  const second = await say('nahi, 3 gulab jamun karo', offer.body.conversationId);
+
+  expect(second.body.reply).toContain('Dinner');
+  expect(second.body.reply).toContain('3 pieces');
+  expect(await MealLog.countDocuments()).toBe(0);
+
+  await say('haan', offer.body.conversationId);
+  const logs = await MealLog.find().lean();
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toMatchObject({ mealType: 'dinner', estimatedGrams: 135 });
+});
+
+test.each(['nahi snack mein add kar do aur 2 pieces', 'haan lekin snack mein'])(
+  '"%s" corrects the offer and saves it at once, without asking again',
   async (change) => {
-    understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
-    const offer = await say('add 2 gulab jamun to lunch');
-    understands([{ name: 'gulab jamun', quantity: 3, unit: null }], 'dinner');
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], 'lunch');
+    const offer = await say('lunch mein 2 gulab jamun add karo');
+    expect(offer.body.reply).toContain('Lunch');
+
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], 'snack');
     const second = await say(change, offer.body.conversationId);
 
-    expect(second.body.reply).toContain('**dinner**');
-    expect(second.body.reply).toContain('3 piece');
-    expect(await MealLog.countDocuments()).toBe(0);
-
-    await say('haan', offer.body.conversationId);
+    expect(second.body.mealsLogged).toBe(true);
+    expect(second.body.reply).toMatch(/^Ho gaya! 2 pieces Gulab Jamun \(\d+ kcal\) aap ke snack mein add kar diya\.$/);
     const logs = await MealLog.find().lean();
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ mealType: 'dinner', estimatedGrams: 135 });
+    expect(logs[0]).toMatchObject({ mealType: 'snack' });
+
+    // Nothing is left waiting: a later "haan" adds nothing more.
+    understands([], null);
+    await say('haan', offer.body.conversationId);
+    expect(await MealLog.countDocuments()).toBe(1);
   }
 );
+
+test('"snack mein add mat karo" is not an instruction to save', async () => {
+  understands([{ name: 'gulab jamun', quantity: 2, unit: null }], 'lunch');
+  const offer = await say('lunch mein 2 gulab jamun add karo');
+  understands([{ name: 'gulab jamun', quantity: 2, unit: null }], 'snack');
+  const second = await say('nahi, snack mein bhi add mat karo', offer.body.conversationId);
+  expect(second.body.mealsLogged).toBe(false);
+  expect(await MealLog.countDocuments()).toBe(0);
+});
 
 test('plural names are found ("boiled eggs")', async () => {
   await ManualFood.create(food('Boiled egg (Ubla anda)', 'Boiled Egg', { nutrixKey: 'boiled_egg' }));
   understands([{ name: 'boiled eggs', quantity: 2, unit: null }]);
   const res = await say('2 boiled eggs add karo');
-  expect(res.body.reply).toContain('Boiled Egg: 2 piece (100 g)');
+  expect(res.body.reply).toContain('2 pieces Boiled Egg (100 g');
 });

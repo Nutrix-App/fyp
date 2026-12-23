@@ -1,10 +1,12 @@
 const mongoose = require('mongoose');
 const ChatConversation = require('../models/ChatConversation');
 const User = require('../models/User');
+const { plainReply } = require('../utils/plainReply');
 const {
   respondToMessage,
   handleConfirmationResponse,
   handleMealConfirmation,
+  confirmChoices,
 } = require('../services/chatService');
 
 // First user message, condensed, as the thread title.
@@ -72,15 +74,23 @@ const postChat = async (req, res) => {
       pending: convo.pendingConfirmation,
       message,
     });
+    const reply = plainReply(outcome.reply);
     convo.messages.push({ sender: 'user', text: message });
-    convo.messages.push({ sender: 'bot', text: outcome.reply });
-    convo.pendingConfirmation = outcome.clearPending ? null : convo.pendingConfirmation;
+    convo.messages.push({ sender: 'bot', text: reply });
+    const stillPending = outcome.clearPending ? null : convo.pendingConfirmation;
+    convo.pendingConfirmation = stillPending;
     await convo.save();
-    return res.status(200).json({ reply: outcome.reply, conversationId: convo._id });
+    return res.status(200).json({
+      reply,
+      conversationId: convo._id,
+      confirm: stillPending ? confirmChoices('profile', stillPending.language) : null,
+    });
   }
 
   // Same rule for a meal waiting for yes/no. It is cleared (and saved)
   // before the meal is written, so a second "yes" can't log it twice.
+  // Set when this message corrects a meal we had offered (see below).
+  let correctsOffer = false;
   if (convo.pendingMeal) {
     const claimed = await ChatConversation.findOneAndUpdate(
       { _id: convo._id, pendingMeal: { $ne: null } },
@@ -96,24 +106,29 @@ const postChat = async (req, res) => {
       throw err;
     }
     if (!outcome.change) {
+    const reply = plainReply(outcome.reply);
     convo.messages.push({ sender: 'user', text: message });
-    convo.messages.push({ sender: 'bot', text: outcome.reply });
+    convo.messages.push({ sender: 'bot', text: reply });
     convo.pendingMeal = outcome.clearPending ? null : pending;
     convo.markModified('pendingMeal');
     await convo.save();
-    return res
-      .status(200)
-      .json({ reply: outcome.reply, conversationId: convo._id, mealsLogged: Boolean(outcome.mealsLogged) });
+    return res.status(200).json({
+      reply,
+      conversationId: convo._id,
+      mealsLogged: Boolean(outcome.mealsLogged),
+      confirm: outcome.clearPending ? null : confirmChoices('meal', pending.language),
+    });
     }
     // A changed request: the old offer is gone, carry on as a new message.
     convo.pendingMeal = null;
+    correctsOffer = true;
   }
 
   const history = convo.messages.map((m) => ({ sender: m.sender, text: m.text }));
 
   let result;
   try {
-    result = await respondToMessage({ userId: req.user._id, user: req.user, message, history, workout });
+    result = await respondToMessage({ userId: req.user._id, user: req.user, message, history, workout, correctsOffer });
   } catch (err) {
     if (err.code === 'GEMINI_NOT_CONFIGURED') {
       return res.status(503).json({
@@ -126,13 +141,17 @@ const postChat = async (req, res) => {
     });
   }
 
+  const reply = plainReply(result.reply);
   convo.messages.push({ sender: 'user', text: message });
-  convo.messages.push({ sender: 'bot', text: result.reply });
+  convo.messages.push({ sender: 'bot', text: reply });
   convo.pendingConfirmation = result.pendingUpdate || null;
   convo.pendingMeal = result.pendingMeal || null;
   await convo.save();
 
-  res.status(200).json({ reply: result.reply, conversationId: convo._id });
+  let confirm = null;
+  if (result.pendingMeal) confirm = confirmChoices('meal', result.pendingMeal.language);
+  else if (result.pendingUpdate) confirm = confirmChoices('profile', result.pendingUpdate.language);
+  res.status(200).json({ reply, conversationId: convo._id, mealsLogged: Boolean(result.mealsLogged), confirm });
 };
 
 // @route GET /api/chat/conversations

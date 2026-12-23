@@ -25,6 +25,16 @@ import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
 
 void main() {
+  /// Ticks "I agree to the Terms & Conditions and Privacy Policy" (needed
+  /// before an account is made) once per screen.
+  Future<void> agree(WidgetTester tester) async {
+    final box = find.byKey(const Key('terms-agree'));
+    if (box.evaluate().isEmpty || tester.widget<Checkbox>(box).value == true) return;
+    await tester.ensureVisible(box);
+    await tester.tap(box);
+    await tester.pump();
+  }
+
   // HomeScreen/UserSetupScreen (both possible post-signup destinations)
   // read from these providers, same as main.dart's MultiProvider — Home
   // also fires its own GET /api/users/me and GET /api/meals, hence the
@@ -165,7 +175,8 @@ void main() {
   testWidgets('empty submission shows validation errors', (tester) async {
     await pumpTall(tester);
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pump();
 
     expect(find.text('Full name is required'), findsOneWidget);
@@ -212,7 +223,8 @@ void main() {
     await pumpTall(tester);
     await fillForm(tester, email: 'not-an-email');
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pump();
 
     expect(find.text('Enter a valid email address'), findsOneWidget);
@@ -222,7 +234,8 @@ void main() {
     await pumpTall(tester);
     await fillForm(tester, password: 'short', confirmPassword: 'short');
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pump();
 
     expect(find.text('Password must be at least 8 characters'), findsOneWidget);
@@ -232,7 +245,8 @@ void main() {
     await pumpTall(tester);
     await fillForm(tester, password: 'password123', confirmPassword: 'password456');
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pump();
 
     expect(find.text('Passwords do not match'), findsOneWidget);
@@ -245,7 +259,8 @@ void main() {
     await pumpTall(tester, authService: mockSignupSuccess(token: 'jwt-token'), tokenStorage: tokenStorage);
     await fillForm(tester);
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pumpAndSettle();
 
     expect(find.text('Full name is required'), findsNothing);
@@ -263,7 +278,8 @@ void main() {
     );
     await fillForm(tester);
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -284,6 +300,7 @@ void main() {
       expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
 
       await fillForm(tester);
+      await agree(tester);
       await tester.tap(find.text('SignUp'));
       await tester.pumpAndSettle();
 
@@ -323,12 +340,14 @@ void main() {
     await pumpTall(tester, authService: authService, tokenStorage: FakeTokenStorage());
     await fillForm(tester);
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pumpAndSettle();
     expect(find.text('An account with this email already exists'), findsOneWidget);
 
     shouldFail = false;
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pump(); // the retry starts — the stale banner should clear immediately
 
     expect(find.text('An account with this email already exists'), findsNothing);
@@ -346,7 +365,8 @@ void main() {
     await pumpTall(tester, authService: authService, tokenStorage: FakeTokenStorage());
     await fillForm(tester);
 
-    await tester.tap(find.text('SignUp'));
+    await agree(tester);
+      await tester.tap(find.text('SignUp'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Could not connect to the server'), findsOneWidget);
@@ -384,6 +404,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
       );
 
+      await agree(tester);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
@@ -401,6 +422,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
       );
 
+      await agree(tester);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
@@ -417,6 +439,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.cancelled(),
       );
 
+      await agree(tester);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
@@ -433,6 +456,7 @@ void main() {
         ),
       );
 
+      await agree(tester);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
@@ -452,7 +476,8 @@ void main() {
           googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
         );
 
-        await tester.tap(find.text('Sign up with Google'));
+        await agree(tester);
+      await tester.tap(find.text('Sign up with Google'));
         await tester.pumpAndSettle();
 
         expect(
@@ -472,6 +497,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
       );
 
+      await agree(tester);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pump();
 
@@ -510,12 +536,59 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returningAccessToken('web-access-token'),
       );
 
+      await agree(tester);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
       expect(body, {'accessToken': 'web-access-token'});
       expect(tokenStorage.savedToken, 'jwt-token');
       expect(find.text('Tell us about yourself'), findsOneWidget);
+    });
+  });
+
+  group('Terms & Privacy agreement', () {
+    testWidgets('SignUp without ticking it shows the reminder and calls no backend', (tester) async {
+      var calls = 0;
+      await pumpTall(
+        tester,
+        authService: AuthService(
+          baseUrl: 'http://localhost:5000',
+          client: MockClient((_) async {
+            calls++;
+            return http.Response('{}', 500);
+          }),
+        ),
+        tokenStorage: FakeTokenStorage(),
+      );
+      await tester.enterText(find.byType(TextFormField).at(0), 'Jane Doe');
+      await tester.enterText(find.byType(TextFormField).at(1), 'jane@nutrix.com');
+      await tester.enterText(find.byType(TextFormField).at(2), 'Secret123');
+      await tester.enterText(find.byType(TextFormField).at(3), 'Secret123');
+      await tester.tap(find.text('SignUp'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('terms-agree-error')), findsOneWidget);
+      expect(calls, 0);
+
+      await agree(tester);
+      expect(find.byKey(const Key('terms-agree-error')), findsNothing);
+    });
+
+    testWidgets('Google sign-up also waits for the tick', (tester) async {
+      final google = FakeGoogleAuthService.returning('google-id-token');
+      await pumpTall(tester, tokenStorage: FakeTokenStorage(), googleAuthService: google);
+      await tester.tap(find.text('Sign up with Google'));
+      await tester.pumpAndSettle();
+      expect(google.signInCalls, 0);
+      expect(find.byKey(const Key('terms-agree-error')), findsOneWidget);
+    });
+
+    testWidgets('the two names open the documents', (tester) async {
+      await pumpTall(tester, tokenStorage: FakeTokenStorage());
+      await tester.tap(find.text('Privacy Policy'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('legal-summary')), findsOneWidget);
+      expect(find.text('1. Information We Collect'), findsOneWidget);
     });
   });
 }

@@ -12,6 +12,7 @@ import '../widgets/app_text_field.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
+import '../widgets/terms_agreement.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'user_setup_screen.dart';
@@ -54,6 +55,17 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
   bool _isGoogleLoading = false;
+
+  /// "I agree to the Terms & Conditions and Privacy Policy" is ticked.
+  bool _agreed = false;
+  bool _showAgreeError = false;
+
+  /// False (and shows the reminder) until the user ticks the agreement.
+  bool _checkAgreed() {
+    if (_agreed) return true;
+    setState(() => _showAgreeError = true);
+    return false;
+  }
   String? _errorMessage;
 
   late final AuthService _authService = widget.authService ?? AuthService();
@@ -98,7 +110,8 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _onSignUpPressed() async {
-    if (!_formKey.currentState!.validate()) return;
+    final formOk = _formKey.currentState!.validate();
+    if (!_checkAgreed() || !formOk) return;
 
     setState(() {
       _isLoading = true;
@@ -125,6 +138,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _onGoogleSignInPressed() async {
+    if (!_checkAgreed()) return;
     setState(() {
       _isGoogleLoading = true;
       _errorMessage = null;
@@ -340,7 +354,16 @@ class _SignupScreenState extends State<SignupScreen> {
                           ),
                         ),
                       ),
-                      SizedBox(height: compact ? 12 : 24),
+                      SizedBox(height: compact ? 8 : 16),
+                      TermsAgreement(
+                        value: _agreed,
+                        showError: _showAgreeError,
+                        onChanged: (v) => setState(() {
+                          _agreed = v;
+                          if (v) _showAgreeError = false;
+                        }),
+                      ),
+                      SizedBox(height: compact ? 8 : 16),
                       ElevatedButton(
                         onPressed: (_isLoading || _isGoogleLoading) ? null : _onSignUpPressed,
                         child: LoadingButtonChild(

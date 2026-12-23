@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/voice_input.dart';
 import '../models/chat.dart';
 import '../providers/chat_provider.dart';
 import '../theme/app_colors.dart';
@@ -45,7 +46,11 @@ const _bottomNavClearance = 76.0;
 /// find it from there. `NavigatorState.overlay` gets it directly, no
 /// ancestor search needed. Test/widget call-sites that already have a
 /// context genuinely inside the tree (below some Overlay) can omit it.
-void showChatSheet(BuildContext context, {OverlayState? overlay}) {
+void showChatSheet(
+  BuildContext context, {
+  OverlayState? overlay,
+  VoiceInput? voiceInput,
+}) {
   final chatProvider = context.read<ChatProvider>();
   if (chatProvider.overlayOpen) return; // already open
 
@@ -64,23 +69,26 @@ void showChatSheet(BuildContext context, {OverlayState? overlay}) {
   entry = OverlayEntry(
     builder: (_) => ChangeNotifierProvider<ChatProvider>.value(
       value: chatProvider,
-      child: _ChatOverlay(onClose: close),
+      child: _ChatOverlay(onClose: close, voiceInput: voiceInput),
     ),
   );
   overlayState.insert(entry);
+  chatProvider.attachOverlayCloser(close);
 }
 
 /// The overlay chrome: a scoped dim barrier + the centered card, both
 /// confined to the area above [_bottomNavClearance] (+ the device's own
 /// bottom safe-area inset, for gesture-nav/notched devices).
 class _ChatOverlay extends StatelessWidget {
-  const _ChatOverlay({required this.onClose});
+  const _ChatOverlay({required this.onClose, this.voiceInput});
 
   final VoidCallback onClose;
+  final VoiceInput? voiceInput;
 
   @override
   Widget build(BuildContext context) {
-    final bottomReserved = _bottomNavClearance + MediaQuery.of(context).padding.bottom;
+    final bottomReserved =
+        _bottomNavClearance + MediaQuery.of(context).padding.bottom;
 
     return Positioned.fill(
       bottom: bottomReserved,
@@ -102,7 +110,7 @@ class _ChatOverlay extends StatelessWidget {
               borderRadius: BorderRadius.circular(24),
               clipBehavior: Clip.antiAlias,
               elevation: 16,
-              child: _ChatSheet(onClose: onClose),
+              child: _ChatSheet(onClose: onClose, voiceInput: voiceInput),
             ),
           ),
         ],
@@ -114,9 +122,12 @@ class _ChatOverlay extends StatelessWidget {
 enum _View { chat, history }
 
 class _ChatSheet extends StatefulWidget {
-  const _ChatSheet({required this.onClose});
+  const _ChatSheet({required this.onClose, this.voiceInput});
 
   final VoidCallback onClose;
+
+  /// Speech-to-text for the mic button (tests pass a fake).
+  final VoiceInput? voiceInput;
 
   @override
   State<_ChatSheet> createState() => _ChatSheetState();
@@ -128,8 +139,49 @@ class _ChatSheetState extends State<_ChatSheet> {
   _View _view = _View.chat;
   int _lastMessageCount = 0;
 
+  late final VoiceInput _voice = widget.voiceInput ?? SpeechVoiceInput();
+  bool _listening = false;
+  bool _urdu = false; // the language the mic listens in
+  String? _voiceError;
+
+  /// Mic button: start or stop. The words appear in the box; the user reads
+  /// them and taps send, so nothing goes out that they did not see.
+  Future<void> _toggleMic() async {
+    if (_listening) {
+      await _voice.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    setState(() => _voiceError = null);
+    final before = _inputController.text.trim();
+    final ok = await _voice.start(
+      urdu: _urdu,
+      onText: (text, done) {
+        if (!mounted) return;
+        final value = before.isEmpty ? text : '$before $text';
+        _inputController.value = TextEditingValue(
+          text: value,
+          selection: TextSelection.collapsed(offset: value.length),
+        );
+        if (done) setState(() => _listening = false);
+      },
+      onStopped: () {
+        if (mounted && _listening) setState(() => _listening = false);
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _listening = ok;
+      if (!ok) {
+        _voiceError =
+            "The microphone isn't available. Allow microphone access for NutriX in Settings, then try again.";
+      }
+    });
+  }
+
   @override
   void dispose() {
+    if (_listening) _voice.stop();
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -224,7 +276,10 @@ class _ChatSheetState extends State<_ChatSheet> {
           Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(color: AppColors.accentOf(context), shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: AppColors.accentOf(context),
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(width: 8),
           Text(
@@ -305,7 +360,10 @@ class _ChatSheetState extends State<_ChatSheet> {
             itemCount: chat.messages.length + (chat.isSending ? 1 : 0),
             itemBuilder: (context, i) {
               if (i == chat.messages.length) return const _TypingBubble();
-              return _Bubble(message: chat.messages[i]);
+              final message = chat.messages[i];
+              // Yes/no buttons only under the newest reply that waits for one.
+              final answerable = i == chat.messages.length - 1 && !chat.isSending && message.confirm != null;
+              return _Bubble(message: message, onAnswer: answerable ? _send : null);
             },
           ),
         ),
@@ -319,11 +377,16 @@ class _ChatSheetState extends State<_ChatSheet> {
                 Expanded(
                   child: Text(
                     chat.sendError!,
-                    style: const TextStyle(color: AppColors.error, fontSize: 12.5),
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 12.5,
+                    ),
                   ),
                 ),
                 TextButton(
-                  onPressed: chat.isSending ? null : () => context.read<ChatProvider>().retryLastMessage(),
+                  onPressed: chat.isSending
+                      ? null
+                      : () => context.read<ChatProvider>().retryLastMessage(),
                   child: const Text('Retry'),
                 ),
               ],
@@ -335,54 +398,129 @@ class _ChatSheetState extends State<_ChatSheet> {
   }
 
   Widget _inputBar(BuildContext context, ChatProvider chat) {
+    final accent = AppColors.accentOf(context);
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.cardOf(context),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: AppColors.borderOf(context)),
-                ),
-                child: TextField(
-                  controller: _inputController,
-                  enabled: !chat.isSending,
-                  onSubmitted: _send,
-                  textInputAction: TextInputAction.send,
-                  style: TextStyle(color: AppColors.textPrimaryOf(context)),
-                  decoration: InputDecoration(
-                    hintText: 'Ask about your meals…',
-                    hintStyle: TextStyle(color: AppColors.textMutedOf(context), fontSize: 14),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            if (_voiceError != null || _listening)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                child: Text(
+                  _voiceError ??
+                      (_urdu
+                          ? 'Listening in Urdu… tap the mic to stop.'
+                          : 'Listening… tap the mic to stop.'),
+                  key: const Key('voice-status'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _voiceError != null ? AppColors.error : accent,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: chat.isSending ? null : () => _send(_inputController.text),
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: chat.isSending ? AppColors.textMutedOf(context) : AppColors.primary,
-                  shape: BoxShape.circle,
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardOf(context),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: AppColors.borderOf(context)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _inputController,
+                            enabled: !chat.isSending,
+                            onSubmitted: _send,
+                            textInputAction: TextInputAction.send,
+                            style: TextStyle(
+                              color: AppColors.textPrimaryOf(context),
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Ask about your meals…',
+                              hintStyle: TextStyle(
+                                color: AppColors.textMutedOf(context),
+                                fontSize: 14,
+                              ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Which language the mic listens in.
+                        TextButton(
+                          key: const Key('voice-language'),
+                          onPressed: () => setState(() => _urdu = !_urdu),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(36, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            _urdu ? 'UR' : 'EN',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('voice-mic'),
+                          tooltip: _listening ? 'Stop' : 'Speak',
+                          onPressed: chat.isSending ? null : _toggleMic,
+                          icon: Icon(
+                            _listening
+                                ? Icons.stop_circle_rounded
+                                : Icons.mic_none_rounded,
+                            color: _listening ? AppColors.error : accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                child: chat.isSending
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-              ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: chat.isSending
+                      ? null
+                      : () => _send(_inputController.text),
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: chat.isSending
+                          ? AppColors.textMutedOf(context)
+                          : AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: chat.isSending
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.send_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -401,7 +539,11 @@ class _ChatSheetState extends State<_ChatSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(chat.historyError!, textAlign: TextAlign.center, style: AppTextStyles.bodyOf(context)),
+              Text(
+                chat.historyError!,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.bodyOf(context),
+              ),
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: () => context.read<ChatProvider>().loadHistory(),
@@ -413,7 +555,9 @@ class _ChatSheetState extends State<_ChatSheet> {
       );
     }
     if (chat.history.isEmpty) {
-      return Center(child: Text('No past chats yet.', style: AppTextStyles.bodyOf(context)));
+      return Center(
+        child: Text('No past chats yet.', style: AppTextStyles.bodyOf(context)),
+      );
     }
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -441,7 +585,10 @@ class _ChatSheetState extends State<_ChatSheet> {
               ? null
               : Text(
                   _shortDate(c.updatedAt!),
-                  style: TextStyle(fontSize: 11, color: AppColors.textMutedOf(context)),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMutedOf(context),
+                  ),
                 ),
           onTap: () => _openConversation(c.id),
         );
@@ -462,9 +609,12 @@ String _shortDate(DateTime dt) {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({required this.message, this.onAnswer});
 
   final ChatMessageModel message;
+
+  /// Sends a tapped yes/no button's words (null: no buttons).
+  final ValueChanged<String>? onAnswer;
 
   @override
   Widget build(BuildContext context) {
@@ -472,7 +622,9 @@ class _Bubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
-        crossAxisAlignment: isBot ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        crossAxisAlignment: isBot
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.end,
         children: [
           if (isBot)
             Padding(
@@ -480,7 +632,11 @@ class _Bubble extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.eco_rounded, size: 14, color: AppColors.accentOf(context)),
+                  Icon(
+                    Icons.eco_rounded,
+                    size: 14,
+                    color: AppColors.accentOf(context),
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     'NutriBot',
@@ -494,20 +650,69 @@ class _Bubble extends StatelessWidget {
               ),
             ),
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.75,
+            ),
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isBot ? AppColors.cardOf(context) : AppColors.primaryDark,
+                color: isBot
+                    ? AppColors.cardOf(context)
+                    : AppColors.primaryDark,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Text(
-                message.text,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: isBot ? AppColors.textPrimaryOf(context) : Colors.white,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    message.text,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      color: isBot
+                          ? AppColors.textPrimaryOf(context)
+                          : Colors.white,
+                    ),
+                  ),
+                  if (onAnswer != null && message.confirm != null) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: FilledButton(
+                            key: const Key('chat-confirm-yes'),
+                            onPressed: () => onAnswer!(message.confirm!.yes),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                            ),
+                            child: Text(message.confirm!.yes),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          key: const Key('chat-confirm-no'),
+                          onPressed: () => onAnswer!(message.confirm!.no),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.textPrimaryOf(context),
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            side: BorderSide(color: AppColors.borderOf(context)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                          ),
+                          child: Text(message.confirm!.no),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
@@ -538,12 +743,18 @@ class _TypingBubble extends StatelessWidget {
               SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accentOf(context)),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.accentOf(context),
+                ),
               ),
               const SizedBox(width: 8),
               Text(
                 'NutriBot is thinking…',
-                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondaryOf(context),
+                ),
               ),
             ],
           ),

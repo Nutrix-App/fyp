@@ -53,6 +53,7 @@ dependencies:
   # the Files app); web saves it with a browser download.
   path_provider: ^2.1.5
   web: ^1.1.1
+  speech_to_text: ^7.4.0
 
 dev_dependencies:
   flutter_test:

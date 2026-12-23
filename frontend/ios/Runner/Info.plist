@@ -50,6 +50,10 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>NutriX uses the microphone so you can speak your message to NutriBot.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>NutriX turns what you say into text for your NutriBot message.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>NutriX needs camera access to photograph your meals for nutrition analysis.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

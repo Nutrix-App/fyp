@@ -4,12 +4,32 @@ enum ChatRole { user, bot }
 
 ChatRole chatRoleFromString(String? s) => s == 'user' ? ChatRole.user : ChatRole.bot;
 
+/// The two answers NutriBot offers as buttons when a question waits for
+/// yes/no (adding a meal, changing a profile value).
+class ChatConfirmChoices {
+  const ChatConfirmChoices({required this.yes, required this.no});
+
+  final String yes; // e.g. "Haan, add karo"
+  final String no; // e.g. "Nahi"
+
+  static ChatConfirmChoices? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final yes = json['yes'];
+    final no = json['no'];
+    if (yes is! String || no is! String || yes.isEmpty || no.isEmpty) return null;
+    return ChatConfirmChoices(yes: yes, no: no);
+  }
+}
+
 class ChatMessageModel {
-  const ChatMessageModel({required this.role, required this.text, this.timestamp});
+  const ChatMessageModel({required this.role, required this.text, this.timestamp, this.confirm});
 
   final ChatRole role;
   final String text;
   final DateTime? timestamp;
+
+  /// Buttons to show under this bot message (only on the newest reply).
+  final ChatConfirmChoices? confirm;
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) => ChatMessageModel(
     role: chatRoleFromString(json['sender'] as String?),
@@ -69,7 +89,10 @@ class ChatConversationDetail {
 
 /// POST /api/chat response.
 class ChatSendResult {
-  const ChatSendResult({required this.reply, required this.conversationId, this.mealsLogged = false});
+  const ChatSendResult({required this.reply, required this.conversationId, this.mealsLogged = false, this.confirm});
+
+  /// Set when the reply waits for yes/no: shown as two buttons.
+  final ChatConfirmChoices? confirm;
 
   final String reply;
   final String conversationId;
@@ -81,5 +104,6 @@ class ChatSendResult {
     reply: json['reply'] as String? ?? '',
     conversationId: json['conversationId']?.toString() ?? '',
     mealsLogged: json['mealsLogged'] == true,
+    confirm: ChatConfirmChoices.fromJson(json['confirm']),
   );
 }

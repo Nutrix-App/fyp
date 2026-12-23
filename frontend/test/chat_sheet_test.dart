@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/navigation/chat_overlay_closer.dart';
 import 'package:nutrix/providers/chat_provider.dart';
+import 'package:nutrix/services/voice_input.dart';
 import 'package:nutrix/widgets/chat_sheet.dart';
 
 import 'support/fake_chat_service.dart';
@@ -223,4 +225,187 @@ void main() {
     expect(find.text("NutriBot couldn't respond right now."), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
+
+  testWidgets('moving to another screen (bottom bar, push or pop) closes the chat', (tester) async {
+    final provider = ChatProvider(service: fakeChatService(), tokenStorage: FakeTokenStorage()..savedToken = 't');
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ChatProvider>.value(
+        value: provider,
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          navigatorObservers: [ChatOverlayCloser()],
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(onPressed: () => showChatSheet(context), child: const Text('Open chat')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open chat'));
+    await tester.pumpAndSettle();
+    expect(provider.overlayOpen, isTrue);
+
+    // What a bottom-bar tab does: open another screen.
+    navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('History screen'))),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('History screen'), findsOneWidget);
+    expect(find.byKey(const Key('chatSheetTitle')), findsNothing);
+    expect(provider.overlayOpen, isFalse);
+
+    // Opening it again works, and going back closes it too.
+    showChatSheet(navigatorKey.currentContext!, overlay: navigatorKey.currentState!.overlay);
+    await tester.pumpAndSettle();
+    expect(provider.overlayOpen, isTrue);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(provider.overlayOpen, isFalse);
+    expect(find.byKey(const Key('chatSheetTitle')), findsNothing);
+  });
+
+  testWidgets('signing out (reset) also closes an open chat', (tester) async {
+    final provider = await openSheet(tester);
+    provider.reset();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chatSheetTitle')), findsNothing);
+    expect(provider.overlayOpen, isFalse);
+  });
+
+  group('mic (speak your message)', () {
+    Future<_FakeVoice> openWithVoice(WidgetTester tester, {bool available = true}) async {
+      final voice = _FakeVoice(available: available);
+      final provider = ChatProvider(service: fakeChatService(), tokenStorage: FakeTokenStorage()..savedToken = 't');
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ChatProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showChatSheet(context, voiceInput: voice),
+                    child: const Text('Open chat'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open chat'));
+      await tester.pumpAndSettle();
+      return voice;
+    }
+
+    String boxText(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    testWidgets('speaking fills the box; the user still taps send', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      expect(voice.started, isTrue);
+      expect(voice.urdu, isFalse);
+      expect(find.byKey(const Key('voice-status')), findsOneWidget); // "Listening…"
+
+      voice.say('lunch mein 2 roti', done: false);
+      await tester.pump();
+      expect(boxText(tester), 'lunch mein 2 roti');
+      voice.say('lunch mein 2 roti aur daal', done: true);
+      await tester.pump();
+      expect(boxText(tester), 'lunch mein 2 roti aur daal');
+      expect(find.byKey(const Key('voice-status')), findsNothing); // stopped by itself
+    });
+
+    testWidgets('UR switches the mic to Urdu', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-language')));
+      await tester.pump();
+      expect(find.text('UR'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      expect(voice.urdu, isTrue);
+    });
+
+    testWidgets('no microphone: a clear message, nothing breaks', (tester) async {
+      await openWithVoice(tester, available: false);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      expect(find.textContaining("microphone isn't available"), findsOneWidget);
+    });
+
+    testWidgets('tapping the mic again stops listening', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      expect(voice.stopped, isTrue);
+      expect(find.byKey(const Key('voice-status')), findsNothing);
+    });
+  });
+
+  testWidgets('a question that waits for yes/no shows two buttons; tapping one sends it', (tester) async {
+    final sent = <String>[];
+    final provider = ChatProvider(
+      service: fakeChatService(
+        reply: 'Lunch mein yeh add kar doon?\n• 2 pieces Gulab Jamun (90 g), 288 kcal',
+        confirm: {'yes': 'Haan, add karo', 'no': 'Nahi'},
+        sent: sent,
+      ),
+      tokenStorage: FakeTokenStorage()..savedToken = 't',
+    );
+    await tester.pumpWidget(wrap(provider));
+    await tester.tap(find.text('Open chat'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'lunch mein 2 gulab jamun add karo');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Lunch mein yeh add kar doon?'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('chat-confirm-yes')));
+    expect(find.byKey(const Key('chat-confirm-yes')), findsOneWidget);
+    expect(find.text('Haan, add karo'), findsOneWidget);
+    expect(find.text('Nahi'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('chat-confirm-yes')));
+    await tester.pumpAndSettle();
+
+    expect(sent, ['lunch mein 2 gulab jamun add karo', 'Haan, add karo']);
+    // The question has been answered: no buttons left.
+    expect(find.byKey(const Key('chat-confirm-yes')), findsNothing);
+  });
+}
+
+class _FakeVoice implements VoiceInput {
+  _FakeVoice({this.available = true});
+  final bool available;
+  bool started = false;
+  bool stopped = false;
+  bool? urdu;
+  void Function(String, bool)? _onText;
+
+  void say(String text, {required bool done}) => _onText?.call(text, done);
+
+  @override
+  Future<bool> start({
+    required bool urdu,
+    required void Function(String text, bool done) onText,
+    required void Function() onStopped,
+  }) async {
+    this.urdu = urdu;
+    if (!available) return false;
+    started = true;
+    _onText = onText;
+    return true;
+  }
+
+  @override
+  Future<void> stop() async => stopped = true;
 }
