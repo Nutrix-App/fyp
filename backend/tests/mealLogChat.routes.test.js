@@ -179,3 +179,47 @@ test('plural names are found ("boiled eggs")', async () => {
   const res = await say('2 boiled eggs add karo');
   expect(res.body.reply).toContain('2 pieces Boiled Egg (100 g');
 });
+
+describe('asks how much instead of guessing', () => {
+  beforeEach(async () => ManualFood.create(food('Biryani', 'Biryani', { nutrixKey: 'biryani' })));
+
+  test('Gemini fills in "1 plate" the user never said: the chat asks, with examples', async () => {
+    understands([{ name: 'biryani', quantity: 1, unit: 'plate' }]);
+    const res = await say('lunch mein biryani add kar do');
+    expect(res.body.reply).toContain('Biryani kitna tha? Jaise 1 plate, aadhi plate, 1 katori, ya grams mein.');
+    expect(res.body.confirm).toBeNull(); // no yes/no until the amount is known
+    expect(await MealLog.countDocuments()).toBe(0);
+  });
+
+  test('the answer to the question makes the offer ("aadhi plate" -> ½ plate)', async () => {
+    understands([{ name: 'biryani', quantity: null, unit: null }]);
+    const ask = await say('lunch mein biryani add kar do');
+    understands([{ name: 'biryani', quantity: 0.5, unit: 'plate' }]);
+    const offer = await say('aadhi plate', ask.body.conversationId);
+    expect(offer.body.reply).toContain('• ½ plate Biryani (196 g)');
+    expect(offer.body.confirm).toEqual({ yes: 'Haan, add karo', no: 'Nahi' });
+  });
+
+  test('"gulab jamun add karo" (no number) asks how many pieces', async () => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
+    const res = await say('gulab jamun add karo');
+    expect(res.body.reply).toContain('Gulab Jamun kitne pieces the? Jaise 2 pieces, ya grams mein.');
+    expect(await MealLog.countDocuments()).toBe(0);
+  });
+
+  test('English gets the question in English', async () => {
+    understands([{ name: 'biryani', quantity: 1, unit: 'plate' }]);
+    const res = await say('please add biryani to my lunch');
+    expect(res.body.reply).toContain('How much Biryani? For example 1 plate, half a plate, 1 katori, or in grams.');
+  });
+
+  test('Urdu script: "دو" before the food is 2, "کر دو" at the end is not', async () => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
+    const two = await say('لنچ میں دو گلاب جامن ایڈ کر دو');
+    expect(two.body.reply).toContain('2 pieces Gulab Jamun');
+
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
+    const none = await say('لنچ میں گلاب جامن ایڈ کر دو');
+    expect(none.body.reply).toContain('kitne pieces');
+  });
+});

@@ -208,6 +208,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tell us about yourself'), findsOneWidget);
+      // Setup is the only screen: Back on its first step can't return to Login.
+      expect(Navigator.of(tester.element(find.text('Tell us about yourself'))).canPop(), isFalse);
     },
   );
 

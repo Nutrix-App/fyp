@@ -23,7 +23,7 @@ void main() {
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Tailored Nutrition'), findsOneWidget);
+    expect(find.text('Goals That Fit You'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
   });
 
@@ -37,7 +37,7 @@ void main() {
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
-    expect(find.text('Tailored Nutrition'), findsOneWidget);
+    expect(find.text('Goals That Fit You'), findsOneWidget);
   });
 
   testWidgets('Skip is hidden (non-interactive) on the last page', (tester) async {
@@ -47,13 +47,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Tailored Nutrition'), findsOneWidget);
+    expect(find.text('Goals That Fit You'), findsOneWidget);
 
     // Tapping where "Skip" sits should be a no-op — it's faded out and
     // ignoring pointer events, so the page must not change.
     await tester.tap(find.text('Skip'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.text('Tailored Nutrition'), findsOneWidget);
+    expect(find.text('Goals That Fit You'), findsOneWidget);
   });
 
   testWidgets('Get Started on last page navigates to Signup screen', (
@@ -71,4 +71,17 @@ void main() {
 
     expect(find.text('Create an Account'), findsOneWidget);
   });
+
+  for (final size in const [Size(360, 560), Size(320, 480), Size(390, 844), Size(1200, 700)]) {
+    testWidgets('fits a ${size.width.toInt()}x${size.height.toInt()} screen without an error', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(wrap());
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Skip'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  }
 }

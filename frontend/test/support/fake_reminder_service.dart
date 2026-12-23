@@ -139,9 +139,20 @@ class FakeReminderNotifications implements ReminderNotifications {
     birthday = (dateOfBirth: dateOfBirth, name: name);
   }
 
+  /// The last [scheduleSetupReminder] time (null = none / cancelled).
+  DateTime? setupReminderAt;
+  int setupReminderCalls = 0;
+
+  @override
+  Future<void> scheduleSetupReminder(DateTime? at) async {
+    setupReminderCalls += 1;
+    setupReminderAt = at;
+  }
+
   @override
   Future<void> cancelAll() async {
     cancelAllCalls += 1;
+    setupReminderAt = null;
     scheduled = [];
     birthday = null;
   }

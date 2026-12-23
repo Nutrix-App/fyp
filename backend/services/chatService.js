@@ -499,7 +499,7 @@ Return ONLY JSON, no prose, matching:
   "dateRange": one of ["today","yesterday","week","month","all",null],
   "needsMealData": boolean  // true if answering needs the user's own logged meals
   "updateField": one of ${JSON.stringify(UPDATABLE_FIELDS)} or null  // only for profile_update
-  "items": [{"name": string, "quantity": number|null, "unit": "g"|"piece"|"katori"|"plate"|"chamach"|null}]  // only for log_meal; name = the food in English or Roman Urdu; never guess a quantity or unit the user did not give
+  "items": [{"name": string, "quantity": number|null, "unit": "g"|"piece"|"katori"|"plate"|"chamach"|null}]  // only for log_meal; name = the food in English or Roman Urdu; never guess a quantity or unit the user did not give: "biryani add karo" => quantity null, unit null (do NOT fill in 1 plate); "aadhi plate" => 0.5 plate
   "mealType": "breakfast"|"lunch"|"dinner"|"snack"|null  // only for log_meal
   "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
@@ -713,10 +713,17 @@ const respondToMessage = async ({ userId, user, message, history = [], workout =
 
   if (classification.intent === 'log_meal') {
     const lang = detectReplyLanguage(message);
+    // The user's own words from the turns the classifier saw: amounts it
+    // returns that aren't in them are dropped (the chat asks instead).
+    const said = [
+      ...history.slice(-4).filter((m) => m.sender === 'user').map((m) => m.text),
+      message,
+    ].join('\n');
     const { reply, pendingMeal } = await mealLogChat.proposeMeal({
       items: classification.items,
       mealType: classification.mealType,
       lang,
+      said,
     });
     // The user corrected a meal we had offered ("nahi, snack mein add kar
     // do") and told us to add it: they have already said yes, so save it.

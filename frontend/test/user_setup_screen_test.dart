@@ -15,6 +15,7 @@ import 'package:nutrix/utils/units.dart';
 
 import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
+import 'package:nutrix/utils/birthday.dart' show formatDateOfBirth;
 import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
 import 'support/fake_user_service.dart';
@@ -239,11 +240,11 @@ void main() {
     expect(find.text('Step 3 of 3'), findsOneWidget);
     expect(find.text('71% Complete'), findsOneWidget); // still unchanged
 
-    await tester.tap(find.text('Maintain Weight'));
+    await tester.tap(find.text('Lose Weight'));
     await tester.pump();
     expect(find.text('86% Complete'), findsOneWidget); // 6/7
 
-    await tester.enterText(find.byType(TextFormField).first, '65');
+    await tester.enterText(find.byKey(const Key('target-weight-field')), '65');
     await tester.pump();
     expect(find.text('100% Complete'), findsOneWidget); // 7/7
   });
@@ -432,7 +433,7 @@ void main() {
     await pumpTallAndOpen(tester);
     await goToGoalStep(tester);
 
-    await tester.tap(find.text('Maintain Weight'));
+    await tester.tap(find.text('Lose Weight'));
     await tester.tap(find.text('Complete Setup'));
     await tester.pump();
 
@@ -446,7 +447,6 @@ void main() {
     await goToGoalStep(tester);
 
     await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '65');
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
@@ -482,7 +482,6 @@ void main() {
     await goToGoalStep(tester);
 
     await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '65');
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
@@ -495,7 +494,7 @@ void main() {
     expect(profile.goal, 'maintain_weight');
     expect(profile.heightCm, 175.0);
     expect(profile.weightKg, 70.0);
-    expect(profile.targetWeightKg, 65.0);
+    expect(profile.targetWeightKg, 70.0); // maintain: the target is the current weight
 
     // Mifflin-St Jeor (male, 70kg, 175cm, 25yo) x light activity, maintain:
     // BMR=1673.75, TDEE=1673.75*1.375=2301.4... -> rounds to 2301.
@@ -524,8 +523,7 @@ void main() {
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '143.3'); // ~65 kg
+    await tester.tap(find.text('Maintain Weight')); // target = current weight, in lb
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
@@ -533,7 +531,7 @@ void main() {
     final profile = tester.element(find.text("Today's Meals")).read<ProfileProvider>().profile;
     expect(profile.heightUnit, HeightUnit.ftIn);
     expect(profile.weightUnit, WeightUnit.lb);
-    expect(profile.targetWeightKg, closeTo(65, 0.1));
+    expect(profile.targetWeightKg, closeTo(70, 0.1));
   });
 
   testWidgets('completing setup saves the date of birth and schedules the birthday wish', (tester) async {
@@ -542,11 +540,11 @@ void main() {
     await goToGoalStep(tester);
 
     await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '65');
     await tester.tap(find.text('Complete Setup'));
     await tester.pumpAndSettle();
 
-    expect(phone.permissionRequests, 1); // asked once, right after entering the date
+    expect(phone.permissionRequests, 1); // asked once, after the first step
+    expect(phone.setupReminderAt, isNull); // setup done: no reminder left
     expect(phone.birthday!.dateOfBirth, dobForAge(25));
     expect(phone.birthday!.name, 'Jane Doe');
   });
@@ -559,7 +557,6 @@ void main() {
     await goToGoalStep(tester);
 
     await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '65');
     await tester.tap(find.text('Complete Setup'));
     await tester.pump();
 
@@ -568,37 +565,28 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a backend error shows an inline banner and stays on the Goal step', (tester) async {
+  testWidgets('a backend error while saving a step shows a banner and stays on that step', (tester) async {
     await pumpTallAndOpen(
       tester,
       userService: failingUserService(statusCode: 500, message: 'Something went wrong.'),
     );
-    await goToGoalStep(tester);
-
-    await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '65');
-    await tester.tap(find.text('Complete Setup'));
-    await tester.pumpAndSettle();
+    await goToStatsStep(tester); // tries to save step 1
 
     expect(find.text('Something went wrong.'), findsOneWidget);
-    expect(find.text('What is your primary goal?'), findsOneWidget); // still on Goal step
+    expect(find.text('Step 1 of 3'), findsOneWidget); // not lost, not moved on
   });
 
   testWidgets('a missing token shows "Please log in again" instead of calling the backend', (
     tester,
   ) async {
     await pumpTallAndOpen(tester, tokenStorage: FakeTokenStorage());
-    await goToGoalStep(tester);
-
-    await tester.tap(find.text('Maintain Weight'));
-    await tester.enterText(find.byType(TextFormField).first, '65');
-    await tester.tap(find.text('Complete Setup'));
-    await tester.pumpAndSettle();
+    await goToStatsStep(tester);
 
     expect(find.text('Please log in again.'), findsOneWidget);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
   });
 
-  testWidgets('back arrow steps backward through the flow, then pops', (tester) async {
+  testWidgets('back arrow steps backward through the flow; the first step has none', (tester) async {
     await pumpTallAndOpen(tester);
     await goToGoalStep(tester);
 
@@ -611,9 +599,96 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Step 1 of 3'), findsOneWidget);
+    // Nothing to go back to from here (not Signup/Login).
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+  });
 
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('Open'), findsOneWidget);
+  testWidgets('Maintain Weight fills the target with the current weight', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester); // weight 70
+
+    await tester.tap(find.text('Maintain Weight'));
+    await tester.pump();
+    final target = tester.widget<TextField>(
+      find.descendant(of: find.byKey(const Key('target-weight-field')), matching: find.byType(TextField)),
+    );
+    expect(target.controller!.text, '70');
+    expect(target.readOnly, isTrue);
+    expect(find.textContaining('Same as your current weight'), findsOneWidget);
+
+    // Another goal: the field can be typed in again.
+    await tester.tap(find.text('Lose Weight'));
+    await tester.pump();
+    expect(find.textContaining('Same as your current weight'), findsNothing);
+    await tester.enterText(find.byKey(const Key('target-weight-field')), '62');
+    await tester.pump();
+    expect(find.text('62'), findsOneWidget);
+  });
+
+  group('an unfinished setup is kept', () {
+    testWidgets('each step is saved; coming back opens the next step, filled in, with a note', (tester) async {
+      final account = fakeUserService(); // one fake account for both visits
+      await pumpTallAndOpen(tester, userService: account);
+      await goToStatsStep(tester); // step 1 saved
+      await tester.enterText(find.byType(TextFormField).at(0), '168');
+      await tester.enterText(find.byType(TextFormField).at(1), '64');
+      await tester.tap(find.text('Moderate'));
+      await tester.pump();
+      await tester.tap(find.text('Next Step')); // step 2 saved
+      await tester.pumpAndSettle();
+      expect(find.text('Step 3 of 3'), findsOneWidget);
+      expect(find.byKey(const Key('unfinished-setup-note')), findsNothing); // first visit
+
+      // The app is closed and opened again.
+      await tester.pumpWidget(const SizedBox());
+      await pumpTallAndOpen(tester, userService: account);
+
+      expect(find.text('Step 3 of 3'), findsOneWidget);
+      expect(find.byKey(const Key('unfinished-setup-note')), findsOneWidget);
+      expect(find.textContaining("Your profile isn't finished yet"), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded)); // the answers are there
+      await tester.pumpAndSettle();
+      expect(find.text('168'), findsOneWidget);
+      expect(find.text('64'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text(formatDateOfBirth(dobForAge(25))), findsOneWidget);
+    });
+
+    testWidgets('only step 1 done: it opens at step 2', (tester) async {
+      final account = fakeUserService();
+      await pumpTallAndOpen(tester, userService: account);
+      await goToStatsStep(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpTallAndOpen(tester, userService: account);
+      expect(find.text('Step 2 of 3'), findsOneWidget);
+      expect(find.byKey(const Key('unfinished-setup-note')), findsOneWidget);
+    });
+
+    testWidgets('a "finish your setup" notification is set for later and removed when done', (tester) async {
+      final phone = FakeReminderNotifications();
+      await pumpTallAndOpen(tester, reminders: RemindersProvider(notifications: phone));
+      // Opening the screen already sets it (in case the user leaves at once).
+      final first = phone.setupReminderAt;
+      expect(first, isNotNull);
+      expect(first!.difference(DateTime.now()).inHours, closeTo(24, 1));
+
+      await goToGoalStep(tester);
+      expect(phone.setupReminderAt, isNotNull);
+      await tester.tap(find.text('Maintain Weight'));
+      await tester.tap(find.text('Complete Setup'));
+      await tester.pumpAndSettle();
+      expect(phone.setupReminderAt, isNull);
+    });
+  });
+
+  testWidgets('the header has room above it and the question below it', (tester) async {
+    await pumpTallAndOpen(tester);
+    final header = tester.getRect(find.text('Step 1 of 3'));
+    final question = tester.getRect(find.text('Tell us about yourself'));
+    expect(header.top, greaterThanOrEqualTo(20)); // was 0: pressed against the top
+    expect(question.top - header.bottom, greaterThanOrEqualTo(40));
   });
 }

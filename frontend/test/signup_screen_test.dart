@@ -267,6 +267,8 @@ void main() {
     expect(find.text('Enter a valid email address'), findsNothing);
     expect(find.text('Passwords do not match'), findsNothing);
     expect(find.text('Tell us about yourself'), findsOneWidget);
+    // Setup is the only screen: Back on its first step can't return to Signup.
+    expect(Navigator.of(tester.element(find.text('Tell us about yourself'))).canPop(), isFalse);
     expect(tokenStorage.savedToken, 'jwt-token');
   });
 

@@ -13,6 +13,7 @@ import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/splash_screen.dart';
+import 'package:nutrix/widgets/brand_motion.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/services/user_service.dart';
 
@@ -76,6 +77,21 @@ void main() {
       'isSetupComplete': isSetupComplete,
     },
   );
+
+  testWidgets('the logo and name sit in the middle of the screen', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(wrap(tokenStorage: FakeTokenStorage()));
+    await tester.pump(const Duration(milliseconds: 1500));
+
+    final middle = 390 / 2;
+    expect(tester.getCenter(find.text('AI NUTRITION ANALYZER')).dx, closeTo(middle, 1));
+    expect(tester.getCenter(find.text('Made for Pakistani food')).dx, closeTo(middle, 1));
+    expect(tester.getCenter(find.byType(LeafMark)).dx, closeTo(middle, 1));
+    expect(find.byType(DashedRing), findsNothing); // no turning dashed ring
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
 
   testWidgets('no token goes to Onboarding', (tester) async {
     await pumpAndWaitForSplash(tester, tokenStorage: FakeTokenStorage());

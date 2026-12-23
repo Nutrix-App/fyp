@@ -31,7 +31,19 @@ import 'home_screen.dart';
 /// progress header here reflects the real 3-step flow instead of Figma's
 /// "Step X of 4".
 class UserSetupScreen extends StatefulWidget {
-  const UserSetupScreen({super.key, this.userService, this.tokenStorage, this.mealService, this.dateOfBirthPicker});
+  const UserSetupScreen({
+    super.key,
+    this.userService,
+    this.tokenStorage,
+    this.mealService,
+    this.dateOfBirthPicker,
+    this.savedProfile,
+  });
+
+  /// What the account already has (Splash passes it). Without it the screen
+  /// loads it itself. Earlier answers are filled in and the flow starts at
+  /// the first step that isn't finished.
+  final UserProfileData? savedProfile;
 
   /// Injectable for tests — defaults to real [UserService]/
   /// [SecureTokenStorage]/[MealService] in production. Also forwarded to
@@ -77,6 +89,18 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   bool _useImperialWeight = false;
   bool _isLoading = false;
   String? _errorMessage;
+
+  /// Loading what an earlier, unfinished setup saved.
+  bool _loadingSaved = true;
+
+  /// Coming back to an unfinished setup: a note says so until it's done.
+  bool _resumed = false;
+
+  /// Saving a step ("Next Step") so nothing is lost if the app is closed.
+  bool _savingStep = false;
+
+  /// Notification permission already asked on this screen (asked once).
+  bool _askedPermission = false;
 
   late final UserService _userService = widget.userService ?? UserService();
   late final TokenStorage _tokenStorage =
@@ -148,6 +172,108 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       _targetWeightController,
     ]) {
       controller.addListener(_onFieldChanged);
+    }
+    final saved = widget.savedProfile;
+    if (saved != null) {
+      _applySaved(saved);
+      _loadingSaved = false;
+      _afterLoad();
+    } else {
+      _loadSaved();
+    }
+  }
+
+  RemindersProvider? get _reminders {
+    try {
+      return context.read<RemindersProvider>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  /// Reads what the account already has (an earlier, unfinished setup).
+  Future<void> _loadSaved() async {
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token != null) {
+        final profile = await _userService.getMe(token: token);
+        if (mounted) _applySaved(profile);
+      }
+    } catch (_) {
+      // Offline or a server error: start with an empty form.
+    }
+    if (!mounted) return;
+    setState(() => _loadingSaved = false);
+    _afterLoad();
+  }
+
+  /// Setup isn't finished: if the user leaves now, a notification reminds
+  /// them later (moved on each time they work on it).
+  void _afterLoad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_reminders?.remindToFinishSetup());
+    });
+  }
+
+  static String _number(double value) =>
+      value == value.roundToDouble() ? value.round().toString() : value.toStringAsFixed(1);
+
+  /// Fills the form from [p] and opens the first step that isn't finished.
+  void _applySaved(UserProfileData p) {
+    _gender = p.gender;
+    if (p.dateOfBirth != null) {
+      _dateOfBirth = dateOnly(p.dateOfBirth!);
+      _dobController.text = formatDateOfBirth(_dateOfBirth!);
+    }
+    _useImperialHeight = p.heightUnit == HeightUnit.ftIn;
+    _useImperialWeight = p.weightUnit == WeightUnit.lb;
+    final height = p.heightCm;
+    if (height != null) {
+      if (_useImperialHeight) {
+        final totalInches = height / _cmPerInch;
+        final feet = (totalInches / 12).floor();
+        _feetController.text = feet.toString();
+        _inchesController.text = (totalInches - feet * 12).toStringAsFixed(1);
+      } else {
+        _heightCmController.text = _number(height);
+      }
+    }
+    String weightText(double kg) => _number(_useImperialWeight ? kg / _kgPerLb : kg);
+    if (p.weightKg != null) _weightController.text = weightText(p.weightKg!);
+    if (p.targetWeightKg != null) _targetWeightController.text = weightText(p.targetWeightKg!);
+    _activityLevel = switch (p.activityLevel) {
+      'sedentary' => ActivityLevel.sedentary,
+      'light' => ActivityLevel.light,
+      'moderate' => ActivityLevel.moderate,
+      'active' => ActivityLevel.active,
+      _ => null,
+    };
+    _goal = p.goal;
+
+    final identityDone = _gender != null && _dateOfBirth != null;
+    final statsDone = p.heightCm != null && p.weightKg != null && _activityLevel != null;
+    _step = !identityDone ? 1 : (!statsDone ? 2 : 3);
+    _resumed = [p.gender, p.dateOfBirth, p.heightCm, p.weightKg, p.activityLevel, p.goal, p.targetWeightKg]
+        .any((v) => v != null);
+  }
+
+  /// Saves the answers of one step, so they are still there if the app is
+  /// closed before the end. False (with a message) if that failed.
+  Future<bool> _saveStep(Future<void> Function(String token) send) async {
+    setState(() {
+      _savingStep = true;
+      _errorMessage = null;
+    });
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token == null) throw const AuthException('Please log in again.');
+      await send(token);
+      return true;
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _errorMessage = e.message);
+      return false;
+    } finally {
+      if (mounted) setState(() => _savingStep = false);
     }
   }
 
@@ -344,19 +470,53 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     });
   }
 
-  void _onIdentityNext() {
+  Future<void> _onIdentityNext() async {
     final formValid = _identityFormKey.currentState!.validate();
     setState(() => _showGenderError = _gender == null);
     if (!formValid || _gender == null) return;
 
+    final saved = await _saveStep(
+      (token) => _userService.updateSetup(token: token, gender: _gender, dateOfBirth: _dateOfBirth),
+    );
+    if (!saved || !mounted) return;
     setState(() => _step = 2);
+    // Asked once here, so the "finish your setup" reminder can ring.
+    final ask = !_askedPermission;
+    _askedPermission = true;
+    unawaited(_reminders?.remindToFinishSetup(askPermission: ask));
   }
 
-  void _onStatsNext() {
+  Future<void> _onStatsNext() async {
     final formValid = _statsFormKey.currentState!.validate();
     setState(() => _showActivityLevelError = _activityLevel == null);
     if (!formValid || _activityLevel == null) return;
-    setState(() => _step = 3);
+
+    final saved = await _saveStep(
+      (token) => _userService.updateSetup(
+        token: token,
+        height: _heightCm,
+        weight: _weightKg,
+        activityLevel: _activityLevel!.storageValue,
+        heightUnit: _useImperialHeight ? HeightUnit.ftIn : HeightUnit.cm,
+        weightUnit: _useImperialWeight ? WeightUnit.lb : WeightUnit.kg,
+      ),
+    );
+    if (!saved || !mounted) return;
+    setState(() {
+      _step = 3;
+      // Maintaining: the target is the weight just given.
+      if (_goal == 'maintain_weight') _targetWeightController.text = _weightController.text.trim();
+    });
+    unawaited(_reminders?.remindToFinishSetup());
+  }
+
+  void _chooseGoal(String goal) {
+    setState(() {
+      _goal = goal;
+      _showGoalError = false;
+      // Maintain weight: the target is simply the current weight.
+      if (goal == 'maintain_weight') _targetWeightController.text = _weightController.text.trim();
+    });
   }
 
   Future<void> _onCompleteSetup() async {
@@ -425,13 +585,16 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
       );
       context.read<DashboardProvider>().setCalorieGoal(calorieGoal.round());
 
+      // Setup is done: no "finish your setup" reminder.
+      unawaited(context.read<RemindersProvider>().setupFinished());
+
       // The user just gave their date of birth: ask once for notification
       // permission and schedule the yearly birthday wish.
       unawaited(
         context.read<RemindersProvider>().syncBirthday(
           dateOfBirth: dateOfBirth,
           name: saved.name,
-          askPermission: true,
+          askPermission: !_askedPermission,
         ),
       );
 
@@ -481,15 +644,21 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              SetupProgressHeader(
-                step: _step,
-                totalSteps: _totalSteps,
-                overallProgress: _overallProgress,
-                onBack: _onBack,
+              // Some room above the header, so it isn't pressed against the
+              // top of the screen (status bar / notch).
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: SetupProgressHeader(
+                  step: _step,
+                  totalSteps: _totalSteps,
+                  overallProgress: _overallProgress,
+                  // Nothing behind the first step: Signup/Login are not kept.
+                  onBack: _step > 1 && !_loadingSaved ? _onBack : null,
+                ),
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
                     transitionBuilder: (child, animation) => FadeTransition(
@@ -502,11 +671,24 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
                         child: child,
                       ),
                     ),
-                    child: switch (_step) {
-                      1 => _buildIdentityStep(),
-                      2 => _buildStatsStep(),
-                      _ => _buildGoalStep(),
-                    },
+                    child: _loadingSaved
+                        ? const Padding(
+                            key: ValueKey('loading-saved'),
+                            padding: EdgeInsets.only(top: 80),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        : Column(
+                            key: ValueKey('step-$_step'),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_resumed) const _UnfinishedSetupNote(),
+                              switch (_step) {
+                                1 => _buildIdentityStep(),
+                                2 => _buildStatsStep(),
+                                _ => _buildGoalStep(),
+                              },
+                            ],
+                          ),
                   ),
                 ),
               ),
@@ -601,9 +783,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             validator: _validateDateOfBirth,
           ),
           const SizedBox(height: 28),
+          AuthErrorBanner(message: _errorMessage),
           ElevatedButton(
-            onPressed: _onIdentityNext,
-            child: Row(
+            onPressed: _savingStep ? null : _onIdentityNext,
+            child: _savingStep ? const LoadingButtonChild(isLoading: true, child: SizedBox()) : Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: const [
                 Text('Next Step'),
@@ -796,9 +979,10 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             ),
           ],
           const SizedBox(height: 28),
+          AuthErrorBanner(message: _errorMessage),
           ElevatedButton(
-            onPressed: _onStatsNext,
-            child: Row(
+            onPressed: _savingStep ? null : _onStatsNext,
+            child: _savingStep ? const LoadingButtonChild(isLoading: true, child: SizedBox()) : Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: const [
                 Text('Next Step'),
@@ -834,10 +1018,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             title: 'Lose Weight',
             subtitle: 'Burn fat and improve metabolic health',
             selected: _goal == 'lose_weight',
-            onTap: () => setState(() {
-              _goal = 'lose_weight';
-              _showGoalError = false;
-            }),
+            onTap: () => _chooseGoal('lose_weight'),
           ),
           const SizedBox(height: 12),
           SelectionCard(
@@ -845,10 +1026,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             title: 'Maintain Weight',
             subtitle: 'Optimize energy levels and stay fit',
             selected: _goal == 'maintain_weight',
-            onTap: () => setState(() {
-              _goal = 'maintain_weight';
-              _showGoalError = false;
-            }),
+            onTap: () => _chooseGoal('maintain_weight'),
           ),
           const SizedBox(height: 12),
           SelectionCard(
@@ -856,10 +1034,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             title: 'Gain Weight',
             subtitle: 'Build muscle mass and strength',
             selected: _goal == 'gain_weight',
-            onTap: () => setState(() {
-              _goal = 'gain_weight';
-              _showGoalError = false;
-            }),
+            onTap: () => _chooseGoal('gain_weight'),
           ),
           if (_showGoalError) ...[
             const SizedBox(height: 8),
@@ -880,12 +1055,22 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           ),
           const SizedBox(height: 10),
           AppTextField(
+            key: const Key('target-weight-field'),
             hint: _useImperialWeight ? 'e.g. 154' : 'e.g. 70',
             controller: _targetWeightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
+            // Maintaining: it is the current weight, nothing to type.
+            readOnly: _goal == 'maintain_weight',
             validator: _validateTargetWeight,
           ),
+          if (_goal == 'maintain_weight') ...[
+            const SizedBox(height: 6),
+            Text(
+              'Same as your current weight, since you want to maintain it.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+            ),
+          ],
           const SizedBox(height: 20),
           AuthErrorBanner(message: _errorMessage),
           ElevatedButton(
@@ -951,6 +1136,39 @@ class _UnitToggle extends StatelessWidget {
             color: selected ? Colors.white : AppColors.textSecondaryOf(context),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shown when the user comes back to a setup they left unfinished.
+class _UnfinishedSetupNote extends StatelessWidget {
+  const _UnfinishedSetupNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('unfinished-setup-note'),
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: AppColors.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              "Your profile isn't finished yet. Please complete these steps to start using NutriX. "
+              'What you filled in before is saved.',
+              style: TextStyle(fontSize: 13.5, height: 1.4, color: AppColors.textPrimaryOf(context)),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -23,6 +23,10 @@ abstract class ReminderNotifications {
   /// birthday), replacing any earlier one. Null cancels it.
   Future<void> scheduleBirthday({required DateTime? dateOfBirth, required String name});
 
+  /// One reminder to finish the profile setup at [at], replacing any
+  /// earlier one. Null cancels it (setup done).
+  Future<void> scheduleSetupReminder(DateTime? at);
+
   /// Removes every scheduled notification, meal reminders and the birthday
   /// wish (sign-out / account deletion).
   Future<void> cancelAll();
@@ -33,6 +37,7 @@ abstract class ReminderNotifications {
 /// reminders never removes it.
 const maxReminderNotifications = 20;
 const birthdayNotificationId = 1000;
+const setupReminderNotificationId = 1001;
 
 /// Real notifications via flutter_local_notifications, on Android and iOS
 /// only. On web and desktop every call does nothing.
@@ -149,6 +154,33 @@ class LocalReminderNotifications implements ReminderNotifications {
       // scheduled once (28 Feb in other years); the app reschedules it
       // every time it opens, so it moves on to the next year by itself.
       matchDateTimeComponents: isLeapDayBirthday(dateOfBirth) ? null : DateTimeComponents.dateAndTime,
+    );
+  }
+
+  static const _setupDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'setup',
+      'Finish your setup',
+      channelDescription: 'A reminder when your NutriX profile is not finished',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(),
+  );
+
+  @override
+  Future<void> scheduleSetupReminder(DateTime? at) async {
+    if (!_supported) return;
+    await _ensureInitialized();
+    await _plugin.cancel(id: setupReminderNotificationId);
+    if (at == null) return;
+    await _plugin.zonedSchedule(
+      id: setupReminderNotificationId,
+      title: 'Finish setting up NutriX',
+      body: "Your profile is almost done. Add the rest and we'll work out your daily calorie goal.",
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: _setupDetails,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }
 

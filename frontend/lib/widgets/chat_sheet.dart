@@ -140,47 +140,113 @@ class _ChatSheetState extends State<_ChatSheet> {
   int _lastMessageCount = 0;
 
   late final VoiceInput _voice = widget.voiceInput ?? SpeechVoiceInput();
-  bool _listening = false;
+  bool _listening = false; // the user wants the mic on
   bool _urdu = false; // the language the mic listens in
   String? _voiceError;
+
+  /// Each start of the phone's recognizer gets a number. Words from an older
+  /// one are ignored, so a late result can't refill the box after a send.
+  int _voiceRun = 0;
+  DateTime? _micOnSince;
+  int _quietRestarts = 0; // restarts in a row with no new words
+
+  /// The mic keeps listening until the user taps it again or sends; after
+  /// this long it stops anyway.
+  static const _maxListening = Duration(minutes: 3);
+
+  /// About a minute of silence (Android stops every ~5-8 s): stop the mic.
+  static const _maxQuietRestarts = 8;
 
   /// Mic button: start or stop. The words appear in the box; the user reads
   /// them and taps send, so nothing goes out that they did not see.
   Future<void> _toggleMic() async {
     if (_listening) {
+      setState(() => _listening = false);
+      // Words still on their way from this run may land in the box.
       await _voice.stop();
-      if (mounted) setState(() => _listening = false);
       return;
     }
-    setState(() => _voiceError = null);
+    setState(() {
+      _voiceError = null;
+      _listening = true;
+    });
+    _micOnSince = DateTime.now();
+    _quietRestarts = 0;
+    await _listen();
+  }
+
+  Future<void> _listen() async {
+    final run = ++_voiceRun;
     final before = _inputController.text.trim();
     final ok = await _voice.start(
       urdu: _urdu,
       onText: (text, done) {
-        if (!mounted) return;
-        final value = before.isEmpty ? text : '$before $text';
+        if (!mounted || run != _voiceRun) return;
+        if (text.trim().isNotEmpty) _quietRestarts = 0;
+        final value = before.isEmpty ? text : (text.isEmpty ? before : '$before $text');
         _inputController.value = TextEditingValue(
           text: value,
           selection: TextSelection.collapsed(offset: value.length),
         );
-        if (done) setState(() => _listening = false);
       },
-      onStopped: () {
-        if (mounted && _listening) setState(() => _listening = false);
-      },
+      onStopped: (canResume) => _onVoiceStopped(run, canResume),
     );
-    if (!mounted) return;
-    setState(() {
-      _listening = ok;
-      if (!ok) {
+    if (!mounted || run != _voiceRun) return;
+    if (!ok) {
+      setState(() {
+        _listening = false;
         _voiceError =
             "The microphone isn't available. Allow microphone access for NutriX in Settings, then try again.";
-      }
+      });
+    }
+  }
+
+  /// The phone stopped listening on its own (often after a pause in speech).
+  /// If the user still has the mic on, listen again.
+  void _onVoiceStopped(int run, bool canResume) {
+    if (!mounted || run != _voiceRun || !_listening) return;
+    final tooLong = _micOnSince != null && DateTime.now().difference(_micOnSince!) > _maxListening;
+    if (!canResume || tooLong || _quietRestarts >= _maxQuietRestarts) {
+      setState(() {
+        _listening = false;
+        if (!canResume) {
+          _voiceError =
+              "The microphone stopped. Allow microphone access for NutriX in Settings, then try again.";
+        }
+      });
+      return;
+    }
+    _quietRestarts++;
+    // A moment for the last words of this run to arrive, then listen again.
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted && run == _voiceRun && _listening) _listen();
     });
+  }
+
+  /// EN/UR: while the mic is on, it starts again in the new language.
+  void _switchLanguage() {
+    setState(() => _urdu = !_urdu);
+    if (!_listening) return;
+    final run = ++_voiceRun; // the old language's words are dropped
+    _quietRestarts = 0;
+    _voice.stop();
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted && run == _voiceRun && _listening) _listen();
+    });
+  }
+
+  /// Turns the mic off for good and drops any words still on their way.
+  void _endVoice() {
+    _voiceRun++;
+    if (_listening) {
+      _voice.stop();
+      setState(() => _listening = false);
+    }
   }
 
   @override
   void dispose() {
+    _voiceRun++;
     if (_listening) _voice.stop();
     _inputController.dispose();
     _scrollController.dispose();
@@ -200,6 +266,7 @@ class _ChatSheetState extends State<_ChatSheet> {
 
   void _send(String text) {
     if (text.trim().isEmpty) return;
+    _endVoice(); // a late result must not put this message back in the box
     context.read<ChatProvider>().sendMessage(text);
     _inputController.clear();
   }
@@ -460,7 +527,7 @@ class _ChatSheetState extends State<_ChatSheet> {
                         // Which language the mic listens in.
                         TextButton(
                           key: const Key('voice-language'),
-                          onPressed: () => setState(() => _urdu = !_urdu),
+                          onPressed: _switchLanguage,
                           style: TextButton.styleFrom(
                             minimumSize: const Size(36, 36),
                             padding: const EdgeInsets.symmetric(horizontal: 6),

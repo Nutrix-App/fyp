@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/onboarding_page.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/dots_indicator.dart';
-import '../widgets/onboarding_illustrations.dart';
+import '../widgets/onboarding_animations.dart';
 import 'signup_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -21,21 +23,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   static final _pages = <OnboardingPage>[
     OnboardingPage(
       title: 'Scan Your Food with AI',
-      subtitle:
-          'Instantly know the calories and macros of your local cuisine with a single snap.',
-      illustrationBuilder: (context) => const ScanIllustration(),
+      subtitle: 'Instantly know the calories and macros of your local cuisine with a single snap.',
+      illustrationBuilder: (context) => const OnboardingCard(child: ScanAnimation()),
     ),
     OnboardingPage(
       title: 'Your AI Dietitian',
-      subtitle:
-          'Chat with NutriBot anytime to log a meal by typing it, check your progress, or look up calories.',
-      illustrationBuilder: (context) => const ChatIllustration(),
+      subtitle: 'Chat with NutriBot anytime to log a meal by typing it, check your progress, or look up calories.',
+      illustrationBuilder: (context) => const OnboardingCard(child: ChatAnimation()),
     ),
     OnboardingPage(
-      title: 'Tailored Nutrition',
-      subtitle:
-          'Get daily meal plans and macro targets customized to your specific health goals and dietary needs.',
-      illustrationBuilder: (context) => const MealPlanIllustration(),
+      title: 'Goals That Fit You',
+      subtitle: 'Calorie and macro targets made from your own stats, plus a 30-day home workout plan.',
+      illustrationBuilder: (context) => const OnboardingCard(child: GoalsAnimation()),
     ),
   ];
 
@@ -52,18 +51,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _goToSignup();
       return;
     }
-    _pageController.nextPage(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-    );
+    _pageController.nextPage(duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
   }
 
   void _onSkip() {
     if (_isLastPage) return;
-    _pageController.nextPage(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-    );
+    _pageController.nextPage(duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
   }
 
   void _goToSignup() {
@@ -71,8 +64,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
         pageBuilder: (_, animation, __) => const SignupScreen(),
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
       ),
     );
   }
@@ -89,7 +81,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Flexible(child: Text('NutriX', style: AppTextStyles.logo, overflow: TextOverflow.ellipsis)),
+                  const Flexible(
+                    child: Text('NutriX', style: AppTextStyles.logo, overflow: TextOverflow.ellipsis),
+                  ),
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 200),
                     opacity: _isLastPage ? 0 : 1,
@@ -118,28 +112,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onPageChanged: (index) => setState(() => _currentPage = index),
                 itemBuilder: (context, index) {
                   final page = _pages[index];
-                  return SingleChildScrollView(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const SizedBox(height: 12),
-                        page.illustrationBuilder(context),
-                        const SizedBox(height: 36),
-                        Text(
-                          page.title,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.headingOf(context),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      // The picture card keeps its shape and leaves room for the words.
+                      const textRoom = 200.0;
+                      // On a short screen the card gets smaller (at least 160 wide).
+                      final byHeight = (constraints.maxHeight - textRoom).clamp(183.0, 392.0) * 342 / 392;
+                      final cardWidth = math.max(160.0, math.min(constraints.maxWidth - 48, byHeight));
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Center(
+                              child: SizedBox(width: cardWidth, child: page.illustrationBuilder(context)),
+                            ),
+                            const SizedBox(height: 28),
+                            Text(
+                              page.title,
+                              style: AppTextStyles.headingOf(
+                                context,
+                              ).copyWith(fontSize: 28, fontWeight: FontWeight.w900),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              page.subtitle,
+                              style: AppTextStyles.bodyOf(context).copyWith(fontSize: 15.5, height: 1.5),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          page.subtitle,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.bodyOf(context),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   );
                 },
               ),

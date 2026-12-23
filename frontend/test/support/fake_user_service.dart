@@ -72,7 +72,11 @@ UserService fakeUserService({
 
       if (request.method == 'PUT' && request.url.path == '/api/users/setup') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        stored = {...stored, ...body, ..._ageFromDob(body), 'isSetupComplete': true};
+        stored = {...stored, ...body, ..._ageFromDob(body)};
+        // Like the backend: complete only once every setup field is there.
+        stored['isSetupComplete'] = [
+          'gender', 'age', 'height', 'weight', 'activityLevel', 'goal', 'targetWeight',
+        ].every((k) => stored[k] != null);
         return http.Response(jsonEncode({'user': stored}), 200);
       }
 

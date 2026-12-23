@@ -147,6 +147,30 @@ class RemindersProvider extends ChangeNotifier {
     }
   }
 
+  /// How long after leaving an unfinished setup the reminder comes.
+  static const setupReminderDelay = Duration(hours: 24);
+
+  /// Setup is not finished: a notification [setupReminderDelay] from now
+  /// (moved on every time the user works on it). [askPermission] asks the
+  /// phone first (Android 13+ / iOS need it).
+  Future<void> remindToFinishSetup({bool askPermission = false, DateTime? now}) async {
+    if (askPermission) await _askPermission();
+    try {
+      await _notifications?.scheduleSetupReminder((now ?? DateTime.now()).add(setupReminderDelay));
+    } catch (e) {
+      debugPrint('Could not schedule the setup reminder: $e');
+    }
+  }
+
+  /// Setup is finished: no reminder.
+  Future<void> setupFinished() async {
+    try {
+      await _notifications?.scheduleSetupReminder(null);
+    } catch (e) {
+      debugPrint('Could not cancel the setup reminder: $e');
+    }
+  }
+
   Future<bool> _askPermission() async {
     try {
       return await _notifications?.requestPermission() ?? true;

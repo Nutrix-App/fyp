@@ -309,7 +309,7 @@ void main() {
       final voice = await openWithVoice(tester);
       await tester.tap(find.byKey(const Key('voice-mic')));
       await tester.pump();
-      expect(voice.started, isTrue);
+      expect(voice.starts, 1);
       expect(voice.urdu, isFalse);
       expect(find.byKey(const Key('voice-status')), findsOneWidget); // "Listening…"
 
@@ -319,7 +319,68 @@ void main() {
       voice.say('lunch mein 2 roti aur daal', done: true);
       await tester.pump();
       expect(boxText(tester), 'lunch mein 2 roti aur daal');
-      expect(find.byKey(const Key('voice-status')), findsNothing); // stopped by itself
+      // The last words of a sentence don't switch the mic off.
+      expect(find.byKey(const Key('voice-status')), findsOneWidget);
+    });
+
+    testWidgets('when the phone stops after a pause, the mic listens again and keeps the words', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      voice.say('lunch mein biryani', done: true);
+      await tester.pump();
+
+      voice.phoneStops(); // Android's silence timeout
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(voice.starts, 2); // listening again
+      expect(find.byKey(const Key('voice-status')), findsOneWidget);
+
+      voice.say('aur raita', done: true);
+      await tester.pump();
+      expect(boxText(tester), 'lunch mein biryani aur raita');
+    });
+
+    testWidgets('after sending, late words from the mic do not come back into the box', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      voice.say('aaj kaisa raha', done: false);
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+      expect(boxText(tester), isEmpty);
+      expect(voice.stopped, isTrue);
+      expect(find.byKey(const Key('voice-status')), findsNothing);
+
+      voice.say('aaj kaisa raha', done: true); // the phone's late final result
+      voice.phoneStops();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(boxText(tester), isEmpty);
+      expect(voice.starts, 1); // did not start listening again
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a real microphone problem stops the mic with a message', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      voice.phoneStops(canResume: false);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(voice.starts, 1);
+      expect(find.textContaining('microphone stopped'), findsOneWidget);
+    });
+
+    testWidgets('a long silence switches the mic off', (tester) async {
+      final voice = await openWithVoice(tester);
+      await tester.tap(find.byKey(const Key('voice-mic')));
+      await tester.pump();
+      for (var i = 0; i < 9; i++) {
+        voice.phoneStops();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(voice.starts, 9); // 1 + 8 restarts, then it gives up
+      expect(find.byKey(const Key('voice-status')), findsNothing);
     });
 
     testWidgets('UR switches the mic to Urdu', (tester) async {
@@ -386,23 +447,30 @@ void main() {
 class _FakeVoice implements VoiceInput {
   _FakeVoice({this.available = true});
   final bool available;
-  bool started = false;
+  int starts = 0;
   bool stopped = false;
   bool? urdu;
   void Function(String, bool)? _onText;
+  void Function(bool)? _onStopped;
+
+  bool get started => starts > 0;
 
   void say(String text, {required bool done}) => _onText?.call(text, done);
+
+  /// The phone's recognizer ends on its own (a pause, or an error).
+  void phoneStops({bool canResume = true}) => _onStopped?.call(canResume);
 
   @override
   Future<bool> start({
     required bool urdu,
     required void Function(String text, bool done) onText,
-    required void Function() onStopped,
+    required void Function(bool canResume) onStopped,
   }) async {
     this.urdu = urdu;
     if (!available) return false;
-    started = true;
+    starts++;
     _onText = onText;
+    _onStopped = onStopped;
     return true;
   }
 

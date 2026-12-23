@@ -34,6 +34,86 @@ const cleanItems = (raw) =>
       unit: UNITS.includes(i.unit) ? i.unit : null,
     }));
 
+// --- Only amounts the user really said -----------------------------------
+// Gemini is told never to guess an amount, but it sometimes fills in
+// "1 plate" anyway. An amount or unit that isn't in the user's own words is
+// dropped, so the chat asks instead of logging a guess.
+
+// Urdu letters are not \w, so word edges are spaces or the ends of the text.
+const urduWord = (w) => `(?<![\\u0600-\\u06FF])${w}(?![\\u0600-\\u06FF])`;
+
+const UNIT_SAID = {
+  g: new RegExp(`\\d\\s*(g|gm|gms|gr|grm|kg)\\b|\\b(gra+ms?|grams?|kilos?|kg)\\b|${urduWord('گرام')}|${urduWord('کلو')}`, 'i'),
+  piece: new RegExp(`\\b(pieces?|pcs?|peeces?|adad|nag)\\b|${urduWord('پیس')}|${urduWord('عدد')}`, 'i'),
+  katori: new RegExp(`katori|katoree|katory|\\bbowls?\\b|${urduWord('کٹوری')}|${urduWord('کٹوریاں')}`, 'i'),
+  plate: new RegExp(`\\b(plates?|plait|plet|pleat)\\b|${urduWord('پلیٹ')}|${urduWord('پلیٹیں')}`, 'i'),
+  chamach: new RegExp(`chamach|chamcha|chammach|chamchay|\\b(table|tea)?spoons?\\b|${urduWord('چمچ')}|${urduWord('چمچے')}`, 'i'),
+};
+
+// Spoken numbers. "do" (2) is also the verb in "add kar do", so it only
+// counts when more words follow and it doesn't come after a verb.
+const NOT_VERB = '(?<!\\b(?:kar|kr|karo|kro|de|le|bata|batao|rakh|dal|daal|likh|save)\\s)';
+const URDU_NOT_VERB = '(?<!(?:کر|دے|لے|ڈال|رکھ|لکھ)\\s)';
+const NUMBER_WORDS = [
+  [0.25, ['quarter', 'paav', 'pao'], ['پاؤ']],
+  [0.5, ['half', 'aadha', 'aadhi', 'aadhe', 'adha', 'adhi', 'adhe', 'aada', 'aadi'], ['آدھا', 'آدھی', 'آدھے']],
+  [0.75, ['pauna', 'pauni', 'three quarters?'], ['پونا', 'پونی']],
+  [1, ['ek', 'aik', 'ik', 'one', 'single', 'an?'], ['ایک']],
+  [1.25, ['sawa'], ['سوا']],
+  [1.5, ['dedh', 'derh', 'one and a half'], ['ڈیڑھ']],
+  [2, ['two', 'double'], []], // do / دو: see quantitySaid
+  [2.5, ['dhai', 'dhaai', 'two and a half'], ['ڈھائی']],
+  [3, ['teen', 'tin', 'three'], ['تین']],
+  [4, ['char', 'chaar', 'four'], ['چار']],
+  [5, ['panch', 'paanch', 'five'], ['پانچ']],
+  [6, ['chhe', 'chay', 'six'], ['چھ']],
+  [7, ['saat', 'seven'], ['سات']],
+  [8, ['aath', 'eight'], ['آٹھ']],
+  [9, ['nau', 'nine'], ['نو']],
+  [10, ['das', 'ten'], ['دس']],
+];
+
+const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const toUrduDigits = (text) => text.replace(/\d/g, (d) => URDU_DIGITS[d]);
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const quantitySaid = (quantity, unit, said) => {
+  // "aadha kilo" -> 500 g: a kilo said with any number is enough.
+  if (unit === 'g' && /\b(kilos?|kg)\b|کلو/i.test(said) && /\d|[۰-۹]|\b(aadha|half|ek|one|dedh|do|two)\b/i.test(said)) {
+    return true;
+  }
+  const forms = [String(quantity)];
+  if (!Number.isInteger(quantity)) forms.push(String(quantity).replace(/^0/, '')); // ".5"
+  const fraction = { 0.5: ['1/2', '½'], 0.25: ['1/4', '¼'], 0.75: ['3/4', '¾'] }[quantity % 1];
+  if (fraction) for (const f of fraction) forms.push(Math.floor(quantity) ? `${Math.floor(quantity)}${f}` : f);
+  for (const form of forms) {
+    for (const f of [form, toUrduDigits(form)]) {
+      if (new RegExp(`(?<![\\d.۰-۹])${escape(f)}(?![\\d۰-۹])`).test(said)) return true;
+    }
+  }
+  if (quantity === 2) {
+    if (new RegExp(`${NOT_VERB}\\bdo\\b(?=\\s+\\S)`, 'i').test(said)) return true;
+    if (new RegExp(`${URDU_NOT_VERB}(?<![\\u0600-\\u06FF])دو(?=\\s+\\S)`).test(said)) return true;
+  }
+  const words = NUMBER_WORDS.find(([value]) => value === quantity);
+  if (!words) return false;
+  return (
+    words[1].some((w) => new RegExp(`\\b${w}\\b`, 'i').test(said)) ||
+    words[2].some((w) => new RegExp(urduWord(w)).test(said))
+  );
+};
+
+/// Keeps only the amount and unit found in what the user said ([said]: their
+/// recent messages). Without [said] the items are kept as they are.
+const groundItems = (items, said) => {
+  if (typeof said !== 'string') return items;
+  return items.map((i) => {
+    const unit = i.unit && UNIT_SAID[i.unit].test(said) ? i.unit : null;
+    const quantity = i.quantity && quantitySaid(i.quantity, i.unit, said) ? i.quantity : null;
+    return { ...i, unit, quantity };
+  });
+};
+
 const unitChoices = (dish) => {
   if (!dish) return ['g'];
   if (dish.portionType === 'pieces') return ['piece', 'g'];
@@ -68,9 +148,11 @@ const resolveItem = async ({ name, quantity, unit }) => {
   const dish = food.nutrixKey ? dishes[food.nutrixKey] : null;
   const choices = unitChoices(dish);
   // "2 gulab jamun" has no unit: it can only mean pieces.
-  const used = unit || (dish && dish.portionType === 'pieces' ? 'piece' : null);
+  const used = unit || (dish && dish.portionType === 'pieces' && quantity ? 'piece' : null);
   const amountNeeded = () => ({ problem: { type: 'amount', name: food.urduName, choices } });
   if (!used || !choices.includes(used)) return amountNeeded();
+  // "plate biryani" is one plate; "gulab jamun" alone says nothing about how many.
+  if (used === 'piece' && !quantity) return amountNeeded();
 
   let grams;
   if (used === 'g') {
@@ -105,10 +187,20 @@ const resolveItem = async ({ name, quantity, unit }) => {
 
 const UNIT_WORDS = { g: 'grams', piece: 'piece', katori: 'katori', plate: 'plate', chamach: 'chamach' };
 
-const unitWord = (unit, amount) => (unit === 'piece' && amount !== 1 ? 'pieces' : UNIT_WORDS[unit]);
+const unitWord = (unit, amount) => (unit === 'piece' && amount > 1 ? 'pieces' : UNIT_WORDS[unit]);
 
-/// "2 pieces Gulab Jamun" / "150 g Daal Mash".
-const itemAmount = (i) => (i.unit ? `${i.amount} ${unitWord(i.unit, i.amount)} ${i.label}` : `${i.grams} g ${i.label}`);
+/// 0.5 -> "½", 1.5 -> "1½".
+const FRACTIONS = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+const amountText = (amount) => {
+  const whole = Math.floor(amount);
+  const part = FRACTIONS[Math.round((amount - whole) * 100) / 100];
+  if (!part) return String(round1(amount));
+  return whole ? `${whole}${part}` : part;
+};
+
+/// "2 pieces Gulab Jamun" / "½ plate Biryani" / "150 g Daal Mash".
+const itemAmount = (i) =>
+  i.unit ? `${amountText(i.amount)} ${unitWord(i.unit, i.amount)} ${i.label}` : `${i.grams} g ${i.label}`;
 
 const totalOf = (pending) => Math.round(pending.items.reduce((sum, i) => sum + i.calories, 0));
 
@@ -125,18 +217,36 @@ const listMeal = (pending, lang) => {
     : `${meal.charAt(0).toUpperCase()}${meal.slice(1)} mein yeh add kar doon?\n${lines}\nKul taqreeban ${total} kcal.`;
 };
 
+// The question for a missing amount, with examples in the dish's own units.
 const problemLine = (p, lang) => {
   if (p.type === 'unknown') {
     return lang === 'en' ? `• I couldn't find ${p.name} in the food list.` : `• ${p.name} food list mein nahi mila.`;
   }
-  const choices = p.choices.map((c) => UNIT_WORDS[c]).join(lang === 'en' ? ' or ' : ' ya ');
-  return lang === 'en' ? `• How much ${p.name}? Tell me in ${choices}.` : `• ${p.name} kitna tha? ${choices} mein bata dein.`;
+  const en = lang === 'en';
+  if (p.choices.includes('plate')) {
+    return en
+      ? `• How much ${p.name}? For example 1 plate, half a plate, 1 katori, or in grams.`
+      : `• ${p.name} kitna tha? Jaise 1 plate, aadhi plate, 1 katori, ya grams mein.`;
+  }
+  if (p.choices.includes('piece')) {
+    return en
+      ? `• How many ${p.name}? For example 2 pieces, or in grams.`
+      : `• ${p.name} kitne pieces the? Jaise 2 pieces, ya grams mein.`;
+  }
+  if (p.choices.includes('chamach')) {
+    return en
+      ? `• How much ${p.name}? For example 1 chamach, or in grams.`
+      : `• ${p.name} kitne chamach the? Jaise 1 chamach, ya grams mein.`;
+  }
+  return en
+    ? `• How much ${p.name}? Tell me in grams, for example 150 grams.`
+    : `• ${p.name} kitna tha? Grams mein bata dein, jaise 150 grams.`;
 };
 
 /// The reply to a "log this food" message. `pendingMeal` is null when
 /// something is missing: nothing is offered until every item is clear.
-const proposeMeal = async ({ items, mealType, lang, now }) => {
-  const cleaned = cleanItems(items);
+const proposeMeal = async ({ items, mealType, lang, now, said }) => {
+  const cleaned = groundItems(cleanItems(items), said);
   if (!cleaned.length) {
     return {
       reply:
@@ -189,4 +299,4 @@ const savedMessage = (pending, lang) => {
     : `Ho gaya! ${what} (${total} kcal) aap ke ${pending.mealType} mein add kar diya.`;
 };
 
-module.exports = { proposeMeal, saveMeal, savedMessage, listMeal, mealTypeForNow, cleanItems };
+module.exports = { proposeMeal, saveMeal, savedMessage, listMeal, mealTypeForNow, cleanItems, groundItems };

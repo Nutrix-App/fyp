@@ -13,13 +13,14 @@ class SetupProgressHeader extends StatelessWidget {
     required this.step,
     required this.totalSteps,
     required this.overallProgress,
-    required this.onBack,
+    this.onBack,
   });
 
   final int step; // 1-indexed
   final int totalSteps;
   final double overallProgress; // 0.0-1.0, across ALL steps' fields
-  final VoidCallback onBack;
+  /// Null on the first step: nothing to go back to (Signup is not behind it).
+  final VoidCallback? onBack;
 
   /// How full segment [index] (0-indexed, one per step) should render,
   /// given the overall 0.0-1.0 progress spread evenly across [totalSteps].
@@ -37,10 +38,13 @@ class SetupProgressHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            IconButton(
-              onPressed: onBack,
-              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
-            ),
+            if (onBack != null)
+              IconButton(
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
+              )
+            else
+              const SizedBox(width: 48), // keeps "Step 1 of 3" in the middle
             Expanded(
               child: Text(
                 'Step $step of $totalSteps',

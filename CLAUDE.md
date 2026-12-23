@@ -5139,9 +5139,86 @@ folder mein (poora path nahi).
 - **Designs** (canvas https://claude.ai/artifact/X6gdVXG6RnHV5n71sH9XiU): splash dobara (halka background,
   plate pe logo pop, ghoomta scan ring, ingredient dots, "NutriX" rise, loading bar; reduced-motion pe ruki);
   onboarding 1 pe scan animation (ring ghoomta/breathe, kone zoom in/out, scan line); dots teenon pe beech
-  mein. **App mein abhi nahi lage** (user ki approval baaki).
+  mein. **2026-12-24 ko app mein lag gaye** (dekho neeche "Splash + Onboarding Animations").
 - Tests: backend 374, Flutter 791; debug APK build (speech_to_text ke saath) theek. Mic/yes-no buttons asli
   phone/Gemini pe nahi dekhe.
+
+## Splash + Onboarding Animations (Approved Designs, 2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User ne Claude Design canvas
+(https://claude.ai/artifact/X6gdVXG6RnHV5n71sH9XiU) wale designs approve kiye; ab app mein
+animations ke saath hain.
+
+- `widgets/brand_motion.dart` (naya): `LeafMark` (logo, CustomPainter), `DashedRing`,
+  `kSaffron`/`kBrandGreen`, `motionAllowed(context)`.
+- **Splash** (`splash_screen.dart`, navigation logic wahi) — **dobara banai (2026-12-24)**, user ko
+  pehli wali "kone mein ghusi hui" aur tez lagi. Ab: beech mein halki sabz radial glow, logo (safed
+  gol + `LeafMark`) aahista fade/scale, us ke gird 2 halke daire bohat dheere saans lete hain (7s),
+  "NutriX" (X saffron) + tagline fade-up, neeche beech mein dheemi loading bar (3s) + "Made for
+  Pakistani food". Corner bubbles, dashed ring, orbit dots sab hata diye. `nutrix_logo.dart` delete.
+- **Onboarding** (`widgets/onboarding_animations.dart`, naya; `onboarding_illustrations.dart` delete),
+  har page pe `OnboardingCard` (342x392, FittedBox):
+  1. `ScanAnimation` — **loop**, 10 second ka ek scan (user ne bohat dheema maanga): scan line
+     plate pe neeche (~4.5s), phir result card "Biryani · ½ plate · 196 g · 323 kcal" aata, rukta,
+     jaata; kone ka halka zoom (1.0 -> 0.96 -> 1.0) ek dafa per scan; plate ab bilkul ruki hui. 18 scans (~3 min) ke baad result pe ruk jata hai. Peeche ek
+     **ruka hua** gol daira; dashed ring aur ghoomna user ne hatwaya (2026-12-24).
+  2. `ChatAnimation` — ek ek karke: user message, typing dots, NutriBot ka sawal + items,
+     "Haan, add karo"/"Nahi" buttons, "Saved only after you confirm".
+  3. `GoalsAnimation` — ring bharta + 0 se 1,850 kcal/day ginti; Carbs 231 g, Protein 93 g,
+     Fats 62 g bars bharte hain (SAMPLE). Page 3 title "Goals That Fit You".
+- Loops **mehdood** hain (`repeat(count:)`), taake phone hamesha busy na rahe aur tests settle hon;
+  phone pe "reduce motion" ho to seedha aakhri tasveer.
+- Tests: `onboarding_animations_test.dart` (4), Flutter **795 pass**, analyze clean.
+- **Fixes (2026-12-24):** splash side pe tha (Stack ka unsized bachcha top-left mein jata hai) ->
+  `Positioned.fill`. Chhoti height pe onboarding "Invalid argument: 200" (`clamp(200, 174)`) -> card
+  ka size `max(160, min(...))`. Tests: splash center, scan ring still, 4 screen sizes. Flutter **805 pass**.
+
+## NutriBot Mic + Miqdar Poochna (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User ki testing ke 3 masle:
+
+- **Send ke baad purana text box mein wapis:** mic send ke baad bhi sun raha hota tha, phone ka
+  aakhri result baad mein aa kar box bhar deta tha. Ab har recognizer start ka number (`_voiceRun`);
+  send (`_endVoice`), language switch aur dispose purane results ignore karte hain.
+- **Mic khud band:** `pauseFor` 3s tha, aur final result pe UI mic off kar deti thi. Ab mic tab tak
+  on jab tak user khud band kare ya send kare: phone ruk jaye to 350 ms baad dobara `listen`
+  (`VoiceInput.onStopped(canResume)`; asli masle — permission, mic nahi — pe ruk jata hai +
+  message). Hadd: 3 minute, ya ~1 minute khamoshi (8 restarts bina naye alfaaz). `listenFor` 2 min,
+  `pauseFor` 20s. Android har restart pe chhoti beep de sakta hai.
+- **Miqdar nahi poochta tha:** Gemini kabhi khud "1 plate" bhar deta tha, aur pieces wali dish bina
+  number ke 1 piece maan li jati thi. Ab `groundItems()` (`mealLogChat.js`): unit/miqdar sirf tab
+  rehte hain jab user ke apne alfaaz mein hon (aakhri 4 turns ke user messages + naya message;
+  Roman Urdu, English, Urdu script, number words jaise aadhi/dedh/ڈیڑھ; "kar do"/"کر دو" ka "do"
+  2 nahi ginta). Na hon to sawal misaalon ke saath: "Biryani kitna tha? Jaise 1 plate, aadhi plate,
+  1 katori, ya grams mein." / "kitne pieces the? Jaise 2 pieces" / grams-only foods "jaise 150
+  grams". Amounts "½ plate" jaise dikhte hain.
+- Tests: backend 379 (5 naye), Flutter 799 (mic ke 4 naye). Asli phone pe mic abhi check nahi hua.
+
+## User Setup — Adhoora Setup Save, Back Fix, Maintain Weight, Reminder (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User ki 4 baatein:
+
+- **Maintain Weight** chunne pe target weight khud current weight (usi unit mein) ban jata hai,
+  field read-only + note "Same as your current weight...". Doosra goal chunein to field phir editable.
+- **Back:** Login/Signup ab Setup pe `pushAndRemoveUntil` karte hain (Splash pehle se replace karta
+  tha) — Setup akeli screen hai. Step 1 pe back arrow nahi (`SetupProgressHeader.onBack` nullable),
+  Android back app band karta hai, Signup/Login pe nahi jata.
+- **Adhoora setup save:** har "Next Step" pe us step ke jawab `PUT /api/users/setup` se account mein
+  (step 1: gender + DOB; step 2: height, weight, activity, units). Backend pehle se partial leta tha,
+  `isSetupComplete` sirf sab fields pe true — koi backend change nahi. Save fail -> banner, step
+  wahin. Dobara khulne pe (Splash `savedProfile` deta hai, warna screen `getMe` karti hai) form bhara
+  hua aur pehle adhoore step se shuru; upar peela note "Your profile isn't finished yet... What you
+  filled in before is saved." complete hone tak. (App setup ke baghair Home pe jaati hi nahi, is liye
+  note Setup screen pe hai.)
+- **Notification:** `ReminderNotifications.scheduleSetupReminder` (id 1001, channel "Finish your
+  setup"), `RemindersProvider.remindToFinishSetup()` — Setup khulte hi aur har step pe 24 ghante baad
+  ke liye (dobara set hota rehta hai); permission step 1 ke Next pe ek dafa. Complete Setup pe
+  `setupFinished()` hata deta hai; sign-out `cancelAll`.
+- Live (Atlas, throwaway account): step1/step2 save, reopen pe wapis, complete true, delete.
+- **Spacing:** header ke upar 20px (pehle screen ke bilkul upar chipka tha) aur header se sawal tak 28px
+  (pehle 16), user ne kaha screens bohat upar hain.
+- Tests: Flutter **811 pass** (setup: maintain, resume step 2/3, reminder, no back arrow; login/signup
+  canPop false). Fake `PUT /setup` ab asli backend jaisa `isSetupComplete` nikalta hai.
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

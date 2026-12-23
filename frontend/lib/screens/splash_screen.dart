@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -9,7 +10,7 @@ import '../services/token_storage.dart';
 import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/nutrix_logo.dart';
+import '../widgets/brand_motion.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
 import 'user_setup_screen.dart';
@@ -27,16 +28,17 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
   static const _splashDuration = Duration(seconds: 2);
 
+  /// The entrance: the logo fades in, then the name and tagline rise in.
   late final AnimationController _controller;
-  late final Animation<double> _logoOpacity;
-  late final Animation<double> _logoScale;
-  late final Animation<double> _titleOpacity;
-  late final Animation<double> _footerOpacity;
-  late final Animation<double> _progress;
+
+  /// The slow looping motion (the rings breathing, the loading bar),
+  /// read as seconds since the screen opened. It runs for a while and then
+  /// stops, so it never keeps the phone busy.
+  late final AnimationController _loop;
+  static const _loopSeconds = 24.0;
 
   Timer? _navigationTimer;
 
@@ -47,35 +49,27 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-
-    _controller = AnimationController(vsync: this, duration: _splashDuration);
-
-    _logoOpacity = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+    _loop = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: (_loopSeconds * 1000).round()),
     );
-    _logoScale = Tween<double>(begin: 0.85, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.4, curve: Curves.easeOutBack),
-      ),
-    );
-    _titleOpacity = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.25, 0.55, curve: Curves.easeOut),
-    );
-    _footerOpacity = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.45, 0.7, curve: Curves.easeOut),
-    );
-    _progress = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.1, 1.0, curve: Curves.easeInOut),
-    );
-
-    _controller.forward();
-
     _navigationTimer = Timer(_splashDuration, _decideNextScreen);
+  }
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (motionAllowed(context)) {
+      _controller.forward();
+      _loop.forward();
+    } else {
+      _controller.value = 1; // everything in its finished place
+    }
   }
 
   /// No token -> Onboarding (never logged in, or already signed out).
@@ -104,15 +98,12 @@ class _SplashScreenState extends State<SplashScreen>
       chatBubbleVisible.value = profile.isSetupComplete;
       _goTo(
         profile.isSetupComplete
-            ? HomeScreen(
-                userService: _userService,
-                tokenStorage: _tokenStorage,
-                mealService: _mealService,
-              )
+            ? HomeScreen(userService: _userService, tokenStorage: _tokenStorage, mealService: _mealService)
             : UserSetupScreen(
                 userService: _userService,
                 tokenStorage: _tokenStorage,
                 mealService: _mealService,
+                savedProfile: profile,
               ),
       );
     } on AuthException catch (e) {
@@ -130,8 +121,7 @@ class _SplashScreenState extends State<SplashScreen>
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 450),
         pageBuilder: (_, animation, __) => screen,
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
       ),
     );
   }
@@ -140,72 +130,209 @@ class _SplashScreenState extends State<SplashScreen>
   void dispose() {
     _navigationTimer?.cancel();
     _controller.dispose();
+    _loop.dispose();
     super.dispose();
   }
 
+  /// [from]..[to] of the entrance, eased.
+  double _phase(double from, double to, {Curve curve = Curves.easeOut}) =>
+      curve.transform(((_controller.value - from) / (to - from)).clamp(0.0, 1.0));
+
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            return Column(
-              children: [
-                const Spacer(flex: 3),
-                FadeTransition(
-                  opacity: _logoOpacity,
-                  child: ScaleTransition(
-                    scale: _logoScale,
-                    child: const NutrixLogo(),
-                  ),
-                ),
-                const SizedBox(height: 28),
-                FadeTransition(
-                  opacity: _titleOpacity,
-                  child: Column(
-                    children: [
-                      const Text('NutriX', style: AppTextStyles.logo),
-                      const SizedBox(height: 6),
-                      Text(
-                        'AI NUTRITION ANALYZER',
-                        style: AppTextStyles.taglineOf(context),
-                      ),
+      body: AnimatedBuilder(
+        animation: Listenable.merge([_controller, _loop]),
+        builder: (context, _) {
+          final t = _loop.value * _loopSeconds; // seconds
+          // 0..1..0, slowly (one breath every [period] seconds).
+          double breath(double period, [double shift = 0]) => 0.5 - 0.5 * math.cos((t / period + shift) * 2 * math.pi);
+          final logoIn = _phase(0.0, 0.6, curve: Curves.easeOutCubic);
+          final nameIn = _phase(0.3, 0.8, curve: Curves.easeOutCubic);
+          final taglineIn = _phase(0.45, 0.95, curve: Curves.easeOutCubic);
+          final footerIn = _phase(0.6, 1.0);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // A soft green glow behind the logo, in the middle of the screen.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.12),
+                    radius: 0.85,
+                    colors: [
+                      accent.withValues(alpha: dark ? 0.16 : 0.11),
+                      accent.withValues(alpha: 0),
                     ],
                   ),
                 ),
-                const Spacer(flex: 4),
-                FadeTransition(
-                  opacity: _footerOpacity,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 64),
-                    child: Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: LinearProgressIndicator(
-                            value: _progress.value,
-                            minHeight: 4,
-                            backgroundColor: AppColors.borderOf(context),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              AppColors.primary,
+              ),
+              SafeArea(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 230,
+                              height: 230,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  // Two soft rings that breathe very slowly.
+                                  Transform.scale(
+                                    scale: 0.95 + 0.05 * breath(7),
+                                    child: _Circle(size: 230, color: accent.withValues(alpha: dark ? 0.08 : 0.06)),
+                                  ),
+                                  Transform.scale(
+                                    scale: 0.96 + 0.04 * breath(7, 0.5),
+                                    child: _Circle(size: 180, color: accent.withValues(alpha: dark ? 0.12 : 0.09)),
+                                  ),
+                                  Opacity(
+                                    opacity: logoIn,
+                                    child: Transform.scale(
+                                      scale: 0.86 + 0.14 * logoIn,
+                                      child: Container(
+                                        width: 132,
+                                        height: 132,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: kBrandGreen.withValues(alpha: 0.18),
+                                              blurRadius: 32,
+                                              offset: const Offset(0, 12),
+                                            ),
+                                          ],
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const LeafMark(size: 68),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 26),
+                            _Rise(
+                              progress: nameIn,
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: 'Nutri',
+                                      style: TextStyle(color: accent),
+                                    ),
+                                    const TextSpan(
+                                      text: 'X',
+                                      style: TextStyle(color: kSaffron),
+                                    ),
+                                  ],
+                                ),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w900, letterSpacing: -1),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            _Rise(
+                              progress: taglineIn,
+                              child: Text(
+                                'AI NUTRITION ANALYZER',
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.taglineOf(context),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Ready for your journey',
-                          style: AppTextStyles.bodyOf(context),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    Opacity(
+                      opacity: footerIn,
+                      child: Column(
+                        children: [
+                          _LoadingBar(progress: (t / 3) % 1, color: accent),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Made for Pakistani food',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.bodyOf(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 48),
+                  ],
                 ),
-                const SizedBox(height: 48),
-              ],
-            );
-          },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Fades in while moving up a little ([progress] 0..1).
+class _Rise extends StatelessWidget {
+  const _Rise({required this.progress, required this.child});
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: progress,
+    child: Transform.translate(offset: Offset(0, 12 * (1 - progress)), child: child),
+  );
+}
+
+class _Circle extends StatelessWidget {
+  const _Circle({required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+/// A short bar sweeping slowly across a track while the app starts.
+class _LoadingBar extends StatelessWidget {
+  const _LoadingBar({required this.progress, required this.color});
+  final double progress; // 0..1 of one sweep
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 120.0;
+    const bar = 44.0;
+    final x = -bar + (width + bar) * Curves.easeInOut.transform(progress);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: Container(
+        width: width,
+        height: 5,
+        color: AppColors.borderOf(context),
+        child: Stack(
+          children: [
+            Positioned(
+              left: x,
+              top: 0,
+              bottom: 0,
+              child: Container(
+                width: bar,
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+          ],
         ),
       ),
     );

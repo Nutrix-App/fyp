@@ -184,7 +184,9 @@ class _SignupScreenState extends State<SignupScreen> {
         (route) => false,
       );
     } else {
-      Navigator.of(context).pushReplacement(
+      // Setup becomes the only screen: Back on its first step must not
+      // return to Signup/Login (the account already exists).
+      Navigator.of(context).pushAndRemoveUntil(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 350),
           pageBuilder: (_, animation, __) => UserSetupScreen(
@@ -195,6 +197,7 @@ class _SignupScreenState extends State<SignupScreen> {
           transitionsBuilder: (_, animation, __, child) =>
               FadeTransition(opacity: animation, child: child),
         ),
+        (route) => false,
       );
     }
   }
