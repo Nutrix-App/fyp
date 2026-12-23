@@ -955,6 +955,10 @@ void main() {
         await tester.enterText(sheetSearchField(), query);
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pumpAndSettle();
+      } else {
+        // An empty box shows the category grid: open the photo dishes.
+        await tester.tap(find.byKey(const Key('photo-dishes-card')));
+        await tester.pumpAndSettle();
       }
       await tester.tap(find.descendant(of: find.byType(FoodSearchPanel), matching: find.text(title)));
       await tester.pumpAndSettle();
@@ -1038,9 +1042,10 @@ void main() {
       await tester.tap(find.text('Log Manually'));
       await tester.pumpAndSettle();
 
-      // An empty box lists the photo dishes.
+      // An empty box shows the category grid, not foods.
       final inSheet = find.byType(FoodSearchPanel);
-      expect(find.descendant(of: inSheet, matching: find.text('Gulab Jamun')), findsOneWidget);
+      expect(find.descendant(of: inSheet, matching: find.text('BROWSE BY CATEGORY')), findsOneWidget);
+      expect(find.descendant(of: inSheet, matching: find.text('Gulab Jamun')), findsNothing);
       await tester.enterText(sheetSearchField(), 'samosa');
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();

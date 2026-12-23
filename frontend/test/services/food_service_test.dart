@@ -78,4 +78,53 @@ void main() {
     final service = serviceWith(MockClient((_) async => http.Response('not json', 200)));
     expect(() => service.search(token: 'tok', query: 'x'), throwsA(isA<AuthException>()));
   });
+
+  test('a category is sent as ?category= with the query', () async {
+    late Uri sent;
+    final service = serviceWith(
+      MockClient((request) async {
+        sent = request.url;
+        return http.Response(jsonEncode({'foods': []}), 200);
+      }),
+    );
+    await service.search(token: 'tok', query: '', category: 'rice');
+    expect(sent.path, '/api/foods/search');
+    expect(sent.queryParameters, {'q': '', 'category': 'rice'});
+  });
+
+  test('GETs /api/foods/categories and parses the grid', () async {
+    late http.Request sent;
+    final service = serviceWith(
+      MockClient((request) async {
+        sent = request;
+        return http.Response(
+          jsonEncode({
+            'categories': [
+              {'key': 'rice', 'name': 'Rice & Biryani', 'count': 175},
+              {'key': 'other', 'name': 'Other', 'count': 85},
+            ],
+            'photoDishCount': 46,
+            'total': 2488,
+          }),
+          200,
+        );
+      }),
+    );
+    final grid = await service.categories(token: 'tok');
+    expect(sent.url.path, '/api/foods/categories');
+    expect(sent.headers['Authorization'], 'Bearer tok');
+    expect(grid.categories.map((c) => '${c.key}:${c.count}'), ['rice:175', 'other:85']);
+    expect(grid.photoDishCount, 46);
+    expect(grid.total, 2488);
+  });
+
+  test('a failed categories call becomes an AuthException with the server message', () async {
+    final service = serviceWith(
+      MockClient((_) async => http.Response(jsonEncode({'message': 'Server error'}), 500)),
+    );
+    expect(
+      () => service.categories(token: 'tok'),
+      throwsA(isA<AuthException>().having((e) => e.message, 'message', 'Server error')),
+    );
+  });
 }

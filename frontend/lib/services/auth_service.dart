@@ -83,11 +83,15 @@ class AuthService {
     return AuthResponse.fromJson(json);
   }
 
-  /// [idToken] is the Google ID token from `GoogleAuthService.signIn()` —
-  /// the backend verifies it against the same Web Client ID
-  /// (`ApiConfig.googleWebClientId`) that produced it.
-  Future<AuthResponse> googleSignIn({required String idToken}) async {
-    final json = await _post('/api/auth/google-signin', {'idToken': idToken});
+  /// [idToken] (Android/iOS) or [accessToken] (web) comes from
+  /// `GoogleAuthService.signIn()` — the backend checks either against the same
+  /// Web Client ID (`ApiConfig.googleWebClientId`) that produced it.
+  Future<AuthResponse> googleSignIn({String? idToken, String? accessToken}) async {
+    assert(idToken != null || accessToken != null, 'idToken or accessToken is needed');
+    final json = await _post('/api/auth/google-signin', {
+      if (idToken != null) 'idToken': idToken,
+      if (idToken == null && accessToken != null) 'accessToken': accessToken,
+    });
     return AuthResponse.fromJson(json);
   }
 

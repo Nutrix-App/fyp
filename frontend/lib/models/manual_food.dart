@@ -57,6 +57,20 @@ class ManualFood {
   /// plain food.
   DishNutritionPer100g? get photoDish => nutrixKey == null ? null : dishReferenceData[nutrixKey];
 
+  /// Same keys as [ManualFood.fromJson] (used to remember recent foods).
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'dishName': dishName,
+    'urduName': urduName,
+    'calories': calories,
+    'carbs': carbs,
+    'protein': protein,
+    'fats': fats,
+    'nutrixKey': nutrixKey,
+    'source': source,
+    'matchType': matchType,
+  };
+
   /// The name shown in lists: the Roman Urdu name.
   String get title => urduName;
 

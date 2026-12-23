@@ -29,19 +29,31 @@ void main() {
     expect(sent.headers['Authorization'], 'Bearer jwt');
     expect(file.bytes, pdf);
     expect(file.fileName, 'NutriX_Report_Last_30_days_2026-12-14.pdf');
+    expect(file.notice, isNull);
   });
 
-  test('not enough history (422) comes back as the server message with its status', () async {
+  test('a shorter meal history: the PDF comes with the decoded X-Report-Notice', () async {
+    const note = 'Your meal history starts 21 Aug 2026 (125 days), so this report covers those 125 days, not the full 12 months.';
     final client = MockClient(
-      (_) async => http.Response(jsonEncode({'message': 'A monthly report needs at least 30 days'}), 422),
+      (_) async => http.Response.bytes(pdf, 200, headers: {
+        'content-type': 'application/pdf',
+        'x-report-notice': Uri.encodeComponent(note),
+      }),
     );
+    final file = await serviceWith(client).downloadReport(token: 't', period: ReportPeriod.year);
+    expect(file.notice, note);
+    expect(file.fileName, 'NutriX_Report_year.pdf'); // no Content-Disposition: a fallback name
+  });
+
+  test('a server error comes back as its message with its status', () async {
+    final client = MockClient((_) async => http.Response(jsonEncode({'message': 'Server error'}), 500));
 
     expect(
       () => serviceWith(client).downloadReport(token: 't', period: ReportPeriod.month),
       throwsA(
         isA<AuthException>()
-            .having((e) => e.message, 'message', 'A monthly report needs at least 30 days')
-            .having((e) => e.statusCode, 'statusCode', 422),
+            .having((e) => e.message, 'message', 'Server error')
+            .having((e) => e.statusCode, 'statusCode', 500),
       ),
     );
   });
@@ -58,15 +70,19 @@ void main() {
     late http.Request sent;
     final client = MockClient((request) async {
       sent = request;
-      return http.Response(jsonEncode({'message': 'Report sent to a@b.com', 'email': 'a@b.com'}), 200);
+      return http.Response(
+        jsonEncode({'message': 'Report sent to a@b.com', 'email': 'a@b.com', 'notice': 'Short history note'}),
+        200,
+      );
     });
 
-    final email = await serviceWith(client).emailReport(token: 'jwt', period: ReportPeriod.year);
+    final emailed = await serviceWith(client).emailReport(token: 'jwt', period: ReportPeriod.year);
 
     expect(sent.method, 'POST');
     expect(sent.url.toString(), 'http://localhost:5000/api/reports/email');
     expect(jsonDecode(sent.body), {'period': 'year'});
-    expect(email, 'a@b.com');
+    expect(emailed.email, 'a@b.com');
+    expect(emailed.notice, 'Short history note');
   });
 
   test('a network failure is a readable error', () async {

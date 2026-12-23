@@ -10,8 +10,8 @@ import 'auth_service.dart' show AuthException;
 /// Which period an Export Report covers (backend `period` values).
 enum ReportPeriod {
   week('week', 'Last 7 days', 'Every day you logged this week'),
-  month('month', 'Last 30 days', 'Needs 30 days of meal history'),
-  year('year', 'Last 12 months', 'Needs a year of meal history');
+  month('month', 'Last 30 days', 'Up to 30 days of your meals'),
+  year('year', 'Last 12 months', 'Up to a year of your meals');
 
   const ReportPeriod(this.apiValue, this.label, this.hint);
   final String apiValue;
@@ -21,16 +21,27 @@ enum ReportPeriod {
 
 /// A downloaded report PDF.
 class ReportFile {
-  const ReportFile({required this.bytes, required this.fileName});
+  const ReportFile({required this.bytes, required this.fileName, this.notice});
   final Uint8List bytes;
   final String fileName;
+
+  /// Set when the meal history is shorter than the period: the report still
+  /// came, and this says how many days it covers.
+  final String? notice;
+}
+
+/// An emailed report: the address, and the same short-history note.
+class EmailedReport {
+  const EmailedReport({required this.email, this.notice});
+  final String email;
+  final String? notice;
 }
 
 /// Diet report (backend `routes/reportRoutes.js`): the PDF itself, or the
 /// same PDF emailed to the account's own address. Same pattern as the other
 /// services: injectable [http.Client], Bearer token, [AuthException] with the
-/// HTTP status. A too-short meal history comes back as 422 with a message
-/// that can be shown as is.
+/// HTTP status. A meal history shorter than the period still gives a report,
+/// with a note (`X-Report-Notice` header / `notice` field) to show the user.
 class ReportService {
   ReportService({http.Client? client, String? baseUrl})
     : _client = client ?? http.Client(),
@@ -55,18 +66,32 @@ class ReportService {
     return ReportFile(
       bytes: response.bodyBytes,
       fileName: _fileNameFrom(response.headers['content-disposition']) ?? 'NutriX_Report_${period.apiValue}.pdf',
+      notice: _noticeFrom(response.headers['x-report-notice']),
     );
   }
 
-  /// Emails the report; returns the address it went to.
-  Future<String> emailReport({required String token, required ReportPeriod period}) async {
+  /// Emails the report to the account's own address.
+  Future<EmailedReport> emailReport({required String token, required ReportPeriod period}) async {
     final request = http.Request('POST', Uri.parse('$_baseUrl/api/reports/email'))
       ..headers['Content-Type'] = 'application/json'
       ..body = jsonEncode({'period': period.apiValue});
     final response = await _send(request, token);
     if (response.statusCode != 200) throw _error(response);
     final json = _decode(response.body);
-    return (json['email'] as String?) ?? '';
+    final notice = json['notice'];
+    return EmailedReport(
+      email: (json['email'] as String?) ?? '',
+      notice: notice is String && notice.isNotEmpty ? notice : null,
+    );
+  }
+
+  static String? _noticeFrom(String? header) {
+    if (header == null || header.isEmpty) return null;
+    try {
+      return Uri.decodeComponent(header);
+    } on ArgumentError {
+      return header;
+    }
   }
 
   Future<http.Response> _send(http.Request request, String token) async {

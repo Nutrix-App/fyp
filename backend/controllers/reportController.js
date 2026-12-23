@@ -22,6 +22,8 @@ const exportReport = async (req, res) => {
     'Content-Disposition': `attachment; filename="${reportFileName(report)}"`,
     'Content-Length': pdf.length,
   });
+  // A shorter meal history than the period: the app shows this note too.
+  if (report.notice) res.set('X-Report-Notice', encodeURIComponent(report.notice));
   return res.send(pdf);
 };
 
@@ -53,7 +55,7 @@ const emailReport = async (req, res) => {
       .status(502)
       .json({ message: 'Could not send the email right now. Please try again, or use Download instead.' });
   }
-  return res.json({ message: `Report sent to ${req.user.email}`, email: req.user.email });
+  return res.json({ message: `Report sent to ${req.user.email}`, email: req.user.email, notice: report.notice ?? null });
 };
 
 module.exports = { exportReport, emailReport };

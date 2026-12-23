@@ -10,7 +10,7 @@ const MealLog = require('../models/MealLog');
 const generateToken = require('../utils/generateToken');
 const sendEmail = require('../utils/sendEmail');
 const { parseDateOnly } = require('../utils/age');
-const { historyError, buildReport, renderReportPdf, reportFileName } = require('../services/reportService');
+const { historyNotice, buildReport, renderReportPdf, reportFileName } = require('../services/reportService');
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -63,24 +63,26 @@ const binary = (res, cb) => {
   res.on('end', () => cb(null, Buffer.concat(chunks)));
 };
 
-describe('how much meal history each period needs (from the first logged meal)', () => {
+describe('the note when the meal history is shorter than the period (from the first logged meal)', () => {
   const today = '2026-12-14';
 
-  test('a week is always allowed, even with no meals', () => {
-    expect(historyError('week', null, today)).toBeNull();
-    expect(historyError('week', '2026-12-13', today)).toBeNull();
+  test('a week: no note with 7+ days of history; a note with fewer or none', () => {
+    expect(historyNotice('week', '2026-12-08', today)).toBeNull(); // 7 days
+    expect(historyNotice('week', '2026-12-13', today)).toBe(
+      'Your meal history starts 13 Dec 2026 (2 days), so this report covers those 2 days, not the full 7 days.'
+    );
+    expect(historyNotice('week', null, today)).toMatch(/haven't logged any meals yet, so this report has no meals/);
   });
 
-  test('a month needs 30 days of history, counting both ends', () => {
-    expect(historyError('month', '2026-11-15', today)).toBeNull(); // 30 days
-    expect(historyError('month', '2026-11-16', today)).toMatch(/starts 16 Nov 2026 \(29 days\).*at least 30 days.*weekly/);
-    expect(historyError('month', null, today)).toMatch(/haven't logged any meals/);
+  test('a month: 30 days of history, counting both ends', () => {
+    expect(historyNotice('month', '2026-11-15', today)).toBeNull(); // 30 days
+    expect(historyNotice('month', '2026-11-16', today)).toMatch(/starts 16 Nov 2026 \(29 days\).*not the full 30 days/);
   });
 
-  test('a year needs 365 days of history', () => {
-    expect(historyError('year', '2025-12-15', today)).toBeNull(); // 365 days
-    expect(historyError('year', '2025-12-16', today)).toMatch(/at least 365 days/);
-    expect(historyError('year', '2026-12-14', today)).toMatch(/\(1 day\)/);
+  test('a year: 365 days of history', () => {
+    expect(historyNotice('year', '2025-12-15', today)).toBeNull(); // 365 days
+    expect(historyNotice('year', '2026-08-21', today)).toMatch(/starts 21 Aug 2026 \(116 days\).*not the full 12 months/);
+    expect(historyNotice('year', '2026-12-14', today)).toMatch(/\(1 day\), so this report covers those 1 day/);
   });
 });
 
@@ -231,12 +233,13 @@ describe('GET /api/reports/export', () => {
     expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
-  test('a monthly report is refused when the first meal is under 30 days old', async () => {
+  test('a monthly report with under 30 days of history still downloads, with the note', async () => {
     const { user, token } = await createUser();
     await logMeal(user._id, 5);
-    const res = await auth(request(app).get('/api/reports/export?period=month'), token);
-    expect(res.status).toBe(422);
-    expect(res.body.message).toMatch(/at least 30 days/);
+    const res = await auth(request(app).get('/api/reports/export?period=month'), token).buffer(true).parse(binary);
+    expect(res.status).toBe(200);
+    expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(decodeURIComponent(res.headers['x-report-notice'])).toMatch(/\(6 days\), so this report covers those 6 days, not the full 30 days/);
   });
 
   test('a monthly report works once the first meal is 29+ days back (30 days of history)', async () => {
@@ -246,18 +249,20 @@ describe('GET /api/reports/export', () => {
     const res = await auth(request(app).get('/api/reports/export?period=month'), token).buffer(true).parse(binary);
     expect(res.status).toBe(200);
     expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(res.headers['x-report-notice']).toBeUndefined(); // full history: no note
   });
 
-  test('a yearly report is refused for a few months of history and with no meals at all', async () => {
+  test('a yearly report downloads with no meals and with a few months, each with its note', async () => {
     const { user, token } = await createUser();
-    let res = await auth(request(app).get('/api/reports/export?period=year'), token);
-    expect(res.status).toBe(422);
-    expect(res.body.message).toMatch(/haven't logged any meals/);
+    let res = await auth(request(app).get('/api/reports/export?period=year'), token).buffer(true).parse(binary);
+    expect(res.status).toBe(200);
+    expect(decodeURIComponent(res.headers['x-report-notice'])).toMatch(/haven't logged any meals/);
 
     await logMeal(user._id, 100);
-    res = await auth(request(app).get('/api/reports/export?period=year'), token);
-    expect(res.status).toBe(422);
-    expect(res.body.message).toMatch(/at least 365 days/);
+    res = await auth(request(app).get('/api/reports/export?period=year'), token).buffer(true).parse(binary);
+    expect(res.status).toBe(200);
+    expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(decodeURIComponent(res.headers['x-report-notice'])).toMatch(/\(101 days\).*not the full 12 months/);
   });
 
   test("another user's older meals don't count as this user's history", async () => {
@@ -265,8 +270,9 @@ describe('GET /api/reports/export', () => {
     await logMeal(other.user._id, 60);
     const { user, token } = await createUser();
     await logMeal(user._id, 3);
-    const res = await auth(request(app).get('/api/reports/export?period=month'), token);
-    expect(res.status).toBe(422);
+    const res = await auth(request(app).get('/api/reports/export?period=month'), token).buffer(true).parse(binary);
+    expect(res.status).toBe(200);
+    expect(decodeURIComponent(res.headers['x-report-notice'])).toMatch(/\(4 days\)/); // only this user's meals
   });
 });
 
@@ -289,11 +295,12 @@ describe('POST /api/reports/email', () => {
     expect(mail.attachments[0].content.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
-  test('not enough history: 422 and no email', async () => {
+  test('a short history still emails the report, and returns the note', async () => {
     const { token } = await createUser();
     const res = await auth(request(app).post('/api/reports/email'), token).send({ period: 'month' });
-    expect(res.status).toBe(422);
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(res.body.notice).toMatch(/haven't logged any meals/);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
   test('a mail-server failure is a clear 502', async () => {

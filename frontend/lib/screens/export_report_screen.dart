@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../providers/profile_provider.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/report_saving/save_report.dart';
 import '../services/report_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
@@ -11,26 +12,17 @@ import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/selection_card.dart';
 
-/// Hands a downloaded report to the phone (share menu: save to Files/Drive,
-/// WhatsApp, Gmail...). Tests pass a fake.
-typedef ReportSaver = Future<void> Function(ReportFile file);
+/// Saves a downloaded report on the phone, straight into its files (no share
+/// menu). Tests pass a fake.
+typedef ReportSaver = Future<SavedReport> Function(ReportFile file);
 
-Future<void> shareReportFile(ReportFile file) async {
-  await SharePlus.instance.share(
-    ShareParams(
-      files: [XFile.fromData(file.bytes, mimeType: 'application/pdf', name: file.fileName)],
-      fileNameOverrides: [file.fileName],
-      subject: 'NutriX diet report',
-      title: 'Save or share your NutriX report',
-    ),
-  );
-}
+Future<SavedReport> saveReportFile(ReportFile file) => saveReportBytes(file.bytes, file.fileName);
 
 /// Account & Security -> "Export Report": a PDF of the user's profile and what
-/// they ate over the last 7 days / 30 days / 12 months, downloaded or emailed
-/// to the account's address. Month and year need that much meal history
-/// (counted from the first logged meal) — the backend says so with a 422,
-/// shown in the error banner.
+/// they ate over the last 7 days / 30 days / 12 months, saved into the phone's
+/// files (Downloads) or emailed to the account's address. A meal history
+/// shorter than the period still gives a report: the backend's note about it
+/// is shown above the buttons.
 class ExportReportScreen extends StatefulWidget {
   const ExportReportScreen({super.key, this.reportService, this.tokenStorage, this.saver});
 
@@ -52,6 +44,30 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
   _Action? _busy;
   String? _error;
 
+  /// The backend's note when the meal history is shorter than the period.
+  String? _notice;
+
+  void _showSaved(String message, IconData icon) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF16A34A),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          content: Row(
+            children: [
+              Icon(icon, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(message, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
   static const _periodIcons = {
     ReportPeriod.week: Icons.view_week_rounded,
     ReportPeriod.month: Icons.calendar_month_rounded,
@@ -68,41 +84,34 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
     setState(() {
       _busy = action;
       _error = null;
+      _notice = null;
     });
     try {
       final token = await _token();
       if (action == _Action.download) {
         final file = await _service.downloadReport(token: token, period: _period);
-        await (widget.saver ?? shareReportFile)(file);
-      } else {
-        final email = await _service.emailReport(token: token, period: _period);
+        if (mounted) setState(() => _notice = file.notice);
+        final saved = await (widget.saver ?? saveReportFile)(file);
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              backgroundColor: const Color(0xFF16A34A),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              content: Row(
-                children: [
-                  const Icon(Icons.mark_email_read_rounded, color: Colors.white),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Report sent to $email',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+        _showSaved('Report saved in ${saved.place}', Icons.download_done_rounded);
+      } else {
+        final emailed = await _service.emailReport(token: token, period: _period);
+        if (!mounted) return;
+        setState(() => _notice = emailed.notice);
+        _showSaved('Report sent to ${emailed.email}', Icons.mark_email_read_rounded);
       }
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } on PlatformException catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e.code == 'permission_denied'
+              ? 'Allow storage access to save the report, or use Email instead.'
+              : 'Could not save the report on this phone. Try Email instead.',
+        );
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not open the report on this device. Try Email instead.');
+      if (mounted) setState(() => _error = 'Could not save the report on this phone. Try Email instead.');
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -155,6 +164,7 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
                       : () => setState(() {
                           _period = period;
                           _error = null;
+                          _notice = null;
                         }),
                 ),
                 const SizedBox(height: 10),
@@ -165,6 +175,7 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
               const _Inside(),
               const SizedBox(height: 20),
               AuthErrorBanner(message: _error),
+              if (_notice != null) _NoticeBanner(text: _notice!),
               ElevatedButton(
                 key: const Key('download-report'),
                 onPressed: busy ? null : () => _run(_Action.download),
@@ -217,6 +228,45 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
       color: AppColors.textSecondaryOf(context),
     ),
   );
+}
+
+/// "Your meal history starts ... so this report covers those N days": the
+/// report was still made, so this is a heads-up, not an error.
+class _NoticeBanner extends StatelessWidget {
+  const _NoticeBanner({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      key: const Key('report-notice'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0x33F5A623) : const Color(0xFFFEF3E2),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 20, color: dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: dark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ButtonLabel extends StatelessWidget {

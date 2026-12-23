@@ -1,36 +1,33 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart' show PlatformException;
-import 'package:flutter/widgets.dart' show Widget;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
 import '../config/api_config.dart';
 import 'auth_service.dart';
-import 'google_web_button_stub.dart'
-    if (dart.library.js_interop) 'google_web_button_web.dart';
 
-/// Wraps the `google_sign_in` package, returning just the ID token the
-/// backend needs — abstracted behind an interface so widget tests can inject
-/// a fake instead of touching the real plugin (which needs a platform channel
+/// What Google gave back after a sign-in. Android/iOS get an [idToken]; a
+/// browser can only get an [accessToken]. The backend accepts either.
+class GoogleCredential {
+  const GoogleCredential({this.idToken, this.accessToken});
+
+  final String? idToken;
+  final String? accessToken;
+}
+
+/// Wraps the `google_sign_in` package, returning just the token the backend
+/// needs — abstracted behind an interface so widget tests can inject a fake
+/// instead of touching the real plugin (which needs a platform channel
 /// `flutter test` doesn't provide).
 ///
-/// Two flows, because Google works differently on web:
-/// - **Android/iOS**: our own "Google" button calls [signIn].
-/// - **Web**: Google's own button ([webButton]) is shown instead; when the
-///   user taps it, the ID token arrives on [webIdTokens]. (On web, [signIn]
-///   can only give an access token, never an ID token.)
+/// Every platform uses the app's own "Google" button, which calls [signIn].
+/// (On web we used to show Google's own button instead. It is an iframe that
+/// is cut off or vanishes on phones, so it was dropped.)
 abstract class GoogleAuthService {
-  /// Runs the interactive Google sign-in flow. Returns the ID token to send
-  /// to `POST /api/auth/google-signin`, or `null` if the user cancelled
-  /// (not an error — no banner should show for that).
-  Future<String?> signIn();
-
-  /// Web: Google's own sign-in button. `null` on other platforms, where the
-  /// app's own button (calling [signIn]) is used.
-  Widget? webButton({required bool dark, required bool signup});
-
-  /// Web: an ID token each time the user signs in with [webButton]. Never
-  /// emits on other platforms.
-  Stream<String> get webIdTokens;
+  /// Runs the interactive Google sign-in flow. Returns what to send to
+  /// `POST /api/auth/google-signin`, or `null` if the user cancelled (not an
+  /// error — no banner should show for that).
+  Future<GoogleCredential?> signIn();
 }
 
 class RealGoogleAuthService implements GoogleAuthService {
@@ -44,18 +41,45 @@ class RealGoogleAuthService implements GoogleAuthService {
             // The web plugin rejects serverClientId, so it's left out there.
             serverClientId: kIsWeb ? null : ApiConfig.googleWebClientId,
             // Web: the same Web Client ID, as the page's own client id — the
-            // ID token from Google's button then carries the same `aud`.
+            // access token then belongs to it, which the backend checks.
             clientId: kIsWeb ? ApiConfig.googleWebClientId : null,
           );
 
   final GoogleSignIn _googleSignIn;
 
-  /// One button widget per look, so rebuilding the screen doesn't re-create
-  /// Google's button (an HTML element) every frame.
-  final Map<String, Widget> _webButtons = {};
+  /// What a browser asks Google for. `email` puts the address (and whether it
+  /// is verified) in the token, which the backend reads.
+  static const _webScopes = ['openid', 'email', 'profile'];
 
   @override
-  Future<String?> signIn() async {
+  Future<GoogleCredential?> signIn() => kIsWeb ? _signInOnWeb() : _signInOnPhone();
+
+  /// Web: only the Google popup and its access token. The plugin's own
+  /// `signIn()` also calls Google's People API afterwards to build a profile;
+  /// that API isn't enabled for this project, so it failed right after the
+  /// user had confirmed ("Google sign-in failed"). The backend gets the
+  /// profile itself, so that call isn't needed.
+  Future<GoogleCredential?> _signInOnWeb() async {
+    try {
+      final granted = await _googleSignIn.requestScopes(_webScopes);
+      if (!granted) return null;
+      final tokens = await GoogleSignInPlatform.instance.getTokens(email: '');
+      final accessToken = tokens.accessToken;
+      if (accessToken == null) {
+        throw const AuthException('Could not get a Google sign-in token. Please try again.');
+      }
+      return GoogleCredential(accessToken: accessToken);
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      // The popup was closed: the user cancelled, not an error.
+      if ('$e'.contains('popup_closed')) return null;
+      debugPrint('Google sign-in (web) failed: $e');
+      throw const AuthException('Google sign-in failed. Please try again.');
+    }
+  }
+
+  Future<GoogleCredential?> _signInOnPhone() async {
     final GoogleSignInAccount? account;
     try {
       account = await _googleSignIn.signIn();
@@ -65,34 +89,15 @@ class RealGoogleAuthService implements GoogleAuthService {
       // Broad catch deliberately: misconfiguration can surface as an
       // AssertionError rather than a PlatformException — without this the
       // button is left stuck with no visible error.
-      throw AuthException('Google sign-in failed. Please try again.');
+      debugPrint('Google sign-in failed: $e');
+      throw const AuthException('Google sign-in failed. Please try again.');
     }
     if (account == null) return null; // user cancelled
 
-    final auth = await account.authentication;
-    final idToken = auth.idToken;
+    final idToken = (await account.authentication).idToken;
     if (idToken == null) {
       throw const AuthException('Could not get a Google sign-in token. Please try again.');
     }
-    return idToken;
-  }
-
-  @override
-  Widget? webButton({required bool dark, required bool signup}) {
-    if (!kIsWeb) return null;
-    return _webButtons.putIfAbsent(
-      '$dark/$signup',
-      () => buildGoogleWebButton(dark: dark, signup: signup),
-    );
-  }
-
-  @override
-  Stream<String> get webIdTokens {
-    if (!kIsWeb) return const Stream.empty();
-    return _googleSignIn.onCurrentUserChanged
-        .where((account) => account != null)
-        .asyncMap((account) async => (await account!.authentication).idToken)
-        .where((idToken) => idToken != null)
-        .cast<String>();
+    return GoogleCredential(idToken: idToken);
   }
 }

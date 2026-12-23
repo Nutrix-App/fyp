@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- mobile_scanner (Barcode Scan option) needs camera access. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Export Report saves the PDF into Downloads; only Android 9 and older need this. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Meal reminders (flutter_local_notifications): re-schedule after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application

@@ -1,5 +1,6 @@
 const ManualFood = require('../models/ManualFood');
-const { searchManualFoods } = require('../utils/foodSearch');
+const { searchManualFoods, categorizedFoods, foodsInCategory } = require('../utils/foodSearch');
+const { DISPLAY_ORDER, nameOf } = require('../utils/foodCategories');
 
 const MAX_RESULTS = 30;
 
@@ -18,12 +19,19 @@ const toResponse = (food) => ({
   matchType: food.matchType ?? null,
 });
 
-// @route GET /api/foods/search?q=
+// @route GET /api/foods/search?q=&category=
 // Searches dish_name and standard_urdu_name (Roman Urdu), ignoring case.
 // Each food is one document, so a photo dish (nutrixKey) appears once.
-// An empty query lists the 46 photo dishes.
+// An empty query lists the 46 photo dishes. With a category: every food of
+// that category (photo dishes first), or only those matching q.
 const searchFoods = async (req, res) => {
   const q = (req.query.q || '').trim();
+  const { category } = req.query;
+
+  if (category) {
+    const foods = await foodsInCategory(category, q);
+    return res.json({ foods: foods.map(toResponse) });
+  }
 
   if (!q) {
     const photoDishes = await ManualFood.find({ nutrixKey: { $ne: null } })
@@ -36,4 +44,19 @@ const searchFoods = async (req, res) => {
   res.json({ foods: foods.map(toResponse) });
 };
 
-module.exports = { searchFoods };
+// @route GET /api/foods/categories
+// The categories of Manual Log's "Browse by category" grid, in display order,
+// with how many foods each holds (worked out from the foods' names: the xlsx
+// has no category column, see utils/foodCategories.js).
+const listCategories = async (req, res) => {
+  const foods = await categorizedFoods();
+  const counts = {};
+  for (const f of foods) counts[f.category] = (counts[f.category] || 0) + 1;
+  res.json({
+    categories: DISPLAY_ORDER.map((key) => ({ key, name: nameOf(key), count: counts[key] || 0 })),
+    photoDishCount: foods.filter((f) => f.nutrixKey).length,
+    total: foods.length,
+  });
+};
+
+module.exports = { searchFoods, listCategories };

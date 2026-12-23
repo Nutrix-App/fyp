@@ -68,24 +68,73 @@ final List<Map<String, dynamic>> fakeFoodList = [
   },
 ];
 
-/// A [FoodService] over [foods] (default [fakeFoodList]) that searches
-/// like the backend: an empty query lists the photo dishes; otherwise
-/// English or Roman Urdu name contains the query, case ignored. Every
-/// query is added to [queries] if given.
+/// The category of each food in [fakeFoodList] (the backend works it out
+/// from the names; see backend/utils/foodCategories.js).
+const Map<String, String> fakeFoodCategories = {
+  'Biryani': 'rice',
+  'Gulab Jamun': 'sweets',
+  'Aloo Mutter': 'veg',
+  'Meethi Lassi': 'drinks',
+  'Doodh Patti Chai': 'drinks',
+  'Samosa': 'snacks',
+};
+
+const _categoryNames = {
+  'rice': 'Rice & Biryani',
+  'meat': 'Chicken & Meat',
+  'veg': 'Vegetables & Curries',
+  'lentils': 'Lentils & Beans',
+  'breads': 'Breads',
+  'sweets': 'Sweets & Desserts',
+  'drinks': 'Drinks',
+  'fruits': 'Fruits',
+  'dairy': 'Dairy',
+  'snacks': 'Snacks',
+  'chutney': 'Chutney & Sauces',
+  'other': 'Other',
+};
+
+String _categoryOf(Map<String, dynamic> f) => fakeFoodCategories[f['urduName']] ?? 'other';
+
+/// A [FoodService] over [foods] (default [fakeFoodList]) that answers like
+/// the backend: `GET /api/foods/categories` counts the foods per category;
+/// a search with an empty query lists the photo dishes, otherwise English or
+/// Roman Urdu name contains the query, case ignored; `category` keeps that
+/// category's foods. Every search query is added to [queries] if given.
 FoodService fakeFoodService({List<Map<String, dynamic>>? foods, List<String>? queries}) {
   final list = foods ?? fakeFoodList;
   return FoodService(
     baseUrl: 'http://localhost:5000',
     client: MockClient((request) async {
+      if (request.url.path.endsWith('/categories')) {
+        final counts = <String, int>{};
+        for (final f in list) {
+          counts[_categoryOf(f)] = (counts[_categoryOf(f)] ?? 0) + 1;
+        }
+        return http.Response(
+          jsonEncode({
+            'categories': [
+              for (final e in _categoryNames.entries) {'key': e.key, 'name': e.value, 'count': counts[e.key] ?? 0},
+            ],
+            'photoDishCount': list.where((f) => f['nutrixKey'] != null).length,
+            'total': list.length,
+          }),
+          200,
+        );
+      }
       final q = (request.url.queryParameters['q'] ?? '').trim().toLowerCase();
+      final category = request.url.queryParameters['category'];
       queries?.add(q);
-      final matches = q.isEmpty
-          ? list.where((f) => f['nutrixKey'] != null)
-          : list.where(
-              (f) =>
-                  (f['dishName'] as String).toLowerCase().contains(q) ||
-                  (f['urduName'] as String).toLowerCase().contains(q),
-            );
+      bool nameHas(Map<String, dynamic> f) =>
+          (f['dishName'] as String).toLowerCase().contains(q) || (f['urduName'] as String).toLowerCase().contains(q);
+      final Iterable<Map<String, dynamic>> matches;
+      if (category != null) {
+        matches = list.where((f) => _categoryOf(f) == category && (q.isEmpty || nameHas(f)));
+      } else if (q.isEmpty) {
+        matches = list.where((f) => f['nutrixKey'] != null);
+      } else {
+        matches = list.where(nameHas);
+      }
       return http.Response(jsonEncode({'foods': matches.toList()}), 200);
     }),
   );

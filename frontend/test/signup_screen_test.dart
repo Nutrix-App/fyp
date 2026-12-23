@@ -158,7 +158,7 @@ void main() {
     expect(find.text('Create an Account'), findsOneWidget);
     expect(find.byType(TextFormField), findsNWidgets(4));
     expect(find.text('SignUp'), findsOneWidget);
-    expect(find.text('Google'), findsOneWidget);
+    expect(find.text('Sign up with Google'), findsOneWidget);
     expect(find.text('Apple'), findsNothing);
   });
 
@@ -384,7 +384,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
       );
 
-      await tester.tap(find.text('Google'));
+      await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
       expect(find.text('Tell us about yourself'), findsOneWidget);
@@ -401,7 +401,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
       );
 
-      await tester.tap(find.text('Google'));
+      await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
       expect(find.text('Create an Account'), findsNothing);
@@ -417,7 +417,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.cancelled(),
       );
 
-      await tester.tap(find.text('Google'));
+      await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
       expect(find.text('Create an Account'), findsOneWidget);
@@ -433,7 +433,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Google'));
+      await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
       expect(find.text('Google sign-in failed. Please try again.'), findsOneWidget);
@@ -452,7 +452,7 @@ void main() {
           googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
         );
 
-        await tester.tap(find.text('Google'));
+        await tester.tap(find.text('Sign up with Google'));
         await tester.pumpAndSettle();
 
         expect(
@@ -472,7 +472,7 @@ void main() {
         googleAuthService: FakeGoogleAuthService.returning('google-id-token'),
       );
 
-      await tester.tap(find.text('Google'));
+      await tester.tap(find.text('Sign up with Google'));
       await tester.pump();
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -487,32 +487,35 @@ void main() {
     });
   });
 
-  group('Google sign-in on web (Google\'s own button)', () {
-    testWidgets('shows Google\'s own "sign up with" button instead of ours', (tester) async {
-      final google = FakeGoogleAuthService.web();
-      await pumpTall(tester, tokenStorage: FakeTokenStorage(), googleAuthService: google);
-
-      expect(find.byKey(FakeGoogleAuthService.webButtonKey), findsOneWidget);
-      expect(find.text('Google'), findsNothing);
-      expect(google.lastWebButtonSignup, isTrue);
-    });
-
-    testWidgets('a sign-in on Google\'s button saves the JWT and goes to Setup', (tester) async {
-      final google = FakeGoogleAuthService.web();
+  group('Google sign-in on web (access token)', () {
+    testWidgets('posts the access token (not an idToken), saves the JWT and goes to Setup', (tester) async {
+      Map<String, dynamic>? body;
       final tokenStorage = FakeTokenStorage();
       await pumpTall(
         tester,
-        authService: mockGoogleSignInSuccess(),
+        authService: AuthService(
+          baseUrl: 'http://localhost:5000',
+          client: MockClient((request) async {
+            body = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode({
+                'token': 'jwt-token',
+                'user': {'id': '1', 'name': 'Jane', 'email': 'jane@nutrix.com', 'isSetupComplete': false},
+              }),
+              200,
+            );
+          }),
+        ),
         tokenStorage: tokenStorage,
-        googleAuthService: google,
+        googleAuthService: FakeGoogleAuthService.returningAccessToken('web-access-token'),
       );
 
-      google.emitWebIdToken('web-id-token');
+      await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
 
-      expect(tokenStorage.savedToken, isNotNull);
+      expect(body, {'accessToken': 'web-access-token'});
+      expect(tokenStorage.savedToken, 'jwt-token');
       expect(find.text('Tell us about yourself'), findsOneWidget);
-      expect(google.signInCalls, 0);
     });
   });
 }

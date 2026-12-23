@@ -45,6 +45,11 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- Export Report: PDFs saved in the app's Documents folder show in Files > On My iPhone > NutriX. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>NutriX needs camera access to photograph your meals for nutrition analysis.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

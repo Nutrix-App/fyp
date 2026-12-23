@@ -116,17 +116,48 @@ const resetPassword = async (req, res) => {
   res.status(200).json({ message: 'Password reset successful' });
 };
 
+// Who an ID token says the user is. Throws if the token is not valid.
+const profileFromIdToken = async (idToken) => {
+  const ticket = await googleClient.verifyIdToken({
+    idToken,
+    audience: process.env.GOOGLE_WEB_CLIENT_ID,
+  });
+  const { sub, email, name } = ticket.getPayload();
+  return { sub, email, name };
+};
+
+// Who an OAuth access token says the user is (the web app signs in with its own
+// button, and a browser only gets an access token that way). Google confirms the
+// token, and it must have been issued to OUR client id, so a token another app
+// got for the same person cannot be used to sign in here. The email must be
+// verified, because it decides which account the user lands in.
+const profileFromAccessToken = async (accessToken) => {
+  const info = await googleClient.getTokenInfo(accessToken);
+  if (info.aud !== process.env.GOOGLE_WEB_CLIENT_ID) throw new Error('token is for another app');
+  // Google's tokeninfo answers with the string "true"; the typings say boolean.
+  const verified = info.email_verified === true || info.email_verified === 'true';
+  if (!info.sub || !info.email || !verified) throw new Error('email not verified');
+
+  let name;
+  try {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (res.ok) name = (await res.json()).name;
+  } catch (err) {
+    // The name is only a nicety; the sign-in does not depend on it.
+  }
+  return { sub: info.sub, email: info.email, name };
+};
+
 // @route POST /api/auth/google-signin
+// Body: { idToken } (Android/iOS) or { accessToken } (web).
 const googleSignin = async (req, res) => {
-  const { idToken } = req.body;
+  const { idToken, accessToken } = req.body;
 
   let payload;
   try {
-    const ticket = await googleClient.verifyIdToken({
-      idToken,
-      audience: process.env.GOOGLE_WEB_CLIENT_ID,
-    });
-    payload = ticket.getPayload();
+    payload = idToken ? await profileFromIdToken(idToken) : await profileFromAccessToken(accessToken);
   } catch (err) {
     return res.status(401).json({ message: 'Invalid Google sign-in token' });
   }

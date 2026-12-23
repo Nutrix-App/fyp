@@ -21,7 +21,8 @@ const app = express();
 // Dev: allow all origins so the Flutter app can hit this from any device/emulator.
 // Production TODO: restrict to the deployed app's actual origin(s), e.g.
 // cors({ origin: ['https://nutrix.app'] })
-app.use(cors());
+// The web app reads these from a report download (file name, short-history note).
+app.use(cors({ exposedHeaders: ['Content-Disposition', 'X-Report-Notice'] }));
 app.use(express.json());
 
 app.get('/', (req, res) => {

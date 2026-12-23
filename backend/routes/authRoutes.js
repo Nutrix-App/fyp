@@ -56,7 +56,14 @@ router.post(
 
 router.post(
   '/google-signin',
-  [body('idToken').notEmpty().withMessage('idToken is required')],
+  [
+    body().custom((_, { req }) => {
+      const { idToken, accessToken } = req.body;
+      const isText = (v) => typeof v === 'string' && v.length > 0;
+      if (!isText(idToken) && !isText(accessToken)) throw new Error('idToken or accessToken is required');
+      return true;
+    }),
+  ],
   validateRequest,
   googleSignin
 );

@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/export_report_screen.dart';
+import 'package:nutrix/services/report_saving/save_report.dart' show SavedReport;
 import 'package:nutrix/services/report_service.dart';
 
 import 'support/fake_token_storage.dart';
@@ -53,7 +54,10 @@ void main() {
               }),
             ),
             tokenStorage: tokens ?? (FakeTokenStorage()..savedToken = 'tok'),
-            saver: (file) async => saved.add(file),
+            saver: (file) async {
+              saved.add(file);
+              return SavedReport(place: 'Downloads', fileName: file.fileName);
+            },
           ),
         ),
       ),
@@ -73,7 +77,7 @@ void main() {
     expect(find.text('Sent to scheeza.wellness@email.com'), findsOneWidget);
   });
 
-  testWidgets('Download fetches the chosen period and hands the PDF to the phone', (tester) async {
+  testWidgets('Download fetches the chosen period, saves the PDF on the phone and says where', (tester) async {
     final saved = await pump(tester);
 
     await tester.tap(find.text('Last 30 days'));
@@ -85,13 +89,17 @@ void main() {
     expect(requests.single.headers['Authorization'], 'Bearer tok');
     expect(saved.single.bytes, pdf);
     expect(saved.single.fileName, 'NutriX_Report_Last_7_days_2026-12-14.pdf');
+    expect(find.text('Report saved in Downloads'), findsOneWidget);
+    expect(find.byKey(const Key('report-notice')), findsNothing); // full history: no note
   });
 
-  testWidgets('not enough history: the server message shows and nothing is saved', (tester) async {
-    reply = (_) async => http.Response(
-      jsonEncode({'message': 'Your meal history starts 10 Dec 2026 (5 days). A yearly report needs at least 365 days.'}),
-      422,
-    );
+  testWidgets('a shorter meal history: the report is still saved, with the note on screen', (tester) async {
+    const note = 'Your meal history starts 21 Aug 2026 (125 days), so this report covers those 125 days, not the full 12 months.';
+    reply = (_) async => http.Response.bytes(pdf, 200, headers: {
+      'content-type': 'application/pdf',
+      'content-disposition': 'attachment; filename="NutriX_Report_Last_12_months_2026-12-23.pdf"',
+      'x-report-notice': Uri.encodeComponent(note),
+    });
     final saved = await pump(tester);
 
     await tester.tap(find.text('Last 12 months'));
@@ -99,13 +107,27 @@ void main() {
     await tester.tap(find.byKey(const Key('download-report')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('needs at least 365 days'), findsOneWidget);
-    expect(saved, isEmpty);
+    expect(saved.single.notice, note);
+    expect(find.text(note), findsOneWidget);
+    expect(find.text('Report saved in Downloads'), findsOneWidget);
 
-    // Picking another period clears the message.
+    // Picking another period clears the note.
     await tester.tap(find.text('Last 7 days'));
     await tester.pump();
-    expect(find.textContaining('needs at least 365 days'), findsNothing);
+    expect(find.text(note), findsNothing);
+  });
+
+  testWidgets('the email answer\'s note shows too', (tester) async {
+    reply = (_) async => http.Response(
+      jsonEncode({'email': 'x@y.com', 'notice': "You haven't logged any meals yet, so this report has no meals in it."}),
+      200,
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('email-report')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Report sent to x@y.com'), findsOneWidget);
+    expect(find.textContaining("haven't logged any meals"), findsOneWidget);
   });
 
   testWidgets('Email sends the chosen period and confirms the address', (tester) async {
@@ -146,7 +168,7 @@ void main() {
     expect(requests, isEmpty);
   });
 
-  testWidgets('if the phone cannot open the PDF, the user is told to try Email', (tester) async {
+  testWidgets('if the phone cannot save the PDF, the user is told to try Email', (tester) async {
     tester.view.physicalSize = const Size(420, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -158,7 +180,7 @@ void main() {
           home: ExportReportScreen(
             reportService: ReportService(baseUrl: 'http://localhost:5000', client: MockClient(reply)),
             tokenStorage: FakeTokenStorage()..savedToken = 'tok',
-            saver: (_) async => throw StateError('no share sheet'),
+            saver: (_) async => throw StateError('no storage'),
           ),
         ),
       ),

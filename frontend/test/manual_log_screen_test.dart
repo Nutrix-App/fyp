@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:nutrix/models/analysis_result.dart' show PortionUnit;
 import 'package:nutrix/models/manual_food.dart';
@@ -13,6 +14,7 @@ import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
 import 'package:nutrix/utils/meal_slot.dart';
 import 'package:nutrix/widgets/added_item_card.dart';
+import 'package:nutrix/widgets/food_search_panel.dart';
 import 'package:nutrix/widgets/meal_type_chip.dart';
 
 import 'support/fake_food_service.dart';
@@ -20,9 +22,13 @@ import 'support/fake_meal_service.dart';
 import 'support/fake_portion_preferences.dart';
 import 'support/fake_token_storage.dart';
 
-const _searchHint = 'Search food (English or Roman Urdu)...';
+/// The fake list holds 6 foods.
+const _searchHint = 'Search 6 foods (English or Roman Urdu)';
 
 void main() {
+  // Recent foods live in shared_preferences: start every test empty.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   /// Opens ManualLogScreen on top of a root "Open" page (so "Log This
   /// Meal" can pop back to it).
   Future<void> pump(
@@ -74,14 +80,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Searches [query] and taps the result titled [title] into the cart.
+  /// Opens the "Photo dishes" card of the browse view.
+  Future<void> openPhotoDishes(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('photo-dishes-card')));
+    await tester.pumpAndSettle();
+  }
+
+  /// Searches [query] (an empty one opens the photo dishes) and taps the
+  /// result titled [title] into the cart.
   Future<void> addFood(WidgetTester tester, String query, String title) async {
     if (find.text('Add Another Item').evaluate().isNotEmpty) {
       await tester.tap(find.text('Add Another Item'));
       await tester.pumpAndSettle();
     }
-    await search(tester, query);
-    await tester.tap(find.text(title).first);
+    if (query.isEmpty) {
+      await openPhotoDishes(tester);
+    } else {
+      await search(tester, query);
+    }
+    await tester.tap(find.descendant(of: find.byType(FoodResultTile), matching: find.text(title)).first);
     await tester.pumpAndSettle();
   }
 
@@ -93,22 +110,70 @@ void main() {
   }
 
   group('search state', () {
-    testWidgets('an empty box lists the photo dishes, each with a "Photo dish" badge', (
-      tester,
-    ) async {
+    testWidgets('an empty box shows the category grid and the Photo dishes card', (tester) async {
       final queries = <String>[];
       await pump(tester, queries: queries);
 
       expect(find.text('Log Manually'), findsOneWidget);
       expect(find.text(_searchHint), findsOneWidget);
-      expect(find.text('PHOTO DISHES'), findsOneWidget);
+      expect(find.text('BROWSE BY CATEGORY'), findsOneWidget);
+      expect(find.text('12 categories'), findsOneWidget);
+      expect(find.text('Rice & Biryani'), findsOneWidget);
+      expect(find.text('Drinks'), findsOneWidget);
+      expect(find.text('2 foods'), findsOneWidget); // drinks: lassi + chai
+      expect(find.text('Other'), findsOneWidget);
+      expect(find.text('Photo dishes (3)'), findsOneWidget);
+      expect(find.text('RECENT'), findsNothing); // nothing picked yet
+      expect(queries, isEmpty); // no food list loaded until asked
+    });
+
+    testWidgets('the Photo dishes card lists them, each with a "Photo dish" badge', (tester) async {
+      final queries = <String>[];
+      await pump(tester, queries: queries);
+      await openPhotoDishes(tester);
+
+      expect(find.text('Photo dishes'), findsOneWidget);
+      expect(find.text('3 foods'), findsOneWidget);
       expect(find.text('Biryani'), findsOneWidget);
       expect(find.text('Gulab Jamun'), findsOneWidget);
       expect(find.text('Aloo Mutter'), findsOneWidget);
       expect(find.text('Photo dish'), findsNWidgets(3));
       expect(find.text('165 kcal / 100 g'), findsOneWidget); // biryani
-      expect(find.text('Meethi Lassi'), findsNothing); // plain foods need a search
+      expect(find.text('Meethi Lassi'), findsNothing);
       expect(queries, ['']);
+    });
+
+    testWidgets('a category lists its foods; the back arrow returns to the grid', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('category-drinks')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Meethi Lassi'), findsOneWidget);
+      expect(find.text('Doodh Patti Chai'), findsOneWidget);
+      expect(find.text('Biryani'), findsNothing);
+      expect(find.text('BROWSE BY CATEGORY'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('food-list-back')));
+      await tester.pumpAndSettle();
+      expect(find.text('BROWSE BY CATEGORY'), findsOneWidget);
+    });
+
+    testWidgets('a food picked from a category goes in the cart and shows under Recent next time', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('category-drinks')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meethi Lassi'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 item'), findsOneWidget);
+
+      await tester.tap(find.text('Add Another Item'));
+      await tester.pumpAndSettle();
+      expect(find.text('RECENT'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ActionChip, 'Meethi Lassi'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 item'), findsOneWidget); // same food: still one row
     });
 
     testWidgets('searching by Roman Urdu name shows both names and kcal per 100 g', (tester) async {
@@ -143,7 +208,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
 
-      expect(queries, ['', 'lassi']);
+      expect(queries, ['lassi']);
     });
 
     testWidgets('no matches shows a clear message', (tester) async {
@@ -315,6 +380,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(_searchHint), findsOneWidget);
 
+      await openPhotoDishes(tester);
       await tester.tap(find.text('Biryani'));
       await tester.pumpAndSettle();
       expect(find.text('2 items'), findsOneWidget);

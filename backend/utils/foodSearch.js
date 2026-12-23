@@ -1,4 +1,5 @@
 const ManualFood = require('../models/ManualFood');
+const { categoryOf } = require('./foodCategories');
 
 // Search over the 2,488-food list (ManualFood), shared by Manual Log
 // (GET /api/foods/search) and NutriBot's food lookup.
@@ -54,4 +55,35 @@ const searchManualFoods = async (query, { limit = 30, allWords = false } = {}) =
   return rankFoods(foods, q.toLowerCase(), limit);
 };
 
-module.exports = { searchManualFoods };
+// Every food with its category, read once and kept for a while: the list only
+// changes when the xlsx is re-imported (2,488 small documents).
+const CACHE_MS = 10 * 60 * 1000;
+let cache = null;
+
+const categorizedFoods = async () => {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.foods;
+  const foods = (await ManualFood.find().lean()).map((food) => ({ ...food, category: categoryOf(food) }));
+  cache = { at: Date.now(), foods };
+  return foods;
+};
+
+/// Forget the cached list (tests, or after an import in the same process).
+const clearFoodCache = () => {
+  cache = null;
+};
+
+/// The foods of one category: matching [query] (best first) when given,
+/// else photo dishes first, then by Roman Urdu name.
+const foodsInCategory = async (category, query = '') => {
+  const foods = (await categorizedFoods()).filter((f) => f.category === category);
+  const q = String(query || '').trim().toLowerCase();
+  if (q) {
+    const hit = foods.filter((f) => f.dishName.toLowerCase().includes(q) || f.urduName.toLowerCase().includes(q));
+    return rankFoods(hit, q, hit.length);
+  }
+  return foods.sort(
+    (a, b) => (a.nutrixKey ? 0 : 1) - (b.nutrixKey ? 0 : 1) || a.urduName.localeCompare(b.urduName)
+  );
+};
+
+module.exports = { searchManualFoods, categorizedFoods, clearFoodCache, foodsInCategory };

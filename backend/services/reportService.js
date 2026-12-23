@@ -57,18 +57,18 @@ const daysBetween = (fromStr, toStr) => Math.round((pktDayRange(toStr).start - p
 
 const addDays = (dateStr, n) => pktDateStringFor(new Date(pktDayRange(dateStr).start.getTime() + n * DAY_MS));
 
-/// Error text if the user's meal history is too short for [period], else null.
-/// History counts the first meal's day and today (both included).
-const historyError = (period, firstMealDay, today) => {
-  const { days, noun } = PERIODS[period];
-  if (period === 'week') return null;
-  if (!firstMealDay) {
-    return `You haven't logged any meals yet. A ${noun} report needs at least ${days} days of meal history — try the weekly report.`;
-  }
+const SPANS = { week: '7 days', month: '30 days', year: '12 months' };
+
+/// A note when the user's meal history is shorter than [period], else null.
+/// The report is made all the same, from the meals there are: the note says
+/// so in the app and at the top of the PDF. History counts the first meal's
+/// day and today (both included).
+const historyNotice = (period, firstMealDay, today) => {
+  if (!firstMealDay) return "You haven't logged any meals yet, so this report has no meals in it.";
   const historyDays = daysBetween(firstMealDay, today) + 1;
-  if (historyDays >= days) return null;
-  const dayWord = historyDays === 1 ? 'day' : 'days';
-  return `Your meal history starts ${formatDay(firstMealDay)} (${historyDays} ${dayWord}). A ${noun} report needs at least ${days} days — try the weekly report.`;
+  if (historyDays >= PERIODS[period].days) return null;
+  const n = `${historyDays} ${historyDays === 1 ? 'day' : 'days'}`;
+  return `Your meal history starts ${formatDay(firstMealDay)} (${n}), so this report covers those ${n}, not the full ${SPANS[period]}.`;
 };
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -231,15 +231,14 @@ const buildReport = ({ user, meals, period, today = todayInPkt(), generatedAt = 
   };
 };
 
-/// Loads the user's meals for [period] and builds the report. Throws a
-/// ReportError (422) if the meal history is too short.
+/// Loads the user's meals for [period] and builds the report. A meal history
+/// shorter than the period does not stop it: the report gets a `notice`.
 const prepareReport = async (user, period, today = todayInPkt()) => {
   if (!PERIODS[period]) throw new ReportError('period must be week, month or year', 400);
 
   const first = await MealLog.findOne({ userId: user._id }).sort({ loggedAt: 1 }).select('loggedAt').lean();
   const firstMealDay = first ? pktDateStringFor(first.loggedAt) : null;
-  const error = historyError(period, firstMealDay, today);
-  if (error) throw new ReportError(error, 422);
+  const notice = historyNotice(period, firstMealDay, today);
 
   const fromDate = addDays(today, -(PERIODS[period].days - 1));
   const meals = await MealLog.find({
@@ -248,7 +247,7 @@ const prepareReport = async (user, period, today = todayInPkt()) => {
   })
     .sort({ loggedAt: 1 })
     .lean();
-  return buildReport({ user, meals, period, today });
+  return { ...buildReport({ user, meals, period, today }), notice };
 };
 
 // ---------------------------------------------------------------- PDF ----
@@ -367,6 +366,17 @@ const renderReportPdf = (report) =>
       .text(`${report.periodLabel}: ${formatDay(report.fromDate)} - ${formatDay(report.toDate)}`, left, 56);
     doc.y = 110;
     doc.x = left;
+
+    // ---- Short history: said before anything else
+    if (report.notice) {
+      const text = safe(report.notice);
+      doc.font('Helvetica').fontSize(10);
+      const h = doc.heightOfString(text, { width: width - 24 }) + 16;
+      doc.roundedRect(left, doc.y, width, h, 6).fill('#FEF3E2');
+      doc.fillColor('#92400E').text(text, left + 12, doc.y + 8, { width: width - 24 });
+      doc.y = doc.y + 8;
+      doc.x = left;
+    }
 
     // ---- Profile
     const p = report.profile;
@@ -526,7 +536,7 @@ const reportFileName = (report) => `NutriX_Report_${report.periodLabel.replace(/
 module.exports = {
   PERIODS,
   ReportError,
-  historyError,
+  historyNotice,
   buildReport,
   prepareReport,
   renderReportPdf,

@@ -200,6 +200,84 @@ withXlsx('GET /api/foods/search', () => {
   });
 });
 
+describe('food categories (worked out from names)', () => {
+  const { categoryOf } = require('../utils/foodCategories');
+  const cat = (dishName, urduName = dishName) => categoryOf({ dishName, urduName });
+
+  test('puts foods in the first category whose words they contain', () => {
+    expect(cat('Chicken biryani')).toBe('rice');
+    expect(cat('Aloo Keema')).toBe('meat');
+    expect(cat('Mango lassi')).toBe('drinks');
+    expect(cat('Sweet peach pickle (Aadoo ka achaar)', 'Aadoo Ka Achaar')).toBe('chutney');
+    expect(cat('Naan Khatai')).toBe('sweets');
+    expect(cat('Chana Masala')).toBe('lentils');
+    expect(cat('Potato cauliflower (Aloo gobhi)', 'Aloo Gobi')).toBe('veg');
+    expect(cat('Mango, Tommy Atkins, peeled, raw', 'Aam')).toBe('fruits');
+  });
+
+  test('a sauce on its own is a sauce; a dish served in one is not', () => {
+    expect(cat('White sauce (thick)')).toBe('chutney');
+    expect(cat('Baked fish with cheese sauce')).toBe('meat');
+  });
+
+  test('a food that matches nothing is Other', () => {
+    expect(cat('Grand Buffet Harvest Platter')).toBe('other');
+  });
+});
+
+withXlsx('GET /api/foods/categories and search by category', () => {
+  const { clearFoodCache } = require('../utils/foodSearch');
+  beforeAll(() => clearFoodCache());
+
+  const categories = () => request(app).get('/api/foods/categories').set('Authorization', `Bearer ${token}`);
+  const inCategory = (category, q) =>
+    request(app)
+      .get('/api/foods/search')
+      .query(q ? { category, q } : { category })
+      .set('Authorization', `Bearer ${token}`);
+
+  test('lists the 12 categories in the grid order; every food is in exactly one', async () => {
+    const res = await categories();
+    expect(res.status).toBe(200);
+    expect(res.body.categories.map((c) => c.key)).toEqual([
+      'rice', 'meat', 'veg', 'lentils', 'breads', 'sweets', 'drinks', 'fruits', 'dairy', 'snacks', 'chutney', 'other',
+    ]);
+    const sum = res.body.categories.reduce((n, c) => n + c.count, 0);
+    expect(sum).toBe(EXPECTED_ROWS);
+    expect(res.body.total).toBe(EXPECTED_ROWS);
+    expect(res.body.photoDishCount).toBe(46);
+    const other = res.body.categories.find((c) => c.key === 'other');
+    expect(other.count).toBeLessThan(EXPECTED_ROWS * 0.1);
+  });
+
+  test('a category lists all its foods, photo dishes first', async () => {
+    const counts = (await categories()).body.categories;
+    const res = await inCategory('rice');
+    expect(res.status).toBe(200);
+    expect(res.body.foods).toHaveLength(counts.find((c) => c.key === 'rice').count);
+    const firstPlain = res.body.foods.findIndex((f) => !f.nutrixKey);
+    expect(res.body.foods.slice(firstPlain).every((f) => !f.nutrixKey)).toBe(true);
+    expect(res.body.foods.map((f) => f.urduName)).toEqual(expect.arrayContaining(['Biryani', 'Pulao']));
+  });
+
+  test('no photo dish is left in Other', async () => {
+    const res = await inCategory('other');
+    expect(res.body.foods.filter((f) => f.nutrixKey)).toEqual([]);
+  });
+
+  test('q narrows a category', async () => {
+    const res = await inCategory('meat', 'tikka');
+    expect(res.status).toBe(200);
+    expect(res.body.foods.length).toBeGreaterThan(0);
+    expect(res.body.foods.every((f) => `${f.dishName} ${f.urduName}`.toLowerCase().includes('tikka'))).toBe(true);
+  });
+
+  test('an unknown category is a 400; no token is a 401', async () => {
+    expect((await inCategory('pizza')).status).toBe(400);
+    expect((await request(app).get('/api/foods/categories')).status).toBe(401);
+  });
+});
+
 describe('manual meal logs', () => {
   const manualBody = (foodId) => ({
     dishName: 'Sweet Lassi / Meethi Lassi',

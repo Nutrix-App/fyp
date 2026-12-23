@@ -2,22 +2,21 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'loading_button_child.dart';
 
-/// "OR" divider + Google button, shared between Signup and Login. No Apple
-/// button — Sign in with Apple requires a paid ($99/year) Apple Developer
-/// account, out of scope for this FYP.
+/// "OR" divider + Google button, shared between Signup and Login, the same on
+/// every platform (Android, iOS and web). No Apple button — Sign in with Apple
+/// requires a paid ($99/year) Apple Developer account, out of scope for this
+/// FYP.
 class SocialAuthRow extends StatelessWidget {
   const SocialAuthRow({
     super.key,
     required this.onGooglePressed,
+    this.label = 'Continue with Google',
     this.isLoading = false,
     this.isDisabled = false,
-    this.webButton,
   });
 
-  /// Web only: Google's own sign-in button, shown instead of ours (on web
-  /// only Google's button can give the backend an ID token). While the
-  /// Google request is in flight a spinner takes its place.
-  final Widget? webButton;
+  /// "Sign in with Google" on Login, "Sign up with Google" on Signup.
+  final String label;
 
   /// Owned by the parent screen — it already has the AuthService/
   /// TokenStorage/navigation logic for the email+password flow, so Google
@@ -51,32 +50,14 @@ class SocialAuthRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-        if (webButton != null)
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: isLoading
-                ? Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: AppColors.accentOf(context),
-                      ),
-                    ),
-                  )
-                : Center(child: webButton),
-          )
-        else
-          SizedBox(
-            width: double.infinity,
-            child: _SocialButton(
-              label: 'Google',
-              onPressed: (isLoading || isDisabled) ? null : onGooglePressed,
-              isLoading: isLoading,
-            ),
+        SizedBox(
+          width: double.infinity,
+          child: _SocialButton(
+            label: label,
+            onPressed: (isLoading || isDisabled) ? null : onGooglePressed,
+            isLoading: isLoading,
           ),
+        ),
       ],
     );
   }
@@ -96,7 +77,7 @@ class _SocialButton extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         backgroundColor: AppColors.surfaceOf(context),
         foregroundColor: AppColors.textPrimaryOf(context),
-        side: BorderSide.none,
+        side: BorderSide(color: AppColors.borderOf(context)),
         minimumSize: const Size.fromHeight(48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -104,7 +85,18 @@ class _SocialButton extends StatelessWidget {
       child: LoadingButtonChild(
         isLoading: isLoading,
         color: AppColors.textPrimaryOf(context),
-        child: Text(label),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Google's blue "G" (the brand's multi-colour logo is an image).
+            const Text(
+              'G',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF4285F4)),
+            ),
+            const SizedBox(width: 10),
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
       ),
     );
   }

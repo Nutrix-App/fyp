@@ -40,16 +40,19 @@ dependencies:
   http_parser: ^4.0.2
   flutter_secure_storage: ^9.2.2
   google_sign_in: ^6.2.2
-  # Web only: Google's own "Sign in with Google" button (renderButton), the
-  # only way to get an ID token on web. Same version google_sign_in already uses.
-  google_sign_in_web: ^0.12.4+4
+  # Web: read the access token straight after the Google popup (see
+  # RealGoogleAuthService.signIn). Same version google_sign_in already uses.
+  google_sign_in_platform_interface: ^2.5.0
   shared_preferences: ^2.3.3
   flutter_tts: ^4.2.0
   mobile_scanner: ^5.0.0
   flutter_local_notifications: ^20.1.0
   timezone: ^0.10.1
   flutter_timezone: ^5.1.1
-  share_plus: ^12.0.2
+  # Export Report: iOS keeps the PDF in the app's Documents folder (shown in
+  # the Files app); web saves it with a browser download.
+  path_provider: ^2.1.5
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

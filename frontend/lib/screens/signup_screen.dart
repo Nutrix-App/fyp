@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../navigation/route_names.dart';
@@ -67,21 +65,8 @@ class _SignupScreenState extends State<SignupScreen> {
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
-  /// Web: ID tokens from Google's own button.
-  StreamSubscription<String>? _googleWebSub;
-
-  @override
-  void initState() {
-    super.initState();
-    _googleWebSub = _googleAuthService.webIdTokens.listen(
-      _onGoogleWebIdToken,
-      onError: (Object _) => _onGoogleWebError(),
-    );
-  }
-
   @override
   void dispose() {
-    _googleWebSub?.cancel();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -139,32 +124,19 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
-  Future<void> _onGoogleSignInPressed() => _runGoogleSignIn(_googleAuthService.signIn);
-
-  /// Only the screen on top reacts — Login can sit above Signup in the stack,
-  /// and both hear the same Google button events.
-  bool get _isTopScreen => ModalRoute.of(context)?.isCurrent ?? true;
-
-  void _onGoogleWebIdToken(String idToken) {
-    if (!mounted || !_isTopScreen || _isLoading || _isGoogleLoading) return;
-    _runGoogleSignIn(() async => idToken);
-  }
-
-  void _onGoogleWebError() {
-    if (!mounted || !_isTopScreen) return;
-    setState(() => _errorMessage = 'Google sign-in failed. Please try again.');
-  }
-
-  Future<void> _runGoogleSignIn(Future<String?> Function() getIdToken) async {
+  Future<void> _onGoogleSignInPressed() async {
     setState(() {
       _isGoogleLoading = true;
       _errorMessage = null;
     });
     try {
-      final idToken = await getIdToken();
-      if (idToken == null) return; // user cancelled — not an error
+      final credential = await _googleAuthService.signIn();
+      if (credential == null) return; // user cancelled — not an error
 
-      final response = await _authService.googleSignIn(idToken: idToken);
+      final response = await _authService.googleSignIn(
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+      );
       await _tokenStorage.saveToken(response.token);
       if (!mounted) return;
       _navigateAfterAuth(response);
@@ -226,55 +198,88 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // On a phone-sized screen everything fits on one screen: no hero box and
+    // a flat form, so "Sign up with Google" is visible without scrolling.
+    // Taller windows get the hero box and the card. (It still scrolls on a
+    // very small screen, so nothing overflows.)
+    final compact = MediaQuery.sizeOf(context).height < 900;
+    final gap = compact ? 8.0 : 16.0;
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          padding: EdgeInsets.fromLTRB(24, 16, 24, compact ? 8 : 24),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('NutriX', style: AppTextStyles.logo),
-                const SizedBox(height: 20),
-                Container(
-                  height: 170,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                SizedBox(height: compact ? 8 : 20),
+                // Phone-sized: the leaf from Login's hero box, small, so the
+                // two screens look related without the hero box's height.
+                if (compact) ...[
+                  Center(
+                    child: Container(
+                      key: const Key('signup-leaf-badge'),
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                        ),
+                      ),
+                      child: const Center(
+                        child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 24),
+                      ),
                     ),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
+                  const SizedBox(height: 8),
+                ],
+                if (!compact) ...[
+                  Container(
+                    height: 170,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                      ),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
+                ],
                 Text('Create an Account', style: AppTextStyles.headingOf(context)),
                 const SizedBox(height: 8),
                 Text(
                   'Your personalized journey to vitality starts here.',
                   style: AppTextStyles.bodyOf(context),
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: compact ? 8 : 24),
                 AuthErrorBanner(message: _errorMessage),
                 Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.cardOf(context),
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
+                  padding: compact ? EdgeInsets.zero : const EdgeInsets.all(20),
+                  decoration: compact
+                      ? null
+                      : BoxDecoration(
+                          color: AppColors.cardOf(context),
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
                   child: Column(
                     children: [
                       AppTextField(
@@ -285,7 +290,7 @@ class _SignupScreenState extends State<SignupScreen> {
                         textInputAction: TextInputAction.next,
                         validator: _validateName,
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: gap),
                       AppTextField(
                         label: 'Email',
                         hint: 'email@nutrix.com',
@@ -294,7 +299,7 @@ class _SignupScreenState extends State<SignupScreen> {
                         textInputAction: TextInputAction.next,
                         validator: _validateEmail,
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: gap),
                       AppTextField(
                         label: 'Password',
                         hint: 'At least 8 characters',
@@ -314,7 +319,7 @@ class _SignupScreenState extends State<SignupScreen> {
                               setState(() => _obscurePassword = !_obscurePassword),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: gap),
                       AppTextField(
                         label: 'Confirm Password',
                         hint: 'Re-enter your password',
@@ -335,7 +340,7 @@ class _SignupScreenState extends State<SignupScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      SizedBox(height: compact ? 12 : 24),
                       ElevatedButton(
                         onPressed: (_isLoading || _isGoogleLoading) ? null : _onSignUpPressed,
                         child: LoadingButtonChild(
@@ -343,20 +348,17 @@ class _SignupScreenState extends State<SignupScreen> {
                           child: const Text('SignUp'),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      SizedBox(height: compact ? 12 : 24),
                       SocialAuthRow(
+                        label: 'Sign up with Google',
                         onGooglePressed: _onGoogleSignInPressed,
                         isLoading: _isGoogleLoading,
                         isDisabled: _isLoading,
-                        webButton: _googleAuthService.webButton(
-                          dark: Theme.of(context).brightness == Brightness.dark,
-                          signup: true,
-                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                SizedBox(height: compact ? 8 : 20),
                 Wrap(
                   alignment: WrapAlignment.center,
                   children: [

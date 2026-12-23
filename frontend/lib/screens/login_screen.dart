@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../navigation/route_names.dart';
@@ -64,21 +62,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
-  /// Web: ID tokens from Google's own button.
-  StreamSubscription<String>? _googleWebSub;
-
-  @override
-  void initState() {
-    super.initState();
-    _googleWebSub = _googleAuthService.webIdTokens.listen(
-      _onGoogleWebIdToken,
-      onError: (Object _) => _onGoogleWebError(),
-    );
-  }
-
   @override
   void dispose() {
-    _googleWebSub?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -120,32 +105,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _onGoogleSignInPressed() => _runGoogleSignIn(_googleAuthService.signIn);
-
-  /// Only the screen on top reacts — Signup can sit above Login in the stack,
-  /// and both hear the same Google button events.
-  bool get _isTopScreen => ModalRoute.of(context)?.isCurrent ?? true;
-
-  void _onGoogleWebIdToken(String idToken) {
-    if (!mounted || !_isTopScreen || _isLoading || _isGoogleLoading) return;
-    _runGoogleSignIn(() async => idToken);
-  }
-
-  void _onGoogleWebError() {
-    if (!mounted || !_isTopScreen) return;
-    setState(() => _errorMessage = 'Google sign-in failed. Please try again.');
-  }
-
-  Future<void> _runGoogleSignIn(Future<String?> Function() getIdToken) async {
+  Future<void> _onGoogleSignInPressed() async {
     setState(() {
       _isGoogleLoading = true;
       _errorMessage = null;
     });
     try {
-      final idToken = await getIdToken();
-      if (idToken == null) return; // user cancelled — not an error
+      final credential = await _googleAuthService.signIn();
+      if (credential == null) return; // user cancelled — not an error
 
-      final response = await _authService.googleSignIn(idToken: idToken);
+      final response = await _authService.googleSignIn(
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+      );
       await _tokenStorage.saveToken(response.token);
       if (!mounted) return;
       _navigateAfterAuth(response);
@@ -216,6 +188,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The hero box gives way on a short screen so the whole form, with the
+    // Google button, stays on one screen (the rest needs about 650 px).
+    final heroHeight = (MediaQuery.sizeOf(context).height - 650).clamp(0.0, 170.0);
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
       body: SafeArea(
@@ -228,22 +203,24 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 const Text('NutriX', style: AppTextStyles.logo),
                 const SizedBox(height: 20),
-                Container(
-                  height: 170,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                if (heroHeight >= 72) ...[
+                  Container(
+                    height: heroHeight,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+                      ),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
                     ),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
-                  ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
+                ],
                 Text('Welcome Back', style: AppTextStyles.headingOf(context)),
                 const SizedBox(height: 8),
                 Text(
@@ -309,13 +286,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 24),
                 SocialAuthRow(
+                  label: 'Sign in with Google',
                   onGooglePressed: _onGoogleSignInPressed,
                   isLoading: _isGoogleLoading,
                   isDisabled: _isLoading,
-                  webButton: _googleAuthService.webButton(
-                    dark: Theme.of(context).brightness == Brightness.dark,
-                    signup: false,
-                  ),
                 ),
                 const SizedBox(height: 24),
                 Wrap(

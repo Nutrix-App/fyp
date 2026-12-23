@@ -847,6 +847,8 @@ Authorized JavaScript origins, aur `signInSilently` +
 `google_sign_in_web`'s `renderButton()` widget (custom button ki jagah)
 use karna hoga — abhi scope mein nahi tha.
 
+> **⚠️ SUPERSEDED (2026-12-22):** Google ka iframe wala button phones/DevTools mein kat jata ya chhup jata tha, hata diya. Ab har platform pe hamara apna button hai — dekho "Google Sign-In — Apna Button Har Platform Pe".
+
 **UPDATE (2026-12-14) — Chrome/web pe ab Google ka apna button.** User ka faisla:
 web pe hamare "Google" button ki jagah Google ka official "Sign in with Google"
 button (Android/iOS pe hamara button waisa hi). Backend nahi badla — is button se
@@ -3992,7 +3994,7 @@ Backend **201/201 pass**.
       kaam nahi karna**, photos sirf analysis ke liye; report mein likhna hai (dekho
       "FYP Report Mein Kya Likhna Hai").
 - [x] **"Export Personal Data"** — ho gaya (2026-12-14) as **Export Report** (PDF,
-      download + email). Dekho "Export Report — Diet PDF" section. Diseases abhi nahi.
+      download + email; 2026-12-23 se seedha Downloads + kam history pe bhi report). Dekho "Export Report — Diet PDF" section. Diseases abhi nahi.
 - [x] **Terms & Conditions / Privacy Policy** — ho gaya (2026-12-15). Asli text
       `legal_document_screen.dart` mein, app ke asal behaviour se (photos save
       nahi, kya store hota hai, Gemini / Atlas / Gmail / Open Food Facts, delete
@@ -5038,6 +5040,73 @@ User ki testing ke baad:
   (diseases wale faisle ke waqt reh gaya tha).
 - Reminders: time pe tap karke apna waqt set karo (`setTime`, PATCH). "Smart Tracking / AI learns
   your habits" card hata diya (aisa koi feature nahi tha).
+
+## Google Sign-In — Apna Button Har Platform Pe (2026-12-22)
+
+User ne Pixel 9 aur iPhone pe bhi dekha: Login/Signup ka Google button pehle dikhta, phir kat/chhup jata.
+Maine Chrome ko phone ki tarah emulate kar ke wahi bug dobara paida kiya (DPR 2 pe button ka sirf
+chauthai hissa dikhta hai); Google ka button ek iframe hai, layout se theek nahi hota. Isliye:
+
+- **Web pe bhi hamara apna Flutter button** ("Sign in with Google" / "Sign up with Google", G logo,
+  `SocialAuthRow(label:)`). `google_web_button_*.dart`, `webButton`/`webIdTokens`, `google_sign_in_web`
+  direct dependency, Login/Signup ke web listeners **delete**.
+- `GoogleAuthService.signIn()` ab `GoogleCredential {idToken?, accessToken?}` deta hai. Android/iOS =
+  idToken, **browser = accessToken**. Web pe `requestScopes(['openid','email','profile'])` popup, phir
+  `GoogleSignInPlatform.instance.getTokens()` — plugin ka `signIn()` **nahi**, kyunke woh token ke baad
+  People API call karta hai jo is Cloud project mein enable nahi, aur "Google sign-in failed" deta tha
+  (user ne live pakra). Popup band karna = cancel. `google_sign_in_platform_interface` ab direct dependency.
+- **Backend `POST /api/auth/google-signin`** ab `{idToken}` ya `{accessToken}` leta hai. accessToken pe:
+  `OAuth2Client.getTokenInfo()`; `aud` hamari GOOGLE_WEB_CLIENT_ID honi chahiye (doosri app ka token
+  nahi chalta), email verified (tokeninfo string `"true"` deta hai), naam `userinfo` se (na mile to email).
+  Baaki (account linking by email, JWT) wahi.
+- **Layout (usi din):** Signup phone-size (height < 900) pe hero box aur card nahi, flat form — ek screen
+  mein; Login ka hero box height ke hisaab se chhota (`height - 650`, 72 se kam to hide). Bohat chhoti
+  screen pe scroll rehta hai. Asli Chrome se 390x750, 412x780, 360x700 pe dekha.
+- Tests: Flutter 768, backend 358 (access-token ke 9 naye). `auth_screens_fit_test.dart`.
+- **Live Google login web pe abhi test nahi hua** (popup + account chahiye; Cloud Console mein origin
+  `http://localhost:8080` pehle se hona chahiye).
+
+## Manual Log — Browse By Category (Design A, 2026-12-23)
+
+User ne 3 designs (canvas: https://claude.ai/artifact/AyoaPHUacNKNQcBS2rUJeM) mein se **A (category grid)**
+chuna. `final_consolidated_dataset.xlsx` mein **category ka column nahi hai** — isliye category khane ke
+naam (dish_name + Roman Urdu) se nikalti hai, **kuch store nahi hota** (xlsx aur Atlas ManualFood waise hi).
+
+- **Backend:** `utils/foodCategories.js` — 11 categories + Other, word lists, **pehli match jeetti hai**
+  (Chutney -> Drinks -> Sweets -> Rice -> Breads -> Meat -> Lentils -> Veg -> Dairy -> Fruits -> Snacks);
+  "X with/in sauce" sauce nahi ginta. Grid order: Rice, Meat, Veg, Lentils, Breads, Sweets, Drinks, Fruits,
+  Dairy, Snacks, Chutney, Other. `foodSearch.js`: `categorizedFoods()` (saari list 10 min cache),
+  `foodsInCategory()`. Naya `GET /api/foods/categories` ({categories [{key,name,count}], photoDishCount,
+  total}); `GET /api/foods/search?category=` (photo dishes pehle; `q` ho to usi category mein). Live counts
+  (Atlas): Rice 175, Meat 506, Veg 541, Lentils 125, Breads 213, Sweets 309, Drinks 164, Fruits 84, Dairy 65,
+  Snacks 108, Chutney 113, **Other 85**; koi photo dish Other mein nahi. Kuch ghalat bhi hain (jaise Paneer
+  Tikka -> Meat): word lists badal kar theek hota hai.
+- **Flutter:** `FoodSearchPanel` khaali box pe: RECENT chips (phone pe, `RecentFoods`, shared_preferences,
+  6 tak; sign-out/delete pe saaf), BROWSE BY CATEGORY 3-column grid (icon + naam + "N foods"),
+  "Photo dishes (46)" card. Tile/card tap -> list ("‹ naam · N foods", back = grid); typing = poori list mein
+  search. Manual Log aur Confirm & Log ka "Add Food Manually" dono. `models/food_category.dart`,
+  `FoodService.categories()` / `search(category:)`, `ManualFood.toJson()`. NutriBot APP_FEATURES_KNOWLEDGE.
+- Tests: backend 366, Flutter 774. Chrome (390x844, light + dark) mein dekha, design jaisa.
+
+## Export Report — Kam History Par Bhi Report + Seedha Phone Ki Files Mein (2026-12-23)
+
+User ke faisle: (1) history period se kam ho to **report phir bhi bane**, warning ke saath (teeno
+periods); (2) "Download PDF" **share menu nahi**, seedha phone ki files mein save, neeche message ke kis
+folder mein (poora path nahi).
+
+- **Backend:** `historyError` (422) hata, ab `historyNotice()` — "Your meal history starts 21 Aug 2026
+  (125 days), so this report covers those 125 days, not the full 12 months." / koi meal nahi: "You haven't
+  logged any meals yet, so this report has no meals in it." Report `notice` ke saath banti hai: PDF ke upar
+  peela box, download pe `X-Report-Notice` header (URL-encoded), email JSON mein `notice`. `app.js` cors ab
+  `exposedHeaders: ['Content-Disposition','X-Report-Notice']` (web app ke liye zaroori).
+- **Flutter save:** `lib/services/report_saving/` (conditional import). **Android:** `MainActivity.kt`
+  MethodChannel `nutrix/downloads` -> public **Downloads** (Android 10+ MediaStore, koi permission nahi;
+  7-9 pe `WRITE_EXTERNAL_STORAGE` maxSdk 28, runtime pe maangta hai). **iOS:** app Documents +
+  `UIFileSharingEnabled`/`LSSupportsOpeningDocumentsInPlace` -> Files > On My iPhone > NutriX (Mac nahi,
+  test nahi). **Web:** browser download. SnackBar "Report saved in Downloads". `share_plus` hata,
+  `path_provider` + `web` direct deps. Screen pe note peele banner mein; period badalne pe saaf.
+- Tests: backend 366, Flutter 776; debug APK build hua (Kotlin compile). Live (throwaway account): teeno
+  periods 200 PDF + notice. **Asli phone pe Downloads mein save abhi dekha nahi.**
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
