@@ -40,8 +40,13 @@ beforeEach(async () => {
 
 const say = (message, conversationId) =>
   request(app).post('/api/chat').set('Authorization', `Bearer ${token}`).send({ message, conversationId });
-const understands = (items, mealType = 'lunch') =>
+// What Gemini would understand from the NEXT message. Messages the fast path
+// reads itself (services/quickReply.js) never reach Gemini, so a reply queued
+// for one of them is dropped here instead of answering the message after it.
+const understands = (items, mealType = 'lunch') => {
+  geminiClient.generateJson.mockReset();
   geminiClient.generateJson.mockResolvedValueOnce({ intent: 'log_meal', items, mealType });
+};
 
 test('offers the meal first and saves it only after "haan"', async () => {
   understands([

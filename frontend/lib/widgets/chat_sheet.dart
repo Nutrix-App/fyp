@@ -87,8 +87,8 @@ class _ChatOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomReserved =
-        _bottomNavClearance + MediaQuery.of(context).padding.bottom;
+    final media = MediaQuery.of(context);
+    final bottomReserved = _bottomNavClearance + media.padding.bottom;
 
     return Positioned.fill(
       bottom: bottomReserved,
@@ -103,14 +103,23 @@ class _ChatOverlay extends StatelessWidget {
           ),
           // Equal margin on every side — this Padding IS the margin, the
           // card fills whatever's left, so all four sides match exactly.
+          // On a real phone the top margin starts below the status bar /
+          // notch, so the header and its X are never hidden under it.
           Padding(
-            padding: const EdgeInsets.all(24),
-            child: Material(
-              color: AppColors.scaffoldBg(context),
-              borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              elevation: 16,
-              child: _ChatSheet(onClose: onClose, voiceInput: voiceInput),
+            padding: EdgeInsets.fromLTRB(24, 24 + media.padding.top, 24, 24),
+            // The card already sits clear of the status bar and the
+            // gesture bar, so its insides need no extra safe-area space.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: Material(
+                color: AppColors.scaffoldBg(context),
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                elevation: 16,
+                child: _ChatSheet(onClose: onClose, voiceInput: voiceInput),
+              ),
             ),
           ),
         ],

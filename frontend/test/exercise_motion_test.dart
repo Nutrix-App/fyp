@@ -118,13 +118,20 @@ void main() {
     expect(slug(), 'bicycle-crunches');
     expect(tester.takeException(), isNull);
 
-    for (var set = 1; set < 3; set++) {
+    void finishSet() {
+      while (!session.canFinishSet) {
+        session.tick();
+      }
       session.finishSet();
+    }
+
+    for (var set = 1; set < 3; set++) {
+      finishSet();
       await tester.pump();
       expect(slug(), 'bicycle-crunches');
       session.skipRest();
     }
-    session.finishSet(); // last set: resting before Bird Dog
+    finishSet(); // last set: resting before Bird Dog
     await tester.pump();
     expect(slug(), 'bird-dog');
     expect(tester.takeException(), isNull);

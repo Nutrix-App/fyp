@@ -178,7 +178,9 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
         children: [
           Image.memory(widget.imageBytes, fit: BoxFit.cover),
           Container(color: Colors.black.withValues(alpha: 0.55)),
-          Center(
+          // The card stays clear of the status bar and gesture bar.
+          SafeArea(
+            child: Center(
             child: _outOfScope
                 ? _OutOfScopeCard(
                     suggestions: (_outOfScopeResult?.suggestions ?? const <String>[])
@@ -201,6 +203,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
                             onLogManually: _goToLogManually,
                           )
                         : const _AnalyzingBadge(),
+            ),
           ),
           if (showChrome)
             SafeArea(

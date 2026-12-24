@@ -5036,6 +5036,10 @@ User ki testing ke baad:
   "Continue Workout", saath "Start this day over". Din tabhi complete jab saare sets hon.
 - **Done Set** ab har exercise pe (reps wali: "Target: N reps"; timed/hold wali: "Keep going until
   the timer ends"). Swap icon ki jagah likha hua **Change** button.
+- **Done Set ab set ke aadhe waqt ke baad hi (2026-12-24):** pehle 2 second baad dabane pe bhi poora set gin
+  liya jata tha. Ab `WorkoutSessionProvider.canFinishSet` / `secondsUntilDoneSet` (beginner 25s set -> 13s,
+  intermediate 20s, advanced 30s); pehle button band aur "Done Set in 8s" likha hota hai, `finishSet()` kuch
+  nahi karta. Timer khud poora chale to set waise hi ginta hai.
 - Profile: BMI ke neeche **Exercise Level** card; "Health Profile / Add Condition" card hata diya
   (diseases wale faisle ke waqt reh gaya tha).
 - Reminders: time pe tap karke apna waqt set karo (`setTime`, PATCH). "Smart Tracking / AI learns
@@ -5219,6 +5223,46 @@ animations ke saath hain.
   (pehle 16), user ne kaha screens bohat upar hain.
 - Tests: Flutter **811 pass** (setup: maintain, resume step 2/3, reminder, no back arrow; login/signup
   canPop false). Fake `PUT /setup` ab asli backend jaisa `isSetupComplete` nikalta hai.
+
+## NutriBot Tez Kiya — Fast Path + Kam "Sochna" + Ek Call (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User ne approve kiya: mila-jula tareeqa (phone pe local model nahi).
+
+- **Fast path** (`backend/services/quickReply.js`, `chatService.quickAnswer`): aam messages Gemini ke
+  baghair, plain code se: salam / hi / shukriya (template), "aaj ka workout" (wahi `workoutReply`),
+  "aaj kaisa raha / aaj kitni calories" (aaj ki meals + goal, `todaySummaryReply`; English ya Roman Urdu),
+  aur "lunch mein 2 gulab jamun add karo" (`parseMealMessage`: amount, unit, meal type, "aur/and" se
+  kai khane). Meal sirf tab jab **har khana food list mein mile**, warna Gemini; offer, grounding aur
+  "haan" ke baad save wahi purana. Jo samajh na aaye (sawal, "mat karo", Urdu script, sirf "1 plate")
+  -> null -> Gemini. "dal"/"daal" verb tabhi jab "do/dein" saath ho; "pao/paav" number nahi.
+- **Gemini:** `thinkingConfig.thinkingLevel = MINIMAL` (`GEMINI_THINKING_LEVEL`, OFF = setting nahi
+  bhejna; model mana kare to ek dafa bina setting retry aur phir band). 503 "high demand" pe 1s baad ek
+  retry (`GEMINI_BUSY_RETRY_MS`). Model `GEMINI_MODEL` se badal sakta hai (default `gemini-3.6-flash`).
+- **Ek call:** classifier ab `reply` bhi likhta hai jab intent `app_help` ya `general-chitchat`
+  (bina meal data) ho — `CLASSIFIER_WITH_REPLY` = classifier + REPLY_SYSTEM. Data wale sawal pehle
+  data laate hain (do calls, jaise pehle).
+- **Live (throwaway account):** fast path 150-370 ms (salam, aaj ka hisaab, meal offer, haan). App-help
+  (ek call) 6.2 s. Gemini wale sawal Google ke load pe: 26 s aur 75 s, ek dafa 503 (Google "high demand").
+  Key pe lite models available hain (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`) — try karne ka
+  faisla user ka.
+- **Streaming abhi nahi kiya** (jawab likhte likhte dikhana) — chat ka API aur app dono badalne honge.
+- Tests: `tests/quickReply.test.js`, `tests/geminiClient.test.js`; meal tests ka `understands()` ab purana
+  queued jawab saaf karta hai. Backend **416 pass**.
+
+## Phone Ki Upar/Neeche Ki Jagah (Safe Area) Check (2026-12-24)
+
+User ka sawal: asli phone pe notch/status bar aur gesture bar ki jagah har screen pe chhodi hai? Saari 32
+screens + bottom sheets check kiye: sab screens `SafeArea` ya `appBar` mein hain, bottom nav
+`BottomAppBar` hai (khud SafeArea lagata hai), saari bottom sheets mein SafeArea. 3 jagah fix:
+- **NutriBot chat window** upar sirf 24px chhodti thi (notch ke neeche title/X chhup sakta tha) -> ab
+  `24 + padding.top`; card ke andar `MediaQuery.removePadding` taake typing box ke neeche dobara khaali
+  jagah na bane.
+- **Confirm & Log** (photo jaan-boojh kar status bar ke neeche) ki list ke aakhir mein `padding.bottom`
+  add — pehle "Confirm & Log" button gesture bar mein aa jata tha (812 > 810 px, 390x844 phone pe).
+- **Analyzing** ka card `SafeArea` mein.
+- Test: `test/phone_insets_test.dart` (iPhone jaisa 47px upar / 34px neeche; chat, Confirm & Log,
+  Onboarding, workout timer). Dono fix ke baghair fail kar ke check kiye. Flutter **821 pass**.
+- Asli phone pe abhi bhi dekhna baaki (D items).
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

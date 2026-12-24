@@ -75,7 +75,7 @@ describe('POST /api/chat', () => {
     const res = await request(app)
       .post('/api/chat')
       .set('Authorization', `Bearer ${token}`)
-      .send({ message: 'Hi NutriBot' });
+      .send({ message: 'Tell me something about protein' });
 
     expect(res.status).toBe(200);
     expect(res.body.reply).toBe('Hello! Kaise madad karun?');
@@ -83,7 +83,7 @@ describe('POST /api/chat', () => {
 
     const convo = await ChatConversation.findById(res.body.conversationId);
     expect(convo.userId.toString()).toBe(user._id.toString());
-    expect(convo.title).toBe('Hi NutriBot');
+    expect(convo.title).toBe('Tell me something about protein');
     expect(convo.messages.map((m) => m.sender)).toEqual(['user', 'bot']);
     expect(convo.messages[1].text).toBe('Hello! Kaise madad karun?');
   });

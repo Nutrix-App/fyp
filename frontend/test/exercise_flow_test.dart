@@ -59,6 +59,23 @@ void main() {
     await tester.pump();
 
     expect(find.text('Target: ${reps.duration}'), findsOneWidget);
+
+    // Two seconds in, Done Set is locked: tapping it does nothing.
+    session
+      ..tick()
+      ..tick();
+    await tester.pump();
+    expect(find.text('Done Set in 11s'), findsOneWidget); // beginner set: 25 s, half = 13 s
+    await tester.tap(find.byKey(const Key('done-set')));
+    await tester.pump();
+    expect(session.phase, WorkoutPhase.working);
+
+    // Half the set done: now it ends the set early.
+    while (!session.canFinishSet) {
+      session.tick();
+    }
+    expect(session.secondsIntoSet, 13);
+    await tester.pump();
     await tester.tap(find.text('Done Set'));
     await tester.pump();
 
@@ -101,7 +118,9 @@ void main() {
     }
     for (var i = 0; i < sets; i++) {
       if (session.phase == WorkoutPhase.resting) session.skipRest();
-      session.tick();
+      while (!session.canFinishSet) {
+        session.tick();
+      }
       session.finishSet();
     }
     await tester.pump();
@@ -175,7 +194,7 @@ void main() {
     }
     await tester.pump();
     expect(find.text('Keep going until the timer ends'), findsOneWidget);
-    expect(find.text('Done Set'), findsOneWidget);
+    expect(find.byKey(const Key('done-set')), findsOneWidget);
 
     await pump(tester, ExerciseProvider(), ExerciseDetailScreen(exercise: hold, queue: [hold], level: 'beginner'));
     await tester.pump();

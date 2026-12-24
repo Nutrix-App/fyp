@@ -281,7 +281,7 @@ describe('respondToMessage (full pipeline, mocked Gemini)', () => {
     });
     geminiClient.generateText.mockRejectedValue(new Error('gemini 500'));
 
-    await expect(respondToMessage({ userId: USER, message: 'hi' })).rejects.toThrow('gemini 500');
+    await expect(respondToMessage({ userId: USER, message: 'tell me about protein' })).rejects.toThrow('gemini 500');
   });
 });
 

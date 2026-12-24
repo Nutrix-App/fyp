@@ -299,4 +299,14 @@ const savedMessage = (pending, lang) => {
     : `Ho gaya! ${what} (${total} kcal) aap ke ${pending.mealType} mein add kar diya.`;
 };
 
-module.exports = { proposeMeal, saveMeal, savedMessage, listMeal, mealTypeForNow, cleanItems, groundItems };
+module.exports = {
+  proposeMeal,
+  saveMeal,
+  savedMessage,
+  listMeal,
+  mealTypeForNow,
+  cleanItems,
+  groundItems,
+  findFood,
+  NUMBER_WORDS,
+};

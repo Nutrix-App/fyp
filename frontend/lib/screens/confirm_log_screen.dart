@@ -683,7 +683,9 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+                  // The photo runs under the status bar on purpose; the end
+                  // of the list stays clear of the phone's gesture bar.
+                  padding: EdgeInsets.fromLTRB(20, 32, 20, 24 + MediaQuery.of(context).padding.bottom),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

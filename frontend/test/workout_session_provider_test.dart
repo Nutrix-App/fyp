@@ -231,6 +231,52 @@ void main() {
     });
   });
 
+  group('Done Set needs half the set', () {
+    WorkoutSessionProvider working(String level) {
+      final session = WorkoutSessionProvider(tts: FakeTtsService())
+        ..start(exercises: allExercises.take(2).toList(), level: level);
+      while (session.phase == WorkoutPhase.ready) {
+        session.tick();
+      }
+      return session;
+    }
+
+    test('a tap two seconds in does not count as a set', () {
+      final session = working('beginner')
+        ..tick()
+        ..tick();
+      expect(session.canFinishSet, isFalse);
+      expect(session.secondsUntilDoneSet, 11);
+      session.finishSet();
+      expect(session.phase, WorkoutPhase.working);
+      expect(session.newSets, 0);
+    });
+
+    test('after half the set it ends the set and counts it', () {
+      final session = working('beginner');
+      for (var i = 0; i < 13; i++) {
+        session.tick();
+      }
+      expect(session.canFinishSet, isTrue);
+      session.finishSet();
+      expect(session.phase, WorkoutPhase.resting);
+      expect(session.newSets, 1);
+    });
+
+    test('the half follows the level', () {
+      expect(working('beginner').minSetSeconds, 13); // 25 s sets
+      expect(working('intermediate').minSetSeconds, 20); // 40 s
+      expect(working('advanced').minSetSeconds, 30); // 60 s
+    });
+
+    test('nothing to finish while resting or getting ready', () {
+      final session = WorkoutSessionProvider(tts: FakeTtsService())
+        ..start(exercises: allExercises.take(1).toList(), level: 'beginner');
+      expect(session.canFinishSet, isFalse);
+      expect(session.secondsUntilDoneSet, 0);
+    });
+  });
+
   group('continuing after sets done earlier', () {
     test('starts at the first unfinished set and skips finished exercises', () {
       final queue = allExercises.take(3).toList();
@@ -241,6 +287,9 @@ void main() {
       expect(session.newSets, 0);
 
       while (session.phase == WorkoutPhase.ready) {
+        session.tick();
+      }
+      while (!session.canFinishSet) {
         session.tick();
       }
       session.finishSet();

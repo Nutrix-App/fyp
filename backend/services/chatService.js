@@ -5,6 +5,8 @@ const { applyProfileFields } = require('../utils/applyProfileFields');
 const { effectiveAge } = require('../utils/age');
 const geminiClient = require('./geminiClient');
 const mealLogChat = require('./mealLogChat');
+const quickReply = require('./quickReply');
+const { goalsForUser } = require('../utils/healthMetrics');
 
 // ---------------------------------------------------------------------------
 // NutriBot RAG chat orchestration.
@@ -14,6 +16,9 @@ const mealLogChat = require('./mealLogChat');
 //   2. gatherContext()   -> REAL retrieval from the user's MealLog (+ a
 //                           lookup in the 2,488-food list, ManualFood),
 //                           or nothing for app_help/profile_update
+//   0. quickAnswer()     -> common messages (salam, "aaj ka workout", "aaj
+//                           kaisa raha", "lunch mein 2 roti add karo") are
+//                           answered by plain code, no Gemini at all
 //   3. generateReply()   -> Gemini call #2 (text): friendly answer grounded
 //                           in the retrieved context. Skipped for
 //                           profile_update, which uses deterministic
@@ -501,9 +506,14 @@ Return ONLY JSON, no prose, matching:
   "updateField": one of ${JSON.stringify(UPDATABLE_FIELDS)} or null  // only for profile_update
   "items": [{"name": string, "quantity": number|null, "unit": "g"|"piece"|"katori"|"plate"|"chamach"|null}]  // only for log_meal; name = the food in English or Roman Urdu; never guess a quantity or unit the user did not give: "biryani add karo" => quantity null, unit null (do NOT fill in 1 plate); "aadhi plate" => 0.5 plate
   "mealType": "breakfast"|"lunch"|"dinner"|"snack"|null  // only for log_meal
+  "reply": string|null  // ONLY when intent is "app_help", or "general-chitchat" with needsMealData false: your full reply to the user, written by the REPLY RULES below. null for every other intent
   "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
 Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70). The user asking which exercise/workout to do (today or next) => "workout_today". The user asking to add/log food they ate => "log_meal". If they are answering your question about a missing amount, it is still "log_meal": include every item from the recent turns with the amounts now known.`;
+
+// Set after REPLY_SYSTEM below: the classifier also writes the reply for
+// chit-chat and app questions, so those need one Gemini call, not two.
+let CLASSIFIER_WITH_REPLY;
 
 // Static NutriX feature-knowledge for the "app_help" intent — summarized
 // from CLAUDE.md so NutriBot can answer "how does the app work" questions
@@ -532,6 +542,11 @@ const REPLY_SYSTEM = `Tum NutriX ka nutrition-assistant ho — naam "NutriBot". 
 
 ${APP_FEATURES_KNOWLEDGE}`;
 
+CLASSIFIER_WITH_REPLY = `${CLASSIFIER_SYSTEM}
+
+REPLY RULES (only for the "reply" field):
+${REPLY_SYSTEM}`;
+
 const FALLBACK_CLASSIFICATION = {
   intent: 'general-chitchat',
   dishNames: [],
@@ -551,7 +566,7 @@ const classifyIntent = async (message, history = []) => {
   const prompt = `${recent ? `Recent turns:\n${recent}\n\n` : ''}Message: ${message}`;
 
   try {
-    const parsed = await geminiClient.generateJson({ system: CLASSIFIER_SYSTEM, prompt });
+    const parsed = await geminiClient.generateJson({ system: CLASSIFIER_WITH_REPLY, prompt });
     const intent = INTENTS.includes(parsed.intent) ? parsed.intent : 'general-chitchat';
     return {
       intent,
@@ -566,6 +581,7 @@ const classifyIntent = async (message, history = []) => {
       updateValue: parsed.updateValue === undefined ? null : parsed.updateValue,
       items: mealLogChat.cleanItems(parsed.items),
       mealType: typeof parsed.mealType === 'string' ? parsed.mealType : null,
+      reply: typeof parsed.reply === 'string' && parsed.reply.trim() ? parsed.reply.trim() : null,
     };
   } catch (err) {
     console.warn('[chatService] intent classification failed, using fallback:', err.message);
@@ -683,7 +699,71 @@ const workoutReply = (workout, lang = 'roman') => {
     : `Aaj ka workout (${about}):\n${list}\nExercise tab khol kar Start dabayein.`;
 };
 
+/// The fast path (services/quickReply.js): an answer without Gemini, or
+/// null when the message needs Gemini after all.
+const quickAnswer = async ({ userId, user, message, history, workout, correctsOffer }) => {
+  const quick = quickReply.quickIntent(message);
+  if (!quick) return null;
+  const lang = detectReplyLanguage(message, 'en');
+  const classification = { intent: quick.kind, source: 'quick' };
+
+  if (quick.kind === 'greeting') {
+    return { reply: quickReply.greetingReply(quick.greeting), classification, context: { intent: 'general-chitchat' }, pendingUpdate: null };
+  }
+  if (quick.kind === 'workout') {
+    return { reply: workoutReply(workout, lang), classification, context: { intent: 'workout_today' }, pendingUpdate: null };
+  }
+  if (quick.kind === 'today') {
+    const summary = await getMealLogSummary(userId, resolveRange('today'));
+    const reply = quickReply.todaySummaryReply(summary, goalsForUser(user), detectReplyLanguage(message));
+    return { reply, classification, context: { intent: 'progress-summary', mealSummary: summary }, pendingUpdate: null };
+  }
+  // A meal: only when every food is in the list; otherwise Gemini reads it.
+  const found = await Promise.all(quick.items.map((i) => mealLogChat.findFood(i.name)));
+  if (found.some((f) => !f)) return null;
+  return logMealTurn({
+    userId,
+    message,
+    history,
+    correctsOffer,
+    classification: { ...classification, intent: 'log_meal', items: quick.items, mealType: quick.mealType },
+  });
+};
+
+const logMealTurn = async ({ userId, message, history, correctsOffer, classification }) => {
+  const lang = detectReplyLanguage(message);
+  // The user's own words from the turns the classifier saw: amounts it
+  // returns that aren't in them are dropped (the chat asks instead).
+  const said = [
+    ...history.slice(-4).filter((m) => m.sender === 'user').map((m) => m.text),
+    message,
+  ].join('\n');
+  const { reply, pendingMeal } = await mealLogChat.proposeMeal({
+    items: classification.items,
+    mealType: classification.mealType,
+    lang,
+    said,
+  });
+  // The user corrected a meal we had offered ("nahi, snack mein add kar
+  // do") and told us to add it: they have already said yes, so save it.
+  if (correctsOffer && pendingMeal && tellsToAdd(message)) {
+    await mealLogChat.saveMeal(userId, pendingMeal);
+    return {
+      reply: mealLogChat.savedMessage(pendingMeal, lang),
+      classification,
+      context: { intent: 'log_meal' },
+      pendingUpdate: null,
+      pendingMeal: null,
+      mealsLogged: true,
+    };
+  }
+  return { reply, classification, context: { intent: 'log_meal' }, pendingUpdate: null, pendingMeal };
+};
+
 const respondToMessage = async ({ userId, user, message, history = [], workout = null, correctsOffer = false }) => {
+  const quick = await quickAnswer({ userId, user, message, history, workout, correctsOffer });
+  if (quick) return quick;
+
   const classification = await classifyIntent(message, history);
 
   if (classification.intent === 'profile_update') {
@@ -712,33 +792,16 @@ const respondToMessage = async ({ userId, user, message, history = [], workout =
   }
 
   if (classification.intent === 'log_meal') {
-    const lang = detectReplyLanguage(message);
-    // The user's own words from the turns the classifier saw: amounts it
-    // returns that aren't in them are dropped (the chat asks instead).
-    const said = [
-      ...history.slice(-4).filter((m) => m.sender === 'user').map((m) => m.text),
-      message,
-    ].join('\n');
-    const { reply, pendingMeal } = await mealLogChat.proposeMeal({
-      items: classification.items,
-      mealType: classification.mealType,
-      lang,
-      said,
-    });
-    // The user corrected a meal we had offered ("nahi, snack mein add kar
-    // do") and told us to add it: they have already said yes, so save it.
-    if (correctsOffer && pendingMeal && tellsToAdd(message)) {
-      await mealLogChat.saveMeal(userId, pendingMeal);
-      return {
-        reply: mealLogChat.savedMessage(pendingMeal, lang),
-        classification,
-        context: { intent: 'log_meal' },
-        pendingUpdate: null,
-        pendingMeal: null,
-        mealsLogged: true,
-      };
-    }
-    return { reply, classification, context: { intent: 'log_meal' }, pendingUpdate: null, pendingMeal };
+    return logMealTurn({ userId, message, history, correctsOffer, classification });
+  }
+
+  // Chit-chat and app questions: the classifier already wrote the reply.
+  const answeredAlready =
+    classification.reply &&
+    (classification.intent === 'app_help' ||
+      (classification.intent === 'general-chitchat' && !classification.needsMealData));
+  if (answeredAlready) {
+    return { reply: classification.reply, classification, context: { intent: classification.intent }, pendingUpdate: null };
   }
 
   const context = await gatherContext(userId, classification);
@@ -758,6 +821,7 @@ module.exports = {
   gatherContext,
   generateReply,
   respondToMessage,
+  quickAnswer,
   validateProfileUpdate,
   classifyConfirmResponse,
   detectReplyLanguage,

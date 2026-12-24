@@ -148,9 +148,23 @@ class WorkoutSessionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Seconds of the current set done so far (0 outside a set).
+  int get secondsIntoSet => _phase == WorkoutPhase.working ? _workSeconds - _remainingSeconds : 0;
+
+  /// A set can be ended early ("Done Set") only after half its time, so a
+  /// tap two seconds in doesn't count as a whole set.
+  int get minSetSeconds => (_workSeconds + 1) ~/ 2;
+
+  /// Seconds left before "Done Set" can be used (0 = it can be used now).
+  int get secondsUntilDoneSet =>
+      _phase == WorkoutPhase.working ? (minSetSeconds - secondsIntoSet).clamp(0, minSetSeconds) : 0;
+
+  bool get canFinishSet => _phase == WorkoutPhase.working && secondsUntilDoneSet == 0;
+
   /// Ends the current set early (for rep exercises, once the reps are done).
+  /// Does nothing before half the set's time ([canFinishSet]).
   void finishSet() {
-    if (_phase != WorkoutPhase.working) return;
+    if (!canFinishSet) return;
     _paused = false;
     _remainingSeconds = 0;
     _advance();

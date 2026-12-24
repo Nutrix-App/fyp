@@ -211,7 +211,20 @@ class _ActiveTimer extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
                 child: SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(onPressed: session.finishSet, child: const Text('Done Set')),
+                  child: ElevatedButton(
+                    key: const Key('done-set'),
+                    // Locked for the first half of the set: a tap two
+                    // seconds in must not count as a whole set.
+                    onPressed: session.canFinishSet ? session.finishSet : null,
+                    // The screen is black: keep the locked button readable.
+                    style: ElevatedButton.styleFrom(
+                      disabledBackgroundColor: Colors.white12,
+                      disabledForegroundColor: Colors.white70,
+                    ),
+                    child: Text(
+                      session.canFinishSet ? 'Done Set' : 'Done Set in ${session.secondsUntilDoneSet}s',
+                    ),
+                  ),
                 ),
               ),
             Padding(
