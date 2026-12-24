@@ -4,7 +4,9 @@ const { todayInPkt, pktDayRange, pktLastNDaysRange } = require('../utils/pktDate
 const { forwardToMlService } = require('../services/mlServiceClient');
 
 const portionAnswerResponse = (answer) =>
-  answer ? { unit: answer.unit, amount: answer.amount, grams: answer.grams } : null;
+  answer
+    ? { unit: answer.unit, amount: answer.amount, grams: answer.grams, ...(answer.size ? { size: answer.size } : {}) }
+    : null;
 
 // Explicit field list (same pattern as userController.js's getMe/
 // updateSetup) — `id` not `_id`, no `__v`, no internal fields.

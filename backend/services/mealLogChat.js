@@ -3,25 +3,45 @@
 // and the saving are plain code, and nothing is saved until the user says yes.
 const MealLog = require('../models/MealLog');
 const { searchManualFoods } = require('../utils/foodSearch');
-const { PKT_OFFSET_MS } = require('../utils/pktDate');
 const { plateInKatori, dishes } = require('../data/portionUnits.json');
+const { SIZES, piecesFor, whichRotiOptions, sizeSaid } = require('../utils/breadPieces');
+const { servingsFor, gramsForMl } = require('../utils/drinkServings');
+const whichFood = require('../utils/whichFood');
+const ManualFood = require('../models/ManualFood');
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack'];
-const UNITS = ['g', 'piece', 'katori', 'plate', 'chamach'];
+const UNITS = ['g', 'piece', 'katori', 'plate', 'chamach', 'cup', 'glass', 'ml'];
 const MAX_ITEMS = 10;
 const MAX_GRAMS = 3000;
 const MAX_AMOUNT = 20;
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
-// Same time-of-day slots as Manual Log (frontend/lib/utils/meal_slot.dart).
-const mealTypeForNow = (now = new Date()) => {
-  const h = new Date(now.getTime() + PKT_OFFSET_MS).getUTCHours();
-  if (h >= 4 && h < 11) return 'breakfast';
-  if (h >= 11 && h < 16) return 'lunch';
-  if (h >= 16 && h < 22) return 'dinner';
-  return 'snack';
+// Which meal the user named, in English, Roman Urdu or Urdu script. The app
+// never picks one for them (not even from the time of day): with none named,
+// the chat asks, with a button for each meal.
+const MEAL_SAID = [
+  ['breakfast', /\b(breakfast|nashta|nashtay|nashte|nashtey|nashtah|subah)\b|ناشت|صبح/i],
+  ['lunch', /\b(lunch|dopahar|dopehar|dupehar|dopher)\b|دوپہر|لنچ/i],
+  ['dinner', /\b(dinner|raat|rat ka khana|shaam ka khana|sham ka khana)\b|رات|ڈنر/i],
+  ['snack', /\b(snacks?|snak|snax)\b|سنیک|اسنیک/i],
+];
+const mealTypesSaid = (text) => MEAL_SAID.filter(([, re]) => re.test(String(text || ''))).map(([meal]) => meal);
+
+/// The meal to use: the classifier's, but only if the user named it.
+const groundMealType = (mealType, said) => {
+  if (typeof said !== 'string') return MEAL_TYPES.includes(mealType) ? mealType : null;
+  const named = mealTypesSaid(said);
+  if (MEAL_TYPES.includes(mealType) && named.includes(mealType)) return mealType;
+  return named.length === 1 ? named[0] : null;
 };
+
+/// The meal for a new offer. A meal named in this message wins; else one
+/// named earlier in the same request ([flow]: the user's messages since the
+/// chat started asking about this food, and the offer being corrected).
+/// A meal from an earlier, finished request is never reused.
+const pickMealType = (mealType, message, flow) =>
+  mealTypesSaid(message).length ? groundMealType(mealType, message) : groundMealType(mealType, flow || '');
 
 // What the classifier returned, with anything unexpected dropped.
 const cleanItems = (raw) =>
@@ -32,6 +52,8 @@ const cleanItems = (raw) =>
       name: i.name.trim().slice(0, 80),
       quantity: Number.isFinite(Number(i.quantity)) && Number(i.quantity) > 0 ? Number(i.quantity) : null,
       unit: UNITS.includes(i.unit) ? i.unit : null,
+      // bread, cup or glass: small / medium / large
+      size: SIZES.includes(i.size) ? i.size : null,
     }));
 
 // --- Only amounts the user really said -----------------------------------
@@ -48,6 +70,9 @@ const UNIT_SAID = {
   katori: new RegExp(`katori|katoree|katory|\\bbowls?\\b|${urduWord('کٹوری')}|${urduWord('کٹوریاں')}`, 'i'),
   plate: new RegExp(`\\b(plates?|plait|plet|pleat)\\b|${urduWord('پلیٹ')}|${urduWord('پلیٹیں')}`, 'i'),
   chamach: new RegExp(`chamach|chamcha|chammach|chamchay|\\b(table|tea)?spoons?\\b|${urduWord('چمچ')}|${urduWord('چمچے')}`, 'i'),
+  cup: new RegExp(`\\b(cups?|kap|cupp)\\b|${urduWord('کپ')}`, 'i'),
+  glass: new RegExp(`\\b(glass|glasses|glas|gilas|gilaas|galas)\\b|${urduWord('گلاس')}`, 'i'),
+  ml: new RegExp(`\\d\\s*(ml|l|ltr)\\b|\\b(ml|mls|millilit(er|re)s?|lit(er|re)s?|ltr)\\b|${urduWord('ملی')}|${urduWord('لیٹر')}`, 'i'),
 };
 
 // Spoken numbers. "do" (2) is also the verb in "add kar do", so it only
@@ -82,6 +107,10 @@ const quantitySaid = (quantity, unit, said) => {
   if (unit === 'g' && /\b(kilos?|kg)\b|کلو/i.test(said) && /\d|[۰-۹]|\b(aadha|half|ek|one|dedh|do|two)\b/i.test(said)) {
     return true;
   }
+  // "1 liter" -> 1000 ml, "aadha liter" -> 500 ml.
+  if (unit === 'ml' && /\d\s*(l|ltr)\b|\blit(er|re)s?\b|\bltr\b|لیٹر/i.test(said) && /\d|[۰-۹]|\b(aadha|half|ek|one|dedh|do|two)\b/i.test(said)) {
+    return true;
+  }
   const forms = [String(quantity)];
   if (!Number.isInteger(quantity)) forms.push(String(quantity).replace(/^0/, '')); // ".5"
   const fraction = { 0.5: ['1/2', '½'], 0.25: ['1/4', '¼'], 0.75: ['3/4', '¾'] }[quantity % 1];
@@ -110,7 +139,9 @@ const groundItems = (items, said) => {
   return items.map((i) => {
     const unit = i.unit && UNIT_SAID[i.unit].test(said) ? i.unit : null;
     const quantity = i.quantity && quantitySaid(i.quantity, i.unit, said) ? i.quantity : null;
-    return { ...i, unit, quantity };
+    // A bread's size only if the user said one (else medium, shown in the offer).
+    const size = sizeSaid(said) || null;
+    return { ...i, unit, quantity, size };
   });
 };
 
@@ -129,6 +160,13 @@ const EXTRA_WORDS = /\b(chicken|plain|desi|homemade)\b/gi;
 const singular = (name) => name.replace(/\b(\w{3,}?)(?:iyan|s)\b/gi, (m, stem) => (/iyan$/i.test(m) ? `${stem}i` : stem));
 
 const findFood = async (name) => {
+  // "chai" is doodh wali chai, "paani" is water; "juice" (several kinds) is
+  // asked about later, the first kind stands in until then.
+  const plain = whichFood.defaultFor(name) || (whichFood.whichGroupFor(name) && whichFood.optionsFor(whichFood.whichGroupFor(name))[0].dishName);
+  if (plain) {
+    const food = await ManualFood.findOne({ dishName: plain }).lean();
+    if (food) return food;
+  }
   const one = singular(name);
   for (const attempt of one === name ? [name] : [name, one]) {
     const [food] = await searchManualFoods(attempt, { limit: 1, allWords: true });
@@ -140,28 +178,66 @@ const findFood = async (name) => {
   return match && match.urduName.toLowerCase() === shorter.toLowerCase() ? match : null;
 };
 
-// One extracted item -> { item } ready to log, or { problem }.
-const resolveItem = async ({ name, quantity, unit }) => {
-  const food = await findFood(name);
-  if (!food) return { problem: { type: 'unknown', name } };
+const MAX_ML = 5000;
+
+// One extracted item -> { item } ready to log, or { problem }. An item may
+// carry the list's exact dishName (a roti or drink picked from the buttons).
+const resolveItem = async ({ name, dishName, quantity, unit, size }) => {
+  const food = dishName ? await ManualFood.findOne({ dishName }).lean() : await findFood(name);
+  if (!food) return { problem: { type: 'unknown', name: name || dishName } };
 
   const dish = food.nutrixKey ? dishes[food.nutrixKey] : null;
-  const choices = unitChoices(dish);
-  // "2 gulab jamun" has no unit: it can only mean pieces.
-  const used = unit || (dish && dish.portionType === 'pieces' && quantity ? 'piece' : null);
-  const amountNeeded = () => ({ problem: { type: 'amount', name: food.urduName, choices } });
+  const pieces = dish ? null : piecesFor(food);
+  const drink = dish || pieces ? null : servingsFor(food);
+  // A drink: its own container first ("glass" for lassi), but a cup or a
+  // glass is the same 250 ml, so either is fine.
+  const containers = drink ? (drink.container === 'cup' ? ['cup', 'glass'] : ['glass', 'cup']) : [];
+  const choices = pieces ? ['piece', 'g'] : drink ? [...containers, 'ml', 'g'] : unitChoices(dish);
+  // "2 gulab jamun" / "2 roti" / "2 chai" have no unit: pieces, or cups/glasses.
+  const counted = pieces || (dish && dish.portionType === 'pieces');
+  const used = unit || (counted && quantity ? 'piece' : drink && quantity ? drink.container : null);
+  // Just "roti" / "juice": which one? (Asked once the amount is known.)
+  const plainGroup = !dishName && whichFood.whichGroupFor(name);
+  const group = plainGroup && (plainGroup !== 'roti' || (pieces && pieces.group === 'roti')) ? plainGroup : null;
+  const amountNeeded = () => ({
+    problem: {
+      type: 'amount',
+      // The user's own word until the kind is known ("Juice kitna tha?").
+      name: group ? `${name.trim().charAt(0).toUpperCase()}${name.trim().slice(1)}` : food.urduName,
+      choices,
+      word: pieces && pieces.word,
+      container: drink && drink.container,
+    },
+  });
   if (!used || !choices.includes(used)) return amountNeeded();
   // "plate biryani" is one plate; "gulab jamun" alone says nothing about how many.
   if (used === 'piece' && !quantity) return amountNeeded();
 
+  if (group) return { problem: { type: 'which', group, name } };
+
   let grams;
+  let ml = null;
+  const breadSize = pieces && used === 'piece' ? size || 'medium' : null;
+  const drinkSize = drink && containers.includes(used) ? size || 'medium' : null;
   if (used === 'g') {
     if (!quantity || quantity > MAX_GRAMS) return amountNeeded();
     grams = quantity;
+  } else if (used === 'ml') {
+    if (!quantity || quantity > MAX_ML) return amountNeeded();
+    ml = quantity;
+    grams = gramsForMl(drink, ml);
+  } else if (drinkSize) {
+    const amount = quantity || 1;
+    if (amount > MAX_AMOUNT) return amountNeeded();
+    grams = amount * drink[drinkSize];
   } else {
     const amount = quantity || 1;
     if (amount > MAX_AMOUNT) return amountNeeded();
-    const each = used === 'plate' ? dish.unitsG.katori * plateInKatori : dish.unitsG[used];
+    const each = breadSize
+      ? pieces[breadSize]
+      : used === 'plate'
+        ? dish.unitsG.katori * plateInKatori
+        : dish.unitsG[used];
     grams = amount * each;
   }
   grams = round1(grams);
@@ -178,16 +254,19 @@ const resolveItem = async ({ name, quantity, unit }) => {
       protein: round1(per.protein * factor),
       carbs: round1(per.carbs * factor),
       fats: round1(per.fats * factor),
-      portionType: dish && used !== 'g' ? dish.portionType : null,
-      unit: dish && used !== 'g' ? used : null,
-      amount: dish && used !== 'g' ? quantity || 1 : null,
+      portionType: breadSize ? 'pieces' : drinkSize ? 'drink' : dish && used !== 'g' ? dish.portionType : null,
+      unit: (dish || breadSize || drinkSize) && used !== 'g' ? used : null,
+      amount: (dish || breadSize || drinkSize) && used !== 'g' ? quantity || 1 : null,
+      size: breadSize || drinkSize,
+      ml,
     },
   };
 };
 
-const UNIT_WORDS = { g: 'grams', piece: 'piece', katori: 'katori', plate: 'plate', chamach: 'chamach' };
+const UNIT_WORDS = { g: 'grams', piece: 'piece', katori: 'katori', plate: 'plate', chamach: 'chamach', cup: 'cup', glass: 'glass' };
+const PLURAL = { piece: 'pieces', cup: 'cups', glass: 'glasses' };
 
-const unitWord = (unit, amount) => (unit === 'piece' && amount > 1 ? 'pieces' : UNIT_WORDS[unit]);
+const unitWord = (unit, amount) => (amount > 1 && PLURAL[unit] ? PLURAL[unit] : UNIT_WORDS[unit]);
 
 /// 0.5 -> "½", 1.5 -> "1½".
 const FRACTIONS = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
@@ -198,9 +277,18 @@ const amountText = (amount) => {
   return whole ? `${whole}${part}` : part;
 };
 
-/// "2 pieces Gulab Jamun" / "½ plate Biryani" / "150 g Daal Mash".
-const itemAmount = (i) =>
-  i.unit ? `${amountText(i.amount)} ${unitWord(i.unit, i.amount)} ${i.label}` : `${i.grams} g ${i.label}`;
+/// "2 pieces Gulab Jamun" / "½ plate Biryani" / "150 g Daal Mash" /
+/// "2 medium Roti" (bread: the size instead of "pieces") / "1 glass Meethi
+/// Lassi" (a medium glass; "1 large glass" otherwise) / "250 ml Juice".
+const itemAmount = (i) => {
+  if (i.size && (i.unit === 'cup' || i.unit === 'glass')) {
+    const sized = i.size === 'medium' ? '' : `${i.size} `;
+    return `${amountText(i.amount)} ${sized}${unitWord(i.unit, i.amount)} ${i.label}`;
+  }
+  if (i.size) return `${amountText(i.amount)} ${i.size} ${i.label}`;
+  if (i.ml) return `${i.ml} ml ${i.label}`;
+  return i.unit ? `${amountText(i.amount)} ${unitWord(i.unit, i.amount)} ${i.label}` : `${i.grams} g ${i.label}`;
+};
 
 const totalOf = (pending) => Math.round(pending.items.reduce((sum, i) => sum + i.calories, 0));
 
@@ -208,10 +296,22 @@ const totalOf = (pending) => Math.round(pending.items.reduce((sum, i) => sum + i
 // like a form (see utils/plainReply.js).
 // The app shows "Haan, add karo" / "Nahi" buttons under this (see
 // confirmChoices in chatService); typing haan or nahi works too.
+const itemLines = (pending) =>
+  pending.items.map((i) => `• ${itemAmount(i)} (${i.grams} g), ${Math.round(i.calories)} kcal`).join('\n');
+
+// No meal named: ask which one (the app shows a button for each).
+const askMealType = (pending, lang) => {
+  const total = totalOf(pending);
+  return lang === 'en'
+    ? `Which meal should I add this to?\n${itemLines(pending)}\nAbout ${total} kcal in all.`
+    : `Yeh kis meal mein add karoon?\n${itemLines(pending)}\nKul taqreeban ${total} kcal.`;
+};
+
 const listMeal = (pending, lang) => {
+  if (!pending.mealType) return askMealType(pending, lang);
   const total = totalOf(pending);
   const meal = pending.mealType;
-  const lines = pending.items.map((i) => `• ${itemAmount(i)} (${i.grams} g), ${Math.round(i.calories)} kcal`).join('\n');
+  const lines = itemLines(pending);
   return lang === 'en'
     ? `Should I add this to your ${meal}?\n${lines}\nAbout ${total} kcal in all.`
     : `${meal.charAt(0).toUpperCase()}${meal.slice(1)} mein yeh add kar doon?\n${lines}\nKul taqreeban ${total} kcal.`;
@@ -228,6 +328,17 @@ const problemLine = (p, lang) => {
       ? `• How much ${p.name}? For example 1 plate, half a plate, 1 katori, or in grams.`
       : `• ${p.name} kitna tha? Jaise 1 plate, aadhi plate, 1 katori, ya grams mein.`;
   }
+  if (p.container) {
+    const c = p.container;
+    return en
+      ? `• How much ${p.name}? For example 1 ${c}, a small or large ${c}, or in ml.`
+      : `• ${p.name} kitna tha? Jaise 1 ${c}, chhota ya bara ${c}, ya ml mein.`;
+  }
+  if (p.word) {
+    return en
+      ? `• How many ${p.name}? For example 2 ${p.word}, small, medium or large, or in grams.`
+      : `• ${p.name} kitni thin? Jaise 2 ${p.word}, small, medium ya large, ya grams mein.`;
+  }
   if (p.choices.includes('piece')) {
     return en
       ? `• How many ${p.name}? For example 2 pieces, or in grams.`
@@ -243,10 +354,21 @@ const problemLine = (p, lang) => {
     : `• ${p.name} kitna tha? Grams mein bata dein, jaise 150 grams.`;
 };
 
+// "Which roti?": a button for each roti in the list.
+const whichRotiQuestion = (lang) => whichFood.questionFor('roti', lang);
+
 /// The reply to a "log this food" message. `pendingMeal` is null when
 /// something is missing: nothing is offered until every item is clear.
-const proposeMeal = async ({ items, mealType, lang, now, said }) => {
-  const cleaned = groundItems(cleanItems(items), said);
+/// `pendingChoice` is set when the chat asks which roti (the request is kept
+/// and finished with the roti picked, see chooseRoti). [prepared]: items and
+/// meal are already checked (that second step).
+const proposeMeal = async ({ items, mealType, lang, said, message, flow, prepared = false }) => {
+  const cleaned = prepared ? items : groundItems(cleanItems(items), said);
+  const meal = prepared
+    ? (MEAL_TYPES.includes(mealType) ? mealType : null)
+    : typeof message === 'string'
+      ? pickMealType(mealType, message, flow)
+      : groundMealType(mealType, said);
   if (!cleaned.length) {
     return {
       reply:
@@ -259,13 +381,25 @@ const proposeMeal = async ({ items, mealType, lang, now, said }) => {
 
   const results = await Promise.all(cleaned.map(resolveItem));
   const problems = results.filter((r) => r.problem).map((r) => r.problem);
+  const which = problems.filter((p) => p.type === 'which');
+  if (which.length && which.length === problems.length) {
+    const index = results.findIndex((r) => r.problem && r.problem.type === 'which');
+    const { group } = results[index].problem;
+    return {
+      reply: whichFood.questionFor(group, lang),
+      pendingMeal: null,
+      pendingChoice: { kind: group, index, items: cleaned, mealType: meal, language: lang },
+    };
+  }
   if (problems.length) {
+    problems.splice(0, problems.length, ...problems.filter((p) => p.type !== 'which'));
     const head = lang === 'en' ? 'I just need a little more before I add it.' : 'Add karne se pehle thora sa aur bata dein.';
     return { reply: `${head}\n${problems.map((p) => problemLine(p, lang)).join('\n')}`, pendingMeal: null };
   }
 
   const pendingMeal = {
-    mealType: MEAL_TYPES.includes(mealType) ? mealType : mealTypeForNow(now),
+    // Null when the user didn't name the meal: listMeal then asks which.
+    mealType: meal,
     language: lang,
     items: results.map((r) => r.item),
   };
@@ -286,7 +420,10 @@ const saveMeal = (userId, pending) =>
       entryMethod: 'manual',
       foodId: i.foodId,
       ...(i.unit
-        ? { portionType: i.portionType, confirmedPortion: { unit: i.unit, amount: i.amount, grams: i.grams } }
+        ? {
+            portionType: i.portionType,
+            confirmedPortion: { unit: i.unit, amount: i.amount, grams: i.grams, ...(i.size ? { size: i.size } : {}) },
+          }
         : {}),
     }))
   );
@@ -299,12 +436,29 @@ const savedMessage = (pending, lang) => {
     : `Ho gaya! ${what} (${total} kcal) aap ke ${pending.mealType} mein add kar diya.`;
 };
 
+/// The answer to "which roti?" / "which juice?": the request is finished
+/// with the food picked.
+const chooseRoti = (choice, dishName) =>
+  proposeMeal({
+    items: choice.items.map((it, i) => (i === choice.index ? { ...it, dishName } : it)),
+    mealType: choice.mealType,
+    lang: choice.language || 'roman',
+    prepared: true,
+  });
+
 module.exports = {
   proposeMeal,
+  chooseRoti,
+  whichRotiQuestion,
+  whichRotiOptions,
   saveMeal,
   savedMessage,
   listMeal,
-  mealTypeForNow,
+  askMealType,
+  mealTypesSaid,
+  groundMealType,
+  pickMealType,
+  MEAL_TYPES,
   cleanItems,
   groundItems,
   findFood,

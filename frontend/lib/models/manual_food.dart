@@ -16,6 +16,8 @@ class ManualFood {
     this.nutrixKey,
     this.source,
     this.matchType,
+    this.pieces,
+    this.servings,
   });
 
   factory ManualFood.fromJson(Map<String, dynamic> json) => ManualFood(
@@ -29,6 +31,12 @@ class ManualFood {
     nutrixKey: json['nutrixKey'] as String?,
     source: json['source'] as String?,
     matchType: json['matchType'] as String?,
+    pieces: json['pieces'] is Map<String, dynamic>
+        ? PieceSizes.fromJson(json['pieces'] as Map<String, dynamic>)
+        : null,
+    servings: json['servings'] is Map<String, dynamic>
+        ? DrinkServings.fromJson(json['servings'] as Map<String, dynamic>)
+        : null,
   );
 
   /// The food's id in the list, saved with the meal log; null for a
@@ -52,6 +60,14 @@ class ManualFood {
   final String? source;
   final String? matchType;
 
+  /// Bread (roti, naan, paratha, puri, bread slice): grams of one piece by
+  /// size, so it is counted (2 roti) instead of weighed. Null otherwise.
+  final PieceSizes? pieces;
+
+  /// Drink (chai, lassi, juice...): grams of a cup or glass by size, so it
+  /// is counted (1 glass) instead of weighed. Null otherwise.
+  final DrinkServings? servings;
+
   /// The photo path's data for this dish — its portion question and per-100 g
   /// values (equal to this food's own; see the import tests) — or null for a
   /// plain food.
@@ -69,6 +85,8 @@ class ManualFood {
     'nutrixKey': nutrixKey,
     'source': source,
     'matchType': matchType,
+    if (pieces != null) 'pieces': pieces!.toJson(),
+    if (servings != null) 'servings': servings!.toJson(),
   };
 
   /// The name shown in lists: the Roman Urdu name.
@@ -78,6 +96,100 @@ class ManualFood {
   /// photo dish (so both paths log it the same way), otherwise dish_name.
   String get logName => nutrixKey != null ? dishDisplayName(nutrixKey!) : dishName;
 }
+
+/// One piece of a bread, by size (USDA FoodData Central; the backend's
+/// data/breadPieces.json). [word] is what one piece is called ("roti",
+/// "naan", "slice").
+class PieceSizes {
+  const PieceSizes({
+    required this.group,
+    required this.word,
+    required this.small,
+    required this.medium,
+    required this.large,
+  });
+
+  factory PieceSizes.fromJson(Map<String, dynamic> json) => PieceSizes(
+    group: json['group'] as String,
+    word: json['word'] as String,
+    small: (json['small'] as num).toDouble(),
+    medium: (json['medium'] as num).toDouble(),
+    large: (json['large'] as num).toDouble(),
+  );
+
+  final String group;
+  final String word;
+  final double small;
+  final double medium;
+  final double large;
+
+  /// Grams of one piece: 'small', 'medium' or 'large'.
+  double gramsFor(String size) => switch (size) {
+    'small' => small,
+    'large' => large,
+    _ => medium,
+  };
+
+  Map<String, dynamic> toJson() => {
+    'group': group,
+    'word': word,
+    'small': small,
+    'medium': medium,
+    'large': large,
+  };
+}
+
+/// A cup or glass of a drink, by size: a medium cup or glass is 250 ml
+/// (Pakistan Dietary Guidelines), small and large 125 and 375 ml; grams
+/// from ml with the drink's USDA weight (the backend's data/drinkServings.json).
+class DrinkServings {
+  const DrinkServings({
+    required this.container,
+    required this.gramsPerMl,
+    required this.small,
+    required this.medium,
+    required this.large,
+  });
+
+  factory DrinkServings.fromJson(Map<String, dynamic> json) => DrinkServings(
+    container: json['container'] as String,
+    gramsPerMl: (json['gramsPerMl'] as num).toDouble(),
+    small: (json['small'] as num).toDouble(),
+    medium: (json['medium'] as num).toDouble(),
+    large: (json['large'] as num).toDouble(),
+  );
+
+  /// 'cup' or 'glass'.
+  final String container;
+  final double gramsPerMl;
+  final double small;
+  final double medium;
+  final double large;
+
+  /// Grams of one cup or glass of [size].
+  double gramsFor(String size) => switch (size) {
+    'small' => small,
+    'large' => large,
+    _ => medium,
+  };
+
+  Map<String, dynamic> toJson() => {
+    'container': container,
+    'gramsPerMl': gramsPerMl,
+    'small': small,
+    'medium': medium,
+    'large': large,
+  };
+}
+
+/// Millilitres of a small / medium / large cup or glass.
+const Map<String, int> kDrinkSizesMl = {'small': 125, 'medium': 250, 'large': 375};
+
+/// Bread sizes, in the order shown.
+const List<String> kPieceSizes = ['small', 'medium', 'large'];
+
+/// Quick counts for a bread.
+const List<int> kPieceCounts = [1, 2, 3, 4];
 
 /// Grams for a plain (non-photo-dish) food when it is first added.
 const double kDefaultManualGrams = 100;
@@ -130,7 +242,9 @@ class ManualNutrition {
 
 /// One food in a manual meal. A photo dish is measured by its portion
 /// question ([answer], e.g. 1 katori — same grams and calories as the photo
-/// path); any other food by grams typed in by the user.
+/// path); a bread by count and size (2 medium roti); a drink by cups or
+/// glasses and size (1 large glass); any other food by grams typed in by
+/// the user.
 class ManualLogLine {
   ManualLogLine(this.food) : _grams = kDefaultManualGrams {
     final dish = food.photoDish;
@@ -154,6 +268,17 @@ class ManualLogLine {
 
   bool get asksPortion => answer != null;
 
+  /// Bread or drink: how many pieces / cups / glasses and their size
+  /// (1 medium to start).
+  int pieceCount = 1;
+  String pieceSize = 'medium';
+
+  /// Counted by piece (a bread that is not a photo dish).
+  bool get countsPieces => answer == null && food.pieces != null;
+
+  /// Counted by cup or glass (a drink).
+  bool get countsServings => answer == null && food.pieces == null && food.servings != null;
+
   /// For a "Katori ya Plate?" dish: switch to [container] — the user's
   /// last choice for this dish — keeping the medium amount (1 katori or
   /// ½ plate), unless the user already changed the answer. Returns
@@ -168,7 +293,13 @@ class ManualLogLine {
     return true;
   }
 
-  double get grams => answer != null ? food.photoDish!.gramsFor(answer!) : _grams;
+  double get grams {
+    if (answer != null) return food.photoDish!.gramsFor(answer!);
+    if (countsPieces) return pieceCount * food.pieces!.gramsFor(pieceSize);
+    if (countsServings) return pieceCount * food.servings!.gramsFor(pieceSize);
+    return _grams;
+  }
+
   set grams(double value) => _grams = value;
 
   ManualNutrition get nutrition {
@@ -180,6 +311,40 @@ class ManualLogLine {
       proteinPer100g: dish?.protein ?? food.protein,
       fatsPer100g: dish?.fats ?? food.fats,
     );
+  }
+}
+
+extension ManualLogLinePortion on ManualLogLine {
+  /// `portionType` saved with the log: the photo dish's, 'pieces' for a
+  /// bread, else null (grams only).
+  String? get logPortionType {
+    if (answer != null) return food.photoDish!.portionType;
+    if (countsPieces) return 'pieces';
+    return countsServings ? 'drink' : null;
+  }
+
+  /// `confirmedPortion` saved with the log, or null for a grams-only food.
+  Map<String, dynamic>? get logConfirmedPortion {
+    if (answer != null) return answer!.toLogJson(grams);
+    if (countsServings) {
+      return {'unit': food.servings!.container, 'amount': pieceCount, 'grams': grams, 'size': pieceSize};
+    }
+    if (!countsPieces) return null;
+    return {'unit': 'piece', 'amount': pieceCount, 'grams': grams, 'size': pieceSize};
+  }
+
+  /// "2 medium glasses ≈ 500 ml" for a drink.
+  String get servingsLabel {
+    final container = food.servings!.container;
+    final word = pieceCount == 1 ? container : (container == 'glass' ? 'glasses' : 'cups');
+    return '$pieceCount $pieceSize $word ≈ ${pieceCount * kDrinkSizesMl[pieceSize]!} ml';
+  }
+
+  /// "2 medium roti" for a bread.
+  String get piecesLabel {
+    final word = food.pieces!.word;
+    final plural = pieceCount == 1 ? word : (word == 'slice' ? 'slices' : word);
+    return '$pieceCount $pieceSize $plural';
   }
 }
 

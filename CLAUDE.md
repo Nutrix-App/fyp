@@ -5404,6 +5404,99 @@ repo root, ~33s, music + coach ki awaz) aur kaha pehle wali music/awaz hata do.
 - Tests: `workout_audio_test.dart` (schedules, poora beginner workout second-by-second, Done Set/Skip Rest, clips
   maujood, screen cue/finish). Offline mix se check: "let's go" 3 s, set end 28 s pe "and rest".
 
+## NutriBot — Meal Ka Sawal (4 Buttons) + Lambi Voice Message (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User ki testing ke 2 masle:
+
+- **Meal khud chun leta tha:** "2 gulab jamun log kar do" pe NutriBot ne khud snack chun liya (Gemini
+  andaza lagata tha). Ab meal sirf tab jab user ne khud bataya ho (`mealLogChat.mealTypesSaid`, English /
+  Roman Urdu / Urdu script: breakfast/nashta, lunch/dopahar, dinner/raat, snack). Na bataya ho to sawal:
+  "Yeh kis meal mein add karoon?" / "Which meal should I add this to?" + khane ki list, aur response mein
+  `confirm: {options: ['Breakfast','Lunch','Dinner','Snack'], no}` -> app 4 buttons + "Nahi"
+  (`chat-option-<Meal>`). Button ya likh kar meal batana seedha save karta hai (khana aur calories pehle hi
+  dikh chuke). `ChatConversation.pendingMeal.mealType` ab null ho sakta hai.
+  - Meal ka andaza sirf **isi request** se: is message mein naam ho to woh; warna isi request ke pichle
+    messages (bot ke amount/offer sawal tak, `mealFlowText`) aur jis offer ko user badal raha hai. Pichli,
+    khatam ho chuki request ka meal dobara use nahi hota. Waqt se meal (`mealTypeForNow`) **hata diya**.
+- **Lambi voice message ka shuru gum:** Android lambi baat tukron mein bhejta hai — ek tukra "intermediate"
+  result pe khatam, agle results mein sirf naye alfaaz — aur box har result pe badal jata tha. Ab
+  `DictationJoiner` (`services/voice_input.dart`) tukre jodta hai: ek tukre ke results ek doosre ko badalte
+  hain (correction), naya tukra pichlon ke baad lagta hai; recognizer bina bataye dobara shuru ho (bohat
+  chhota, alag pehla lafz) to bhi shuru wala hissa rehta hai; dobara sunne pe pichla tukra repeat ho to do
+  dafa nahi likhta. `onText(text, done)` ka `done` ab final **ya** intermediate. Asli phone pe abhi check
+  nahi hua.
+- Tests: backend **424 pass** (meal-type 9 naye, purana waqt wala test hata), Flutter **882 pass**
+  (`dictation_joiner_test.dart` 7, chat sheet meal buttons + JSON), analyze clean.
+
+## NutriX Logo — Option B Har Jagah (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User ne poocha font same hai? Jawab: font har jagah **Roboto** (koi font
+bundle nahi, `app_theme.dart`), lekin "NutriX" teen style mein tha (Splash 46/900 sabz+saffron X, Login 30/800
+kaala+saffron X, headers 32/800 poora sabz bina leaf). Canvas: https://claude.ai/artifact/YT5y7M7GCFd1QjtyoiXqRV
+(A Login wala, B Splash wala, C Plus Jakarta Sans). User ne **B** chuna.
+- `brand_motion.dart`: `NutrixWordmark({size = 24, leaf = true})` (leaf 1.25x + "Nutri" `accentOf` + saffron
+  "X") aur `wordmarkStyle(size)` (Roboto 900, letter-spacing -1 jab size >= 40, warna -0.5).
+- Splash `wordmarkStyle(46)`, Login/Signup `AuthLogo` `wordmarkStyle(30)` + sabz "Nutri", Home / History /
+  Profile / Onboarding / Forgot Password headers `NutrixWordmark()` (24). `AppTextStyles.logo` ab sirf
+  "Exercise" / "Insights" titles ke liye.
+- Test: `test/widgets/nutrix_wordmark_test.dart` (3).
+
+## Roti / Naan / Paratha / Puri / Bread — Ginti + Size, "Kaun Si Roti?" (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User: roti 1/2/3 aur small/medium/large se ginni chahiye,
+NutriBot aur Manual Log dono mein; sirf "roti" bole to NutriBot poochay "kaun si roti".
+- Food list (xlsx) aur photo CSV mein ek roti ka wazan nahi tha, isliye ek piece ke grams
+  `backend/data/breadPieces.json` mein (USDA FoodData Central, sources file mein):
+  roti 27/40/52 (FNDDS 2707713, 6/7/8 inch), naan 53/106/159 (SR 174077, 0.5x/1.5x),
+  paratha 40/79/119 (SR 174076), puri 18/36/54 (FNDDS 2707714), bread slice 24/28/43
+  (FNDDS 2707598, thin/regular/thick). Jahan USDA ek hi size deta hai wahan 0.5x/1.5x.
+  `foods` = 25 xlsx breads (5 roti, 5 naan-type, 13 paratha, Halwa Puri, Artisanal Toasted
+  Bread). INDB ke serving weights (chapati 9 g) ghalat the, use nahi kiye. Bhatura ka USDA
+  piece weight nahi mila, chhoda. **Bajra / jowar / tandoori roti food list mein hi nahi**
+  aur koi pakka per-100 g source nahi mila — user se poochna hai.
+- Backend: `utils/breadPieces.js` (`piecesFor`, `isGenericRoti`, `pickRoti`, `sizeSaid`).
+  `GET /api/foods/search` har bread ke saath `pieces` deta hai. `MealLog` ke portion mein
+  optional `size` (small/medium/large).
+- NutriBot: "2 roti" = 2 medium Chapati/Roti; "1 bari naan" = large; bina number "roti kitni
+  thin? Jaise 2 roti, small, medium ya large, ya grams mein". Sirf "roti"/"chapati" ->
+  "Kaun si roti thi?" + buttons (Gandum ki roti, Makki ki roti, Missi roti, Soya roti,
+  Paushtik roti) + Nahi (`ChatConversation.pendingChoice`); likh kar ("makki wali") bhi.
+  Save: `confirmedPortion {unit:'piece', amount, grams, size}`.
+- Manual Log + Confirm & Log ke manual extras: bread pe "Kitni roti?" stepper (1-20) +
+  Small/Medium/Large chips (grams ke saath), "2 medium roti ≈ 80 g"; grams = ginti x size.
+  `ManualFood.pieces` (`PieceSizes`), `ManualLogLine.pieceCount/pieceSize`.
+- Tests: backend 439, Flutter 889.
+
+## Drinks — Cup / Glass / ml, "Kaun Sa Juice?" (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User: "ek cup chai / ek glass lassi" pe NutriBot grams poochta
+tha. Ab drinks cup ya glass se, NutriBot aur Manual Log dono mein.
+- **Size:** Pakistan Dietary Guidelines for Better Nutrition (FAO + Ministry of Planning,
+  Development & Reform, 2018; PDF khud parha): "Note: 1 Cup = 250 ml" (sample menus, p. 46) aur
+  "2 liters (8 glasses)" pani, yani glass = 250 ml. Medium 250 ml, small 125, large 375
+  (0.5x/1.5x scheme). Pakistani chai ka cup aam taur pe chhota (100-150 ml, sirf secondary
+  sources) — small cup is ke qareeb hai.
+- **Grams:** ml x USDA FNDDS grams per fl oz (29.5735 ml): plain (chai, coffee, kahwa, paani)
+  30 g, milk (doodh, lassi, chaas) 30.5, sweet (juice, sharbat, soft drinks, cocoa) 31, shake
+  28, smoothie 27; FDC ids `backend/data/drinkServings.json` mein. Misaal: 1 cup chai 254 g,
+  1 glass lassi 258 g, 1 glass juice 262 g.
+- **Foods:** 168 (Drinks category ke 164 mein se non-drinks hata kar — coffee biscuit/drops/ice
+  cream, panna cotta, smoothie bowls, gola ganda, espresso shot — aur 14 doodh wale dairy drinks
+  add). Hot chai/coffee/kahwa = cup, baaki glass. Cup aur glass dono 250 ml hain, is liye
+  NutriBot dono lafz har drink pe maanta hai; ml aur liter bhi.
+- **Aam lafz** (`backend/utils/whichFood.js`, roti bhi isi mein): "chai" = Pakistani Chai (doodh
+  wali), "doodh/milk" = Plain Milk (full cream), "paani/water" = Mineral water, "coke" =
+  Coca-Cola. "juice / lassi / coffee / cold drink / shake" pe "Kaun sa juice tha?" + buttons
+  (`generic.which` JSON mein), roti wala hi `pendingChoice` (kind = group). Pehle "chai" se
+  Adrak Chai, "doodh" se Doodh Soda, "milk" se Milk cake, "coffee" se Coffee drops, "water" se
+  Watermelon Juice ban jata tha.
+- MealLog: unit `cup`/`glass`, portionType `drink`, size. Food search har drink ke saath
+  `servings`. Fast path: cup/glass/ml/liter + "bara glass".
+- Manual Log: "Kitne glass?"/"Kitne cup?" stepper + Small/Medium/Large (ml ke saath),
+  "1 medium glass ≈ 250 ml (258 g)". Search results drinks/breads ke liye "168 kcal / glass",
+  "81 kcal / roti".
+- Tests: backend 454, Flutter 892.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

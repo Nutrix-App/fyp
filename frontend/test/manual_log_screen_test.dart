@@ -526,6 +526,94 @@ void main() {
       expect(bodies.single['calories'], 420);
     });
 
+    testWidgets('a bread is logged by count and size', (tester) async {
+      final bodies = <Map<String, dynamic>>[];
+      final naan = ManualFood.fromJson({
+        'id': '64b000000000000000000099',
+        'dishName': 'Naan',
+        'urduName': 'Naan',
+        'calories': 300,
+        'carbs': 50,
+        'protein': 9,
+        'fats': 6,
+        'nutrixKey': null,
+        'pieces': {'group': 'naan', 'word': 'naan', 'small': 53, 'medium': 106, 'large': 159},
+      });
+      await pump(tester, initialFood: naan, mealService: recordingMealService(bodies));
+
+      expect(find.text('Kitni naan?'), findsOneWidget);
+      expect(find.text('Kitne grams?'), findsNothing);
+      expect(find.text('1 medium naan ≈ 106 g'), findsOneWidget);
+      expect(find.text('106 g · 318 kcal'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('pieces-plus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('piece-size-small')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 small naan ≈ 106 g'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('piece-size-large')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 large naan ≈ 318 g'), findsOneWidget);
+      expect(find.text('318 g · 954 kcal'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('pieces-minus')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 large naan ≈ 159 g'), findsOneWidget);
+      // One is the least.
+      final minus = tester.widget<InkWell>(
+        find.descendant(of: find.byKey(const ValueKey('pieces-minus')), matching: find.byType(InkWell)),
+      );
+      expect(minus.onTap, isNull);
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      expect(bodies, hasLength(1));
+      final body = bodies.single;
+      expect(body['dishName'], 'Naan');
+      expect(body['estimatedGrams'], 159);
+      expect(body['calories'], 477);
+      expect(body['portionType'], 'pieces');
+      expect(body['confirmedPortion'], {'unit': 'piece', 'amount': 1, 'grams': 159, 'size': 'large'});
+    });
+
+    testWidgets('a drink is logged by cup and size', (tester) async {
+      final bodies = <Map<String, dynamic>>[];
+      final chai = ManualFood.fromJson({
+        'id': '64b000000000000000000098',
+        'dishName': 'Pakistani Chai (milk tea)',
+        'urduName': 'Pakistani Chai',
+        'calories': 42,
+        'carbs': 5,
+        'protein': 1.5,
+        'fats': 1.4,
+        'nutrixKey': null,
+        'servings': {'container': 'cup', 'gramsPerMl': 1.0144, 'small': 127, 'medium': 254, 'large': 380},
+      });
+      await pump(tester, initialFood: chai, mealService: recordingMealService(bodies));
+
+      expect(find.text('Kitne cup?'), findsOneWidget);
+      expect(find.text('Kitne grams?'), findsNothing);
+      expect(find.text('Small · 125 ml'), findsOneWidget);
+      expect(find.text('1 medium cup ≈ 250 ml (254 g)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('pieces-plus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('piece-size-small')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 small cups ≈ 250 ml (254 g)'), findsOneWidget);
+      expect(find.text('254 g · 106.7 kcal'), findsOneWidget);
+
+      await tester.tap(find.text('Log This Meal'));
+      await tester.pumpAndSettle();
+
+      final body = bodies.single;
+      expect(body['estimatedGrams'], 254);
+      expect(body['portionType'], 'drink');
+      expect(body['confirmedPortion'], {'unit': 'cup', 'amount': 2, 'grams': 254, 'size': 'small'});
+    });
+
     testWidgets('a backend error shows a banner and keeps the cart', (tester) async {
       await pump(tester, mealService: failingMealService(message: 'Could not save meal'));
       await addFood(tester, 'lassi', 'Meethi Lassi');

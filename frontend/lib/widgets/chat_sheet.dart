@@ -156,6 +156,7 @@ class _ChatSheetState extends State<_ChatSheet> {
   /// Each start of the phone's recognizer gets a number. Words from an older
   /// one are ignored, so a late result can't refill the box after a send.
   int _voiceRun = 0;
+  DictationJoiner? _dictation; // the words heard since the mic was turned on
   DateTime? _micOnSince;
   int _quietRestarts = 0; // restarts in a row with no new words
 
@@ -181,18 +182,27 @@ class _ChatSheetState extends State<_ChatSheet> {
     });
     _micOnSince = DateTime.now();
     _quietRestarts = 0;
+    _dictation = DictationJoiner(_inputController.text);
     await _listen();
   }
 
   Future<void> _listen() async {
     final run = ++_voiceRun;
-    final before = _inputController.text.trim();
+    // Keep what was heard so far; if the user changed the box, start from it.
+    final dictation = _dictation ??= DictationJoiner(_inputController.text);
+    dictation.startRun();
+    if (dictation.text != _inputController.text.trim()) {
+      _dictation = DictationJoiner(_inputController.text);
+    }
     final ok = await _voice.start(
       urdu: _urdu,
       onText: (text, done) {
         if (!mounted || run != _voiceRun) return;
+        final dictation = _dictation;
+        if (dictation == null) return;
         if (text.trim().isNotEmpty) _quietRestarts = 0;
-        final value = before.isEmpty ? text : (text.isEmpty ? before : '$before $text');
+        dictation.add(text, done: done);
+        final value = dictation.text;
         _inputController.value = TextEditingValue(
           text: value,
           selection: TextSelection.collapsed(offset: value.length),
@@ -247,6 +257,7 @@ class _ChatSheetState extends State<_ChatSheet> {
   /// Turns the mic off for good and drops any words still on their way.
   void _endVoice() {
     _voiceRun++;
+    _dictation = null;
     if (_listening) {
       _voice.stop();
       setState(() => _listening = false);
@@ -753,40 +764,7 @@ class _Bubble extends StatelessWidget {
                   ),
                   if (onAnswer != null && message.confirm != null) ...[
                     const SizedBox(height: 10),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: FilledButton(
-                            key: const Key('chat-confirm-yes'),
-                            onPressed: () => onAnswer!(message.confirm!.yes),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(0, 40),
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                            ),
-                            child: Text(message.confirm!.yes),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          key: const Key('chat-confirm-no'),
-                          onPressed: () => onAnswer!(message.confirm!.no),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textPrimaryOf(context),
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            side: BorderSide(color: AppColors.borderOf(context)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                          ),
-                          child: Text(message.confirm!.no),
-                        ),
-                      ],
-                    ),
+                    _AnswerButtons(choices: message.confirm!, onAnswer: onAnswer!),
                   ],
                 ],
               ),
@@ -836,6 +814,73 @@ class _TypingBubble extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The buttons under NutriBot's newest question. Tapping one sends its words.
+class _AnswerButtons extends StatelessWidget {
+  const _AnswerButtons({required this.choices, required this.onAnswer});
+
+  final ChatConfirmChoices choices;
+  final ValueChanged<String> onAnswer;
+
+  ButtonStyle get _filled => FilledButton.styleFrom(
+    backgroundColor: AppColors.primary,
+    foregroundColor: Colors.white,
+    minimumSize: const Size(0, 40),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+  );
+
+  Widget _noButton(BuildContext context) => OutlinedButton(
+    key: const Key('chat-confirm-no'),
+    onPressed: () => onAnswer(choices.no),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: AppColors.textPrimaryOf(context),
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      side: BorderSide(color: AppColors.borderOf(context)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+    ),
+    child: Text(choices.no),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (choices.options.isNotEmpty) {
+      // Which meal: one button each, then "Nahi".
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final option in choices.options)
+            FilledButton(
+              key: Key('chat-option-$option'),
+              onPressed: () => onAnswer(option),
+              style: _filled,
+              child: Text(option),
+            ),
+          _noButton(context),
+        ],
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: FilledButton(
+            key: const Key('chat-confirm-yes'),
+            onPressed: () => onAnswer(choices.yes!),
+            style: _filled,
+            child: Text(choices.yes!),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _noButton(context),
+      ],
     );
   }
 }

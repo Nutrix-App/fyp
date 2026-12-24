@@ -1,0 +1,848 @@
+{
+  "about": "Drinks are counted by cup or glass (1 glass lassi, 2 cup chai). The food list (final_consolidated_dataset.xlsx) has only per-100 g values. Sizes: Pakistan Dietary Guidelines for Better Nutrition (FAO and Ministry of Planning, Development and Reform, Government of Pakistan, 2018): \"1 Cup = 250 ml\" (sample menus, p. 46) and \"2 liters (8 glasses)\" of water a day, so 1 glass = 250 ml. That is medium; small = 0.5x and large = 1.5x (the 50/100/150% portion scheme used elsewhere in NutriX). Grams from ml: USDA FNDDS 2021-2023 grams per fl oz (29.5735 ml). Plain words ('juice', 'chai'): see 'generic'. The app gets these from GET /api/foods/search (the 'servings' field).",
+  "sizesMl": {
+    "small": 125,
+    "medium": 250,
+    "large": 375
+  },
+  "mlPerFlOz": 29.5735,
+  "weights": {
+    "plain": {
+      "gramsPerFlOz": 30,
+      "source": "USDA FNDDS: Tea, hot, leaf, black (FDC 2710488), Tea, hot, with milk (2710506), Coffee, brewed (2710375), Coffee, Latte (2710386): 1 fl oz = 30 g"
+    },
+    "milk": {
+      "gramsPerFlOz": 30.5,
+      "source": "USDA FNDDS: Milk, whole (FDC 2705385), Buttermilk (2705393): 1 fl oz = 30.5 g"
+    },
+    "sweet": {
+      "gramsPerFlOz": 31,
+      "source": "USDA FNDDS: Fruit juice, NFS (FDC 2709315), Soft drink, cola (2710541), Lemonade, fruit juice drink (2710570), Hot chocolate / cocoa, NFS (2705472): 1 fl oz = 31 g"
+    },
+    "shake": {
+      "gramsPerFlOz": 28,
+      "source": "USDA FNDDS: Milk shake, home recipe, flavors other than chocolate (FDC 2705504): 1 fl oz = 28 g"
+    },
+    "smoothie": {
+      "gramsPerFlOz": 27,
+      "source": "USDA FNDDS: Fruit smoothie, NFS (FDC 2705513): 1 fl oz = 27 g"
+    }
+  },
+  "foods": {
+    "Raw mango drink (Aam panna)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Apple oats chia seed smoothie": {
+      "container": "glass",
+      "weight": "smoothie"
+    },
+    "Banana milkshake (Kele milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Banana milkshake with ice cream (Kele ka milkshake ice cream ke saath)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Woodapple juice (Bel ka sharbat)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Coco pine cooler": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Cold coffee (with cream)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Flavoured milkshake": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Fruit Punch (with fresh juices)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Hot tea (Garam Chai)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Steeped hot coffee": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Hot cocoa": {
+      "container": "cup",
+      "weight": "sweet"
+    },
+    "Iced tea": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Instant coffee": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Jal jeera": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Kashmiri tea (Kehwa)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Saffron milk (Kesariya doodh)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Cucumber sharbat (Kheere ka sharbat)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Lemonade": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Mango milkshake (Aam milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Mango milkshake with ice cream (Aam milkshake ice cream ke saath)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Mintade": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Lassi (salted)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Nannari sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Orange milkshake (Narangi milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Orange milkshake with ice cream (Narangi milkshake ice cream ke saath)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Pineapple milkshake (Ananas milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Pineapple milkshake with ice cream (Ananas milkshake ice cream ke saath)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Sattu drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Summer cooler": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Thandai": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Semolina milk drink (Thari kanji)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Cumin infused water (Jeere/Zeere ka pani)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Plain Lassi (unsweetened)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Sweet Lassi / Meethi Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Salted Lassi / Namkeen Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Malai Lassi (creamy)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Mango Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Strawberry Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Banana Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Mint Lassi / Pudina Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Zeera Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Rose Lassi": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Plain Chaas / Mattha": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Masala Chaas": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Dahi Drink (bottled, sweetened)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Rooh Afza Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sandal Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Badam Sharbat (water-based)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Lemon Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Mint Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Imli Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Falsa Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Kewra Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Rose Sharbat / Gulab Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Khus Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Aloo Bukhara Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Bael Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sharbat-e-Anar (Pomegranate Sharbat)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sattu Sharbat (water-based)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sattu Milk (sweetened)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Tang Orange Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Shikanjabeen / Shikanjvi": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Simple Lemonade / Nimbu Pani": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Mint Lemonade / Lemon Mint": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Masala Lemonade / Masala Nimbu Pani": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Rooh Afza Lemonade": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Nimbu Soda / Lemon Soda": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Imli & Aloo Bukhara Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Kharbooza / Muskmelon Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Mango Juice (fresh)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Orange Juice (fresh)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Kinnow Juice (fresh)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Falsa Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Jamun Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Pomegranate Juice (fresh)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Guava Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Apple Juice (unsweetened)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Watermelon Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Peach Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Plum / Alocha Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Pineapple Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Mixed Fruit Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sugarcane Juice / Gannay ka Ras": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Nariyal Pani / Coconut Water": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Shezan Mango Juice (packaged)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Barley Water / Jau ka Pani": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Saunf Water (fennel)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Zeera Water (cumin)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Ajwain Water (carom)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Mint Water / Pudina Pani": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Lemon Ginger Drink (unsweetened)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Ginger Water / Adrak Pani": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Mulethi Drink (liquorice)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Mineral / Drinking Water": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Soda Water / Club Soda": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Tukhm-e-Malanga Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Tukhm-e-Rehan / Sabja Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Chia Seed Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Ispaghol Drink (sweetened)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Gond Katira Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Bael Drink (light)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Plain Milk (full cream)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Plain Milk (low fat)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Badam Milk / Badam Doodh": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Pista Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Rose Milk / Rooh Afza Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Mango Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Banana Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Dates Milk / Khajoor Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Chocolate Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Kesar Milk (saffron)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Elaichi Milk (cardamom)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Doodh Soda": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Rabri Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Dry Fruit Milk": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Mango Shake (milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Banana Shake (milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Chocolate Shake (milkshake)": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Milo / Malt Chocolate Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Doodh Patti": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Pakistani Chai (milk tea)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Elaichi Chai": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Adrak Chai (ginger)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Masala Chai": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Karak Chai": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Kashmiri Chai / Pink Tea (sweet)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Noon Chai / Namkeen Pink Tea": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Suleimani Chai": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Green Tea / Sabz Chai": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Qehwa / Kahwa (plain)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Kahwa with Cardamom": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Lemon Green Tea (unsweetened)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Honey Green Tea": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Gurgur Chai / Butter Tea": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Peach Iced Tea (bottled)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Lemon Iced Tea (bottled)": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Thadal / Thandai Sharbat": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sardai / Thandai (milk-based)": {
+      "container": "glass",
+      "weight": "milk"
+    },
+    "Badam Thandai": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Kesar Thandai": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Dry Fruit Thandai": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Falooda": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Kulfi Falooda": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Coca-Cola Classic": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Coca-Cola Zero Sugar": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sprite": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Pepsi": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Pepsi Black / Diet Pepsi": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "7UP": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Mountain Dew": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Pakola Ice Cream Soda": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Gourmet Cola": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Next Cola": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Sting Energy Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Roar Alpha Brew Energy Drink": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Black Coffee / Instant Coffee (no sugar)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Doodh Coffee (milk coffee, sweetened)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Cold Coffee": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Iced Coffee (light)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Cappuccino (unsweetened)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Latte (unsweetened)": {
+      "container": "cup",
+      "weight": "plain"
+    },
+    "Mocha": {
+      "container": "cup",
+      "weight": "sweet"
+    },
+    "Frappe / Frappuccino": {
+      "container": "glass",
+      "weight": "shake"
+    },
+    "Iced Latte (unsweetened)": {
+      "container": "glass",
+      "weight": "plain"
+    },
+    "Iced Mocha": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Freshly Squeezed Grapefruit Juice": {
+      "container": "glass",
+      "weight": "sweet"
+    },
+    "Lemon Banana Cauliflower Smoothie": {
+      "container": "glass",
+      "weight": "smoothie"
+    }
+  },
+  "generic": {
+    "about": "Plain words for a drink. 'defaults': the drink a word means in Pakistan (chai = doodh wali chai). 'which': words with several kinds; the chat asks which one, with a button for each.",
+    "defaults": {
+      "chai": "Pakistani Chai (milk tea)",
+      "milk": "Plain Milk (full cream)",
+      "water": "Mineral / Drinking Water",
+      "coke": "Coca-Cola Classic"
+    },
+    "which": {
+      "juice": {
+        "question": {
+          "roman": "Kaun sa juice tha?",
+          "en": "Which juice was it?"
+        },
+        "options": [
+          {
+            "dishName": "Orange Juice (fresh)",
+            "label": "Orange"
+          },
+          {
+            "dishName": "Kinnow Juice (fresh)",
+            "label": "Kinnow"
+          },
+          {
+            "dishName": "Mango Juice (fresh)",
+            "label": "Mango"
+          },
+          {
+            "dishName": "Apple Juice (unsweetened)",
+            "label": "Apple"
+          },
+          {
+            "dishName": "Pomegranate Juice (fresh)",
+            "label": "Anar"
+          },
+          {
+            "dishName": "Mixed Fruit Juice",
+            "label": "Mixed fruit"
+          }
+        ]
+      },
+      "lassi": {
+        "question": {
+          "roman": "Kaun si lassi thi?",
+          "en": "Which lassi was it?"
+        },
+        "options": [
+          {
+            "dishName": "Sweet Lassi / Meethi Lassi",
+            "label": "Meethi lassi"
+          },
+          {
+            "dishName": "Salted Lassi / Namkeen Lassi",
+            "label": "Namkeen lassi"
+          },
+          {
+            "dishName": "Plain Lassi (unsweetened)",
+            "label": "Saadi lassi"
+          },
+          {
+            "dishName": "Mango Lassi",
+            "label": "Mango lassi"
+          }
+        ]
+      },
+      "cold_drink": {
+        "question": {
+          "roman": "Kaun si cold drink thi?",
+          "en": "Which soft drink was it?"
+        },
+        "options": [
+          {
+            "dishName": "Coca-Cola Classic",
+            "label": "Coke"
+          },
+          {
+            "dishName": "Pepsi",
+            "label": "Pepsi"
+          },
+          {
+            "dishName": "Sprite",
+            "label": "Sprite"
+          },
+          {
+            "dishName": "7UP",
+            "label": "7UP"
+          },
+          {
+            "dishName": "Mountain Dew",
+            "label": "Mountain Dew"
+          }
+        ]
+      },
+      "coffee": {
+        "question": {
+          "roman": "Kaun si coffee thi?",
+          "en": "Which coffee was it?"
+        },
+        "options": [
+          {
+            "dishName": "Doodh Coffee (milk coffee, sweetened)",
+            "label": "Doodh wali coffee"
+          },
+          {
+            "dishName": "Black Coffee / Instant Coffee (no sugar)",
+            "label": "Black coffee"
+          },
+          {
+            "dishName": "Cold Coffee",
+            "label": "Cold coffee"
+          },
+          {
+            "dishName": "Cappuccino (unsweetened)",
+            "label": "Cappuccino"
+          },
+          {
+            "dishName": "Latte (unsweetened)",
+            "label": "Latte"
+          }
+        ]
+      },
+      "shake": {
+        "question": {
+          "roman": "Kaun sa shake tha?",
+          "en": "Which shake was it?"
+        },
+        "options": [
+          {
+            "dishName": "Mango Shake (milkshake)",
+            "label": "Mango shake"
+          },
+          {
+            "dishName": "Banana Shake (milkshake)",
+            "label": "Banana shake"
+          },
+          {
+            "dishName": "Chocolate Shake (milkshake)",
+            "label": "Chocolate shake"
+          }
+        ]
+      }
+    }
+  }
+}

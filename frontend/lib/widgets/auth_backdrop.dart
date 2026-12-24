@@ -224,9 +224,10 @@ class AuthLogo extends StatelessWidget {
         Text.rich(
           TextSpan(
             text: 'Nutri',
+            style: TextStyle(color: AppColors.accentOf(context)),
             children: const [TextSpan(text: 'X', style: TextStyle(color: kSaffron))],
           ),
-          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 0.2, color: AppColors.textPrimaryOf(context)),
+          style: wordmarkStyle(30),
         ),
       ],
     );

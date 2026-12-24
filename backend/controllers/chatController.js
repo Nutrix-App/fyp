@@ -7,6 +7,9 @@ const {
   handleConfirmationResponse,
   handleMealConfirmation,
   confirmChoices,
+  mealChoices,
+  choiceButtons,
+  handleRotiChoice,
 } = require('../services/chatService');
 
 // First user message, condensed, as the thread title.
@@ -116,12 +119,33 @@ const postChat = async (req, res) => {
       reply,
       conversationId: convo._id,
       mealsLogged: Boolean(outcome.mealsLogged),
-      confirm: outcome.clearPending ? null : confirmChoices('meal', pending.language),
+      confirm: outcome.clearPending ? null : mealChoices(pending),
     });
     }
     // A changed request: the old offer is gone, carry on as a new message.
     convo.pendingMeal = null;
     correctsOffer = true;
+  }
+
+  // "Which roti?" waiting: a roti picked (button or typed) finishes the request.
+  if (convo.pendingChoice) {
+    const choice = convo.pendingChoice;
+    const next = await handleRotiChoice({ choice, message });
+    convo.pendingChoice = null;
+    convo.markModified('pendingChoice');
+    if (next) {
+      const reply = plainReply(next.reply);
+      convo.messages.push({ sender: 'user', text: message });
+      convo.messages.push({ sender: 'bot', text: reply });
+      convo.pendingChoice = next.pendingChoice || null;
+      convo.markModified('pendingChoice');
+      convo.pendingMeal = next.pendingMeal || null;
+      await convo.save();
+      let confirm = null;
+      if (next.pendingChoice) confirm = choiceButtons(next.pendingChoice);
+      else if (next.pendingMeal) confirm = mealChoices(next.pendingMeal);
+      return res.status(200).json({ reply, conversationId: convo._id, mealsLogged: false, confirm });
+    }
   }
 
   const history = convo.messages.map((m) => ({ sender: m.sender, text: m.text }));
@@ -146,10 +170,13 @@ const postChat = async (req, res) => {
   convo.messages.push({ sender: 'bot', text: reply });
   convo.pendingConfirmation = result.pendingUpdate || null;
   convo.pendingMeal = result.pendingMeal || null;
+  convo.pendingChoice = result.pendingChoice || null;
+  convo.markModified('pendingChoice');
   await convo.save();
 
   let confirm = null;
-  if (result.pendingMeal) confirm = confirmChoices('meal', result.pendingMeal.language);
+  if (result.pendingChoice) confirm = choiceButtons(result.pendingChoice);
+  else if (result.pendingMeal) confirm = mealChoices(result.pendingMeal);
   else if (result.pendingUpdate) confirm = confirmChoices('profile', result.pendingUpdate.language);
   res.status(200).json({ reply, conversationId: convo._id, mealsLogged: Boolean(result.mealsLogged), confirm });
 };

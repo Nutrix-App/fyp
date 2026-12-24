@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/brand_motion.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/loading_button_child.dart';
 
@@ -151,11 +152,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
                     ),
                     const Expanded(
-                      child: Text(
-                        'NutriX',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.logo,
-                      ),
+                      child: Center(child: NutrixWordmark()),
                     ),
                     const SizedBox(width: 48),
                   ],

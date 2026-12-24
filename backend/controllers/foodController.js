@@ -1,6 +1,8 @@
 const ManualFood = require('../models/ManualFood');
 const { searchManualFoods, categorizedFoods, foodsInCategory } = require('../utils/foodSearch');
 const { DISPLAY_ORDER, nameOf } = require('../utils/foodCategories');
+const { piecesFor } = require('../utils/breadPieces');
+const { servingsFor } = require('../utils/drinkServings');
 
 const MAX_RESULTS = 30;
 
@@ -17,6 +19,10 @@ const toResponse = (food) => ({
   nutrixKey: food.nutrixKey ?? null,
   source: food.matchedDataset ?? null,
   matchType: food.matchType ?? null,
+  // A bread counted by piece: grams of one small / medium / large piece
+  // ({ group, word, small, medium, large }), or null.
+  pieces: piecesFor(food),
+  servings: servingsFor(food),
 });
 
 // @route GET /api/foods/search?q=&category=

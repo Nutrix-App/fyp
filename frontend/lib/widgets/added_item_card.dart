@@ -13,6 +13,10 @@ import 'portion_question.dart';
 /// - A photo dish (one of the 46) asks the same portion question as the
 ///   photo path (pieces / katori-or-plate / chamach), so the same answer
 ///   gives the same grams and calories.
+/// - A bread (roti, naan, paratha, puri, bread slice) is counted: how many
+///   and Small / Medium / Large (grams = count x one piece of that size).
+/// - A drink (chai, lassi, juice...) is counted by cup or glass, Small /
+///   Medium / Large (125 / 250 / 375 ml).
 /// - Any other food takes grams: a field plus quick chips (50-250 g).
 ///
 /// State lives in the [ManualLogLine]; this widget reports edits back.
@@ -22,6 +26,7 @@ class AddedItemCard extends StatefulWidget {
     required this.line,
     required this.onAnswerChanged,
     required this.onGramsChanged,
+    required this.onPiecesChanged,
     required this.onRemove,
   });
 
@@ -32,6 +37,9 @@ class AddedItemCard extends StatefulWidget {
 
   /// Plain food: grams changed (typed, or a quick chip).
   final ValueChanged<double> onGramsChanged;
+
+  /// Bread or drink: count or size changed.
+  final void Function(int count, String size) onPiecesChanged;
 
   final VoidCallback onRemove;
 
@@ -131,10 +139,99 @@ class _AddedItemCardState extends State<AddedItemCard> {
                 },
               ),
             )
+          else if (line.countsPieces)
+            _countEditor(
+              context,
+              line,
+              question: 'Kitni ${line.food.pieces!.word == 'slice' ? 'slices' : line.food.pieces!.word}?',
+              sizeLabel: (size) => '${_capitalize(size)} · ${_format(line.food.pieces!.gramsFor(size))} g',
+              summary: '${line.piecesLabel} ≈ ${_format(line.grams)} g',
+            )
+          else if (line.countsServings)
+            _countEditor(
+              context,
+              line,
+              question: line.food.servings!.container == 'cup' ? 'Kitne cup?' : 'Kitne glass?',
+              sizeLabel: (size) => '${_capitalize(size)} · ${kDrinkSizesMl[size]} ml',
+              summary: '${line.servingsLabel} (${_format(line.grams)} g)',
+            )
           else
             _gramsEditor(context, line),
         ],
       ),
+    );
+  }
+
+  /// Bread or drink: how many (stepper) and Small / Medium / Large.
+  Widget _countEditor(
+    BuildContext context,
+    ManualLogLine line, {
+    required String question,
+    required String Function(String size) sizeLabel,
+    required String summary,
+  }) {
+    final count = line.pieceCount;
+    final labelStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textPrimaryOf(context),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(question, style: labelStyle)),
+            _StepButton(
+              key: const ValueKey('pieces-minus'),
+              icon: Icons.remove_rounded,
+              tooltip: 'One less',
+              onTap: count > 1 ? () => widget.onPiecesChanged(count - 1, line.pieceSize) : null,
+            ),
+            SizedBox(
+              width: 40,
+              child: Text(
+                '$count',
+                key: const ValueKey('pieces-count'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
+            ),
+            _StepButton(
+              key: const ValueKey('pieces-plus'),
+              icon: Icons.add_rounded,
+              tooltip: 'One more',
+              onTap: count < kMaxPieces ? () => widget.onPiecesChanged(count + 1, line.pieceSize) : null,
+            ),
+            const SizedBox(width: 6),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text('Size', style: labelStyle),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final size in kPieceSizes)
+              MealTypeChip(
+                key: ValueKey('piece-size-$size'),
+                label: sizeLabel(size),
+                selected: line.pieceSize == size,
+                onTap: () => widget.onPiecesChanged(count, size),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          summary,
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+        ),
+      ],
     );
   }
 
@@ -194,3 +291,41 @@ class _AddedItemCardState extends State<AddedItemCard> {
 
 String _format(double value) =>
     value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+
+String _capitalize(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+/// Most pieces of a bread on one line.
+const int kMaxPieces = 20;
+
+class _StepButton extends StatelessWidget {
+  const _StepButton({super.key, required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: enabled ? AppColors.accentOf(context).withValues(alpha: 0.12) : AppColors.borderOf(context),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(
+              icon,
+              size: 18,
+              color: enabled ? AppColors.accentOf(context) : AppColors.textMutedOf(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

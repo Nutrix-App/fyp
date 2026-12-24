@@ -178,7 +178,8 @@ class MealService {
   /// Saves one manually entered food ([line]) as a meal log
   /// (`entryMethod: manual`, with its food-list id). A photo dish also
   /// sends its portion type and the user's answer; there is no photo
-  /// suggestion, so no `suggestedPortion`. Used by Manual Log and by
+  /// suggestion, so no `suggestedPortion`. A bread sends its count and size
+  /// (`{unit: piece, amount, grams, size}`). Used by Manual Log and by
   /// Confirm & Log's manually added extras.
   Future<MealLogEntry> logManualLine({
     required String token,
@@ -186,7 +187,6 @@ class MealService {
     required String mealType,
   }) {
     final n = line.nutrition;
-    final answer = line.answer;
     return logMeal(
       token: token,
       dishName: line.food.logName,
@@ -198,8 +198,8 @@ class MealService {
       mealType: mealType,
       entryMethod: 'manual',
       foodId: line.food.id,
-      portionType: answer == null ? null : line.food.photoDish!.portionType,
-      confirmedPortion: answer?.toLogJson(line.grams),
+      portionType: line.logPortionType,
+      confirmedPortion: line.logConfirmedPortion,
     );
   }
 

@@ -930,6 +930,10 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                               line.portionTouched = true;
                             }),
                             onGramsChanged: (g) => setState(() => line.grams = g),
+                            onPiecesChanged: (count, size) => setState(() {
+                              line.pieceCount = count;
+                              line.pieceSize = size;
+                            }),
                             onRemove: () => setState(() => _manualExtras.remove(line)),
                           ),
                           const SizedBox(height: 8),

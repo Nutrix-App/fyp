@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+
 /// Brand pieces shared by the splash and onboarding screens (the approved
 /// "NutriX splash and onboarding redesign"): the leaf mark, a dashed scan
 /// ring, and the saffron accent.
@@ -11,6 +13,48 @@ const Color kBrandGreen = Color(0xFF12805C);
 /// Whether looping motion should run. Off when the phone asks for reduced
 /// motion: everything then sits in its finished place.
 bool motionAllowed(BuildContext context) => !MediaQuery.disableAnimationsOf(context);
+
+/// The NutriX logo used on every screen (approved Option B, 2026-12-25):
+/// the leaf, then "Nutri" in the brand green and a saffron "X", Roboto 900.
+/// Only the size changes from screen to screen.
+class NutrixWordmark extends StatelessWidget {
+  const NutrixWordmark({super.key, this.size = 24, this.leaf = true});
+
+  /// Font size of the word; the leaf is drawn a little larger.
+  final double size;
+  final bool leaf;
+
+  @override
+  Widget build(BuildContext context) {
+    final word = Text.rich(
+      TextSpan(
+        text: 'Nutri',
+        style: TextStyle(color: AppColors.accentOf(context)),
+        children: const [TextSpan(text: 'X', style: TextStyle(color: kSaffron))],
+      ),
+      maxLines: 1,
+      style: wordmarkStyle(size),
+    );
+    if (!leaf) return word;
+    return Row(
+      key: const Key('nutrix-wordmark'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(child: LeafMark(size: size * 1.25)),
+        SizedBox(width: size * 0.25),
+        Flexible(child: word),
+      ],
+    );
+  }
+}
+
+/// The wordmark's text style: Roboto 900, a little tighter when large.
+TextStyle wordmarkStyle(double size) => TextStyle(
+  fontSize: size,
+  fontWeight: FontWeight.w900,
+  letterSpacing: size >= 40 ? -1 : -0.5,
+  height: 1.1,
+);
 
 /// The NutriX leaf mark: a green leaf with a white vein and a saffron dot.
 class LeafMark extends StatelessWidget {

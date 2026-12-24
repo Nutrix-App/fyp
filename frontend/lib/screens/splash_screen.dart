@@ -236,7 +236,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                                   ],
                                 ),
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w900, letterSpacing: -1),
+                                style: wordmarkStyle(46),
                               ),
                             ),
                             const SizedBox(height: 6),

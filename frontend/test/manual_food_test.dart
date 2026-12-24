@@ -158,4 +158,90 @@ void main() {
     expect(totals.calories, 485.9);
     expect(manualTotals(const []).calories, 0);
   });
+
+  group('bread is counted by piece', () {
+    final roti = ManualFood.fromJson({
+      'id': 'r1',
+      'dishName': 'Chapati/Roti',
+      'urduName': 'Roti',
+      'calories': 202.4,
+      'carbs': 40,
+      'protein': 6,
+      'fats': 2,
+      'nutrixKey': null,
+      'pieces': {'group': 'roti', 'word': 'roti', 'small': 27, 'medium': 40, 'large': 52},
+    });
+
+    test('pieces come from the search JSON and survive toJson', () {
+      expect(roti.pieces!.word, 'roti');
+      expect(roti.pieces!.gramsFor('large'), 52);
+      final again = ManualFood.fromJson(roti.toJson());
+      expect(again.pieces!.small, 27);
+    });
+
+    test('a plain food has no pieces', () {
+      final lassi = ManualFood.fromJson({
+        'dishName': 'Sweet Lassi',
+        'urduName': 'Meethi Lassi',
+        'calories': 65,
+        'carbs': 10,
+        'protein': 2,
+        'fats': 1,
+      });
+      expect(lassi.pieces, isNull);
+      expect(lassi.toJson().containsKey('pieces'), isFalse);
+      final line = ManualLogLine(lassi);
+      expect(line.countsPieces, isFalse);
+      expect(line.logPortionType, isNull);
+      expect(line.logConfirmedPortion, isNull);
+    });
+
+    test('grams = count x one piece of the size; log JSON keeps both', () {
+      final line = ManualLogLine(roti);
+      expect(line.countsPieces, isTrue);
+      expect(line.grams, 40); // 1 medium
+      line
+        ..pieceCount = 3
+        ..pieceSize = 'small';
+      expect(line.grams, 81);
+      expect(line.nutrition.calories, 163.9);
+      expect(line.piecesLabel, '3 small roti');
+      expect(line.logPortionType, 'pieces');
+      expect(line.logConfirmedPortion, {'unit': 'piece', 'amount': 3, 'grams': 81, 'size': 'small'});
+    });
+  });
+
+  group('a drink is counted by cup or glass', () {
+    final lassi = ManualFood.fromJson({
+      'id': 'l1',
+      'dishName': 'Sweet Lassi / Meethi Lassi',
+      'urduName': 'Meethi Lassi',
+      'calories': 65,
+      'carbs': 10.5,
+      'protein': 2.4,
+      'fats': 1.6,
+      'servings': {'container': 'glass', 'gramsPerMl': 1.0313, 'small': 129, 'medium': 258, 'large': 387},
+    });
+
+    test('servings come from the search JSON and survive toJson', () {
+      expect(lassi.servings!.container, 'glass');
+      expect(ManualFood.fromJson(lassi.toJson()).servings!.large, 387);
+    });
+
+    test('grams = glasses x one glass of the size; log JSON keeps both', () {
+      final line = ManualLogLine(lassi);
+      expect(line.countsServings, isTrue);
+      expect(line.countsPieces, isFalse);
+      expect(line.grams, 258);
+      expect(line.servingsLabel, '1 medium glass ≈ 250 ml');
+      line
+        ..pieceCount = 2
+        ..pieceSize = 'large';
+      expect(line.grams, 774);
+      expect(line.nutrition.calories, 503.1);
+      expect(line.servingsLabel, '2 large glasses ≈ 750 ml');
+      expect(line.logPortionType, 'drink');
+      expect(line.logConfirmedPortion, {'unit': 'glass', 'amount': 2, 'grams': 774, 'size': 'large'});
+    });
+  });
 }

@@ -40,7 +40,8 @@ const pendingConfirmationSchema = new mongoose.Schema(
 // services/mealLogChat.js).
 const pendingMealSchema = new mongoose.Schema(
   {
-    mealType: { type: String, enum: ['breakfast', 'lunch', 'dinner', 'snack'], required: true },
+    // Null until the user picks the meal (the chat asks when they didn't say).
+    mealType: { type: String, enum: ['breakfast', 'lunch', 'dinner', 'snack', null], default: null },
     language: { type: String, enum: ['en', 'roman'], default: 'roman' },
     items: { type: [mongoose.Schema.Types.Mixed], required: true },
   },
@@ -57,6 +58,9 @@ const chatConversationSchema = new mongoose.Schema(
     messages: { type: [chatMessageSchema], default: [] },
     pendingConfirmation: { type: pendingConfirmationSchema, default: null },
     pendingMeal: { type: pendingMealSchema, default: null },
+    // "Which roti?" waiting for an answer: the rest of the request, kept so
+    // the picked roti finishes it (services/mealLogChat.js, chooseRoti).
+    pendingChoice: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { timestamps: true } // createdAt / updatedAt
 );

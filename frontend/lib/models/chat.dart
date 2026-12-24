@@ -4,19 +4,27 @@ enum ChatRole { user, bot }
 
 ChatRole chatRoleFromString(String? s) => s == 'user' ? ChatRole.user : ChatRole.bot;
 
-/// The two answers NutriBot offers as buttons when a question waits for
-/// yes/no (adding a meal, changing a profile value).
+/// The answers NutriBot offers as buttons under a question: yes / no
+/// (adding a meal, changing a profile value), or one button per meal when
+/// it asks which meal to add the food to ([options], plus [no]).
 class ChatConfirmChoices {
-  const ChatConfirmChoices({required this.yes, required this.no});
+  const ChatConfirmChoices({this.yes, required this.no, this.options = const []});
 
-  final String yes; // e.g. "Haan, add karo"
+  final String? yes; // e.g. "Haan, add karo"; null when [options] are shown
   final String no; // e.g. "Nahi"
+  final List<String> options; // e.g. Breakfast, Lunch, Dinner, Snack
 
   static ChatConfirmChoices? fromJson(Object? json) {
     if (json is! Map) return null;
     final yes = json['yes'];
     final no = json['no'];
-    if (yes is! String || no is! String || yes.isEmpty || no.isEmpty) return null;
+    final rawOptions = json['options'];
+    final options = rawOptions is List
+        ? rawOptions.whereType<String>().where((o) => o.isNotEmpty).toList()
+        : const <String>[];
+    if (no is! String || no.isEmpty) return null;
+    if (options.isNotEmpty) return ChatConfirmChoices(no: no, options: options);
+    if (yes is! String || yes.isEmpty) return null;
     return ChatConfirmChoices(yes: yes, no: no);
   }
 }

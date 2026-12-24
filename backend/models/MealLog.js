@@ -4,9 +4,12 @@ const mongoose = require('mongoose');
 // `unit`, and the grams it came to.
 const portionAnswerSchema = new mongoose.Schema(
   {
-    unit: { type: String, enum: ['piece', 'katori', 'plate', 'chamach'], required: true },
+    unit: { type: String, enum: ['piece', 'katori', 'plate', 'chamach', 'cup', 'glass'], required: true },
     amount: { type: Number, required: true, min: 0 },
     grams: { type: Number, required: true, min: 0 },
+    // Bread counted by piece (roti, naan, paratha...): the size of one piece.
+    // Drink by cup or glass: the size of the cup or glass.
+    size: { type: String, enum: ['small', 'medium', 'large'] },
   },
   { _id: false }
 );
@@ -64,7 +67,7 @@ const mealLogSchema = new mongoose.Schema(
     // chamach): what the photo suggested and what the user confirmed — kept
     // so the FYP report can compare them. Optional: meals logged before
     // this existed (and manual / barcode logs) don't have them.
-    portionType: { type: String, enum: ['pieces', 'katori', 'chamach'] },
+    portionType: { type: String, enum: ['pieces', 'katori', 'chamach', 'drink'] },
     suggestedPortion: { type: portionAnswerSchema },
     confirmedPortion: { type: portionAnswerSchema },
 

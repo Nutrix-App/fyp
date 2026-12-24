@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nutrix/models/chat.dart';
 import 'package:nutrix/navigation/chat_overlay_closer.dart';
 import 'package:nutrix/providers/chat_provider.dart';
 import 'package:nutrix/services/voice_input.dart';
@@ -441,6 +442,55 @@ void main() {
     expect(sent, ['lunch mein 2 gulab jamun add karo', 'Haan, add karo']);
     // The question has been answered: no buttons left.
     expect(find.byKey(const Key('chat-confirm-yes')), findsNothing);
+  });
+
+  testWidgets('asked which meal: a button for each meal and "Nahi"; tapping one sends it', (tester) async {
+    final sent = <String>[];
+    final provider = ChatProvider(
+      service: fakeChatService(
+        reply: 'Yeh kis meal mein add karoon?\n• 2 pieces Gulab Jamun (90 g), 288 kcal',
+        confirm: {
+          'options': ['Breakfast', 'Lunch', 'Dinner', 'Snack'],
+          'no': 'Nahi',
+        },
+        sent: sent,
+      ),
+      tokenStorage: FakeTokenStorage()..savedToken = 't',
+    );
+    await tester.pumpWidget(wrap(provider));
+    await tester.tap(find.text('Open chat'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '2 gulab jamun log kar do');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+
+    for (final meal in ['Breakfast', 'Lunch', 'Dinner', 'Snack']) {
+      expect(find.byKey(Key('chat-option-$meal')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('chat-confirm-no')), findsOneWidget);
+    expect(find.byKey(const Key('chat-confirm-yes')), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const Key('chat-option-Dinner')));
+    await tester.tap(find.byKey(const Key('chat-option-Dinner')));
+    await tester.pumpAndSettle();
+
+    expect(sent, ['2 gulab jamun log kar do', 'Dinner']);
+    expect(find.byKey(const Key('chat-option-Dinner')), findsNothing);
+  });
+
+  test('confirm JSON: meal options, yes/no, and broken shapes', () {
+    final meals = ChatConfirmChoices.fromJson({
+      'options': ['Breakfast', 'Lunch'],
+      'no': 'No',
+    })!;
+    expect(meals.options, ['Breakfast', 'Lunch']);
+    expect(meals.yes, isNull);
+    final yesNo = ChatConfirmChoices.fromJson({'yes': 'Yes, add it', 'no': 'No'})!;
+    expect(yesNo.options, isEmpty);
+    expect(yesNo.yes, 'Yes, add it');
+    expect(ChatConfirmChoices.fromJson({'no': 'No'}), isNull);
+    expect(ChatConfirmChoices.fromJson({'options': [], 'yes': 'Y'}), isNull);
   });
 }
 

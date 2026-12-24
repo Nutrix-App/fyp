@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/onboarding_page.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/brand_motion.dart';
 import '../widgets/dots_indicator.dart';
 import '../widgets/onboarding_animations.dart';
 import 'signup_screen.dart';
@@ -82,7 +83,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Flexible(
-                    child: Text('NutriX', style: AppTextStyles.logo, overflow: TextOverflow.ellipsis),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: NutrixWordmark(),
+                    ),
                   ),
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 200),

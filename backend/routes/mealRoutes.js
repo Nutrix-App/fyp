@@ -16,13 +16,13 @@ const { analyzeLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 
 // Optional {unit, amount, grams} portion answers on POST /api/meals.
-const PORTION_UNITS = ['piece', 'katori', 'plate', 'chamach'];
+const PORTION_UNITS = ['piece', 'katori', 'plate', 'chamach', 'cup', 'glass'];
 const portionAnswerValidators = (field) => [
   body(field).optional().isObject().withMessage(`${field} must be an object`),
   body(`${field}.unit`)
     .if(body(field).exists())
     .isIn(PORTION_UNITS)
-    .withMessage(`${field}.unit must be piece, katori, plate, or chamach`),
+    .withMessage(`${field}.unit must be piece, katori, plate, chamach, cup, or glass`),
   body(`${field}.amount`)
     .if(body(field).exists())
     .isFloat({ gt: 0 })
@@ -31,6 +31,10 @@ const portionAnswerValidators = (field) => [
     .if(body(field).exists())
     .isFloat({ min: 0 })
     .withMessage(`${field}.grams must be a number`),
+  body(`${field}.size`)
+    .optional({ values: 'null' })
+    .isIn(['small', 'medium', 'large'])
+    .withMessage(`${field}.size must be small, medium, or large`),
 ];
 
 // Registered before '/' — a distinct static path, but kept alongside
@@ -73,8 +77,8 @@ router.post(
     body('isManuallyAdjusted').optional().isBoolean(),
     body('portionType')
       .optional()
-      .isIn(['pieces', 'katori', 'chamach'])
-      .withMessage('portionType must be pieces, katori, or chamach'),
+      .isIn(['pieces', 'katori', 'chamach', 'drink'])
+      .withMessage('portionType must be pieces, katori, chamach, or drink'),
     ...portionAnswerValidators('suggestedPortion'),
     ...portionAnswerValidators('confirmedPortion'),
   ],

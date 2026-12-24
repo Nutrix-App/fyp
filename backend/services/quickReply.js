@@ -155,7 +155,15 @@ const UNIT_TOKEN = [
   ['katori', /^(katori|katoriyan|katoree|katory|bowls?)$/],
   ['plate', /^(plates?|plait|plet)$/],
   ['chamach', /^(chamach|chamche|chamchay|chamcha|spoons?|tablespoons?|teaspoons?|tbsp|tsp)$/],
+  ['cup', /^(cups?|kap|cupp)$/],
+  ['glass', /^(glass|glasses|glas|gilas|gilaas|galas)$/],
+  ['ml', /^(ml|mls|millilit(?:er|re)s?)$/],
+  ['l', /^(l|ltr|lit(?:er|re)s?)$/],
 ];
+
+// "1 bara glass", "2 chhoti roti": a size word before the unit or the food
+// (groundItems reads the size from the message itself).
+const SIZE_WORD = /^(small|medium|large|big|chhota|chota|chhoti|choti|chhote|chote|bara|bada|bari|badi|baray|bare|darmiyana|darmiyani|regular|normal)$/;
 const unitOf = (word) => {
   const hit = UNIT_TOKEN.find(([, re]) => re.test(word));
   return hit ? hit[0] : null;
@@ -202,6 +210,7 @@ const leadingAmount = (words) => {
     quantity = WORD_NUMBER.get(words[0]);
     i = 1;
   }
+  if (words[i] !== undefined && SIZE_WORD.test(words[i])) i += 1;
   if (!unit && words[i] !== undefined && unitOf(words[i])) {
     unit = unitOf(words[i]);
     i += 1;
@@ -245,8 +254,8 @@ const parseMealMessage = (message) => {
     if (!quantity && !unit) ({ quantity, unit, rest } = trailingAmount(words));
     const name = trimFiller(rest).join(' ');
     if (!name || !/[a-z]/.test(name) || name.split(' ').length > 5) return null;
-    if (unit === 'kg') {
-      unit = 'g';
+    if (unit === 'kg' || unit === 'l') {
+      unit = unit === 'kg' ? 'g' : 'ml';
       quantity = quantity ? quantity * 1000 : null;
     }
     items.push({ name, quantity, unit });

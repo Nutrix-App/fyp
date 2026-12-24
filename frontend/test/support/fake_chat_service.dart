@@ -15,7 +15,7 @@ ChatService fakeChatService({
   List<Map<String, dynamic>> conversations = const [],
   Map<String, Map<String, dynamic>> conversationDetails = const {},
   Duration delay = Duration.zero,
-  Map<String, String>? confirm,
+  Map<String, Object>? confirm,
   List<String>? sent,
 }) {
   var counter = 0;

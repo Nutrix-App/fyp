@@ -551,8 +551,9 @@ String _thousands(int n) {
   return out.toString();
 }
 
-/// One search result: Roman Urdu name, English name, kcal per 100 g, and a
-/// "Photo dish" badge for the 46 dishes that get the portion question.
+/// One search result: Roman Urdu name, English name, kcal per 100 g (per
+/// glass, cup or roti for a drink or bread), and a "Photo dish" badge for the
+/// 46 dishes that get the portion question.
 class FoodResultTile extends StatelessWidget {
   const FoodResultTile({super.key, required this.food, required this.onTap});
 
@@ -597,7 +598,7 @@ class FoodResultTile extends StatelessWidget {
                     ),
                   const SizedBox(height: 3),
                   Text(
-                    '${_kcal(food.calories)} kcal / 100 g',
+                    _kcalLine(food),
                     style: TextStyle(fontSize: 11.5, color: AppColors.textMutedOf(context)),
                   ),
                 ],
@@ -635,6 +636,16 @@ class FoodResultTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "65 kcal / 100 g"; a drink or bread by its medium glass, cup or piece
+/// ("168 kcal / glass", "81 kcal / roti").
+String _kcalLine(ManualFood food) {
+  final servings = food.servings;
+  if (servings != null) return '${(food.calories * servings.medium / 100).round()} kcal / ${servings.container}';
+  final pieces = food.pieces;
+  if (pieces != null) return '${(food.calories * pieces.medium / 100).round()} kcal / ${pieces.word}';
+  return '${_kcal(food.calories)} kcal / 100 g';
 }
 
 String _kcal(double value) =>

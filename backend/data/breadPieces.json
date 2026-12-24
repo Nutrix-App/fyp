@@ -1,0 +1,67 @@
+{
+  "about": "Grams of one piece of bread, by size, for counting (1, 2, 3 roti). The food list (final_consolidated_dataset.xlsx) has only per-100 g values. Sizes: USDA FoodData Central. Where USDA gives one size, small = 0.5x and large = 1.5x of it (the 50/100/150% portion scheme used elsewhere in NutriX). The app gets them from GET /api/foods/search (the 'pieces' field of each bread).",
+  "groups": {
+    "roti": {
+      "word": "roti",
+      "sizes": { "small": 27, "medium": 40, "large": 52 },
+      "source": "USDA FNDDS 2021-2023, FDC 2707713 'Bread, chappatti or roti': small (6 in) 27 g, medium (7 in) 40 g, large (8 in) 52 g"
+    },
+    "naan": {
+      "word": "naan",
+      "sizes": { "small": 53, "medium": 106, "large": 159 },
+      "source": "USDA SR Legacy, FDC 174077 'Bread, naan, whole wheat': 1 piece = 106 g; small/large 0.5x/1.5x"
+    },
+    "paratha": {
+      "word": "paratha",
+      "sizes": { "small": 40, "medium": 79, "large": 119 },
+      "source": "USDA SR Legacy, FDC 174076 'Bread, paratha, whole wheat': 1 piece = 79 g; small/large 0.5x/1.5x"
+    },
+    "puri": {
+      "word": "puri",
+      "sizes": { "small": 18, "medium": 36, "large": 54 },
+      "source": "USDA FNDDS 2021-2023, FDC 2707714 'Bread, puri': 1 puri (about 4.8 in) = 36 g; small/large 0.5x/1.5x"
+    },
+    "bread": {
+      "word": "slice",
+      "sizes": { "small": 24, "medium": 28, "large": 43 },
+      "source": "USDA FNDDS 2021-2023, FDC 2707598 'Bread, white': thin slice 24 g, regular slice 28 g, thick slice 43 g"
+    }
+  },
+  "foods": {
+    "Chapati/Roti": "roti",
+    "Makki ki roti": "roti",
+    "Missi Roti": "roti",
+    "Soya roti": "roti",
+    "Paushtik roti": "roti",
+    "Naan": "naan",
+    "Roghni Naan": "naan",
+    "Sheermal": "naan",
+    "Taftan": "naan",
+    "Kulcha": "naan",
+    "Plain parantha/paratha": "paratha",
+    "Tandoori parantha/paratha": "paratha",
+    "Potato parantha/paratha (Aloo ka parantha/paratha)": "paratha",
+    "Besan and spinach parantha/paratha (Besan aur palak ka parantha/paratha)": "paratha",
+    "Dal parantha/paratha": "paratha",
+    "Cauliflower parantha/paratha (Phoolgobhi ka parantha/paratha)": "paratha",
+    "Keema parantha/paratha": "paratha",
+    "Pea parantha/paratha (Matar ka parantha/paratha)": "paratha",
+    "Methi parantha/paratha": "paratha",
+    "Radish parantha/paratha (Mooli ka parantha/paratha)": "paratha",
+    "Paneer parantha/paratha": "paratha",
+    "Onion-green chilli parantha/paratha (Pyaaz aur hari mirch ka parantha/paratha)": "paratha",
+    "Sprouted moong parantha/paratha": "paratha",
+    "Halwa Puri (Puri)": "puri",
+    "Artisanal Toasted Bread": "bread"
+  },
+  "whichRoti": {
+    "about": "When the user says only 'roti' or 'chapati', NutriBot asks which one, with a button for each.",
+    "options": [
+      { "dishName": "Chapati/Roti", "label": "Gandum ki roti" },
+      { "dishName": "Makki ki roti", "label": "Makki ki roti" },
+      { "dishName": "Missi Roti", "label": "Missi roti" },
+      { "dishName": "Soya roti", "label": "Soya roti" },
+      { "dishName": "Paushtik roti", "label": "Paushtik roti" }
+    ]
+  }
+}

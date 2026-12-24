@@ -26,6 +26,7 @@ import '../utils/birthday.dart';
 import '../utils/health_metrics.dart';
 import '../utils/monthly_plan.dart';
 import '../utils/units.dart';
+import '../widgets/brand_motion.dart';
 import '../widgets/theme_ink_transition.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
@@ -366,7 +367,7 @@ class ProfileScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('NutriX', style: AppTextStyles.logo),
+                  const NutrixWordmark(),
                   InitialsAvatar(name: profile.name, photoBytes: provider.photoBytes),
                 ],
               ),

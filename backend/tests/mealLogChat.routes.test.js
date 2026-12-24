@@ -9,7 +9,6 @@ const MealLog = require('../models/MealLog');
 const ManualFood = require('../models/ManualFood');
 const geminiClient = require('../services/geminiClient');
 const generateToken = require('../utils/generateToken');
-const { mealTypeForNow } = require('../services/mealLogChat');
 
 beforeAll(async () => connect());
 afterEach(async () => clearDatabase());
@@ -97,8 +96,10 @@ test('"nahi" saves nothing, and an unclear reply asks again', async () => {
   const offer = await say('add 100 grams daal');
   const again = await say('hmm', offer.body.conversationId);
   expect(again.body.reply).toContain('Daal');
-  expect(offer.body.confirm).toEqual({ yes: 'Yes, add it', no: 'No' }); // asked in English
-  expect(again.body.confirm).toEqual({ yes: 'Yes, add it', no: 'No' }); // still waiting
+  // No meal was named, so it asks which one, with a button for each meal.
+  const ask = { options: ['Breakfast', 'Lunch', 'Dinner', 'Snack'], no: 'No' };
+  expect(offer.body.confirm).toEqual(ask); // asked in English
+  expect(again.body.confirm).toEqual(ask); // still waiting
 
   await say('nahi', offer.body.conversationId);
   await say('yes', offer.body.conversationId).then(() => {});
@@ -116,13 +117,6 @@ test('asks for a missing amount or unknown food instead of guessing', async () =
   expect(await MealLog.countDocuments()).toBe(0);
 });
 
-test('meal type follows the Pakistani time of day when none is said', () => {
-  expect(mealTypeForNow(new Date('2026-12-16T03:00:00Z'))).toBe('breakfast'); // 08:00 PKT
-  expect(mealTypeForNow(new Date('2026-12-16T08:00:00Z'))).toBe('lunch');
-  expect(mealTypeForNow(new Date('2026-12-16T13:00:00Z'))).toBe('dinner');
-  expect(mealTypeForNow(new Date('2026-12-16T19:00:00Z'))).toBe('snack');
-});
-
 test('"chicken biryani" finds the listed "Biryani"', async () => {
   await ManualFood.create(food('Biryani', 'Biryani', { nutrixKey: 'biryani' }));
   understands([{ name: 'chicken biryani', quantity: 1, unit: 'plate' }]);
@@ -133,17 +127,77 @@ test('"chicken biryani" finds the listed "Biryani"', async () => {
 test('"nahi, 3 gulab jamun karo" does not save the old offer; a new one is made', async () => {
   understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
   const offer = await say('add 2 gulab jamun to lunch');
+  // Gemini guesses dinner, but only the amount was changed: the offer's lunch stays.
   understands([{ name: 'gulab jamun', quantity: 3, unit: null }], 'dinner');
   const second = await say('nahi, 3 gulab jamun karo', offer.body.conversationId);
 
-  expect(second.body.reply).toContain('Dinner');
+  expect(second.body.reply).toMatch(/^Lunch mein yeh add kar doon\?/);
   expect(second.body.reply).toContain('3 pieces');
   expect(await MealLog.countDocuments()).toBe(0);
 
   await say('haan', offer.body.conversationId);
   const logs = await MealLog.find().lean();
   expect(logs).toHaveLength(1);
-  expect(logs[0]).toMatchObject({ mealType: 'dinner', estimatedGrams: 135 });
+  expect(logs[0]).toMatchObject({ mealType: 'lunch', estimatedGrams: 135 });
+});
+
+describe('asks which meal when none is named', () => {
+  const MEAL_BUTTONS = { options: ['Breakfast', 'Lunch', 'Dinner', 'Snack'], no: 'Nahi' };
+
+  test('"2 gulab jamun log kar do" asks, with a button for each meal, even if Gemini guesses one', async () => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], 'snack');
+    const res = await say('2 gulab jamun log kar do');
+    expect(res.body.reply).toMatch(/^Yeh kis meal mein add karoon\?\n• 2 pieces Gulab Jamun/);
+    expect(res.body.reply).not.toMatch(/snack/i);
+    expect(res.body.confirm).toEqual(MEAL_BUTTONS);
+    expect(await MealLog.countDocuments()).toBe(0);
+  });
+
+  test.each([
+    ['Breakfast', 'breakfast'],
+    ['Lunch', 'lunch'],
+    ['Dinner', 'dinner'],
+    ['Snack', 'snack'],
+    ['raat ke khane mein', 'dinner'],
+  ])('answering "%s" saves it to %s', async (answer, meal) => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], null);
+    const ask = await say('2 gulab jamun log kar do');
+    const done = await say(answer, ask.body.conversationId);
+    expect(done.body.mealsLogged).toBe(true);
+    expect(done.body.confirm).toBeNull();
+    expect(done.body.reply).toContain(`aap ke ${meal} mein add kar diya`);
+    const logs = await MealLog.find().lean();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ mealType: meal, confirmedPortion: { unit: 'piece', amount: 2 } });
+  });
+
+  test('"Nahi" saves nothing; anything else asks again', async () => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], null);
+    const ask = await say('2 gulab jamun log kar do');
+    const again = await say('hmm', ask.body.conversationId);
+    expect(again.body.reply).toMatch(/^Yeh kis meal mein add karoon\?/);
+    expect(again.body.confirm).toEqual(MEAL_BUTTONS);
+    const no = await say('Nahi', ask.body.conversationId);
+    expect(no.body.reply).toBe('Theek hai, kuch add nahi kiya.');
+    expect(await MealLog.countDocuments()).toBe(0);
+  });
+
+  test('the meal of an earlier, finished request is not reused', async () => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], 'lunch');
+    const first = await say('lunch mein 2 gulab jamun add karo');
+    await say('haan', first.body.conversationId);
+
+    understands([{ name: 'gulab jamun', quantity: 1, unit: null }], 'lunch');
+    const second = await say('1 gulab jamun add karo', first.body.conversationId);
+    expect(second.body.reply).toMatch(/^Yeh kis meal mein add karoon\?/);
+  });
+
+  test('English asks in English', async () => {
+    understands([{ name: 'gulab jamun', quantity: 2, unit: null }], null);
+    const res = await say('please add 2 gulab jamun');
+    expect(res.body.reply).toMatch(/^Which meal should I add this to\?/);
+    expect(res.body.confirm).toEqual({ ...MEAL_BUTTONS, no: 'No' });
+  });
 });
 
 test.each(['nahi snack mein add kar do aur 2 pieces', 'haan lekin snack mein'])(
@@ -226,5 +280,172 @@ describe('asks how much instead of guessing', () => {
     understands([{ name: 'gulab jamun', quantity: 2, unit: null }]);
     const none = await say('لنچ میں گلاب جامن ایڈ کر دو');
     expect(none.body.reply).toContain('kitne pieces');
+  });
+});
+
+describe('bread: counted by piece, small / medium / large', () => {
+  beforeEach(async () =>
+    ManualFood.create([
+      food('Chapati/Roti', 'Roti', { calories: 202.31, carbs: 35.65, protein: 5.88, fats: 3.56 }),
+      food('Makki ki roti', 'Makki Ki Roti', { calories: 263.97 }),
+      food('Missi Roti', 'Missi Roti'),
+      food('Soya roti', 'Soya Roti'),
+      food('Paushtik roti', 'Paushtik Roti'),
+      food('Naan', 'Naan', { calories: 286.45 }),
+    ])
+  );
+
+  test('"1 roti" asks which roti, with a button for each', async () => {
+    understands([{ name: 'roti', quantity: 1, unit: null }], 'lunch');
+    const res = await say('lunch mein 1 roti add karo');
+    expect(res.body.reply).toBe('Kaun si roti thi?');
+    expect(res.body.confirm).toEqual({
+      options: ['Gandum ki roti', 'Makki ki roti', 'Missi roti', 'Soya roti', 'Paushtik roti'],
+      no: 'Nahi',
+    });
+    expect(await MealLog.countDocuments()).toBe(0);
+  });
+
+  test('picking "Gandum ki roti" offers 1 medium roti (40 g), then "haan" saves it', async () => {
+    understands([{ name: 'roti', quantity: 1, unit: null }], 'lunch');
+    const ask = await say('lunch mein 1 roti add karo');
+    const offer = await say('Gandum ki roti', ask.body.conversationId);
+    expect(offer.body.reply).toMatch(/^Lunch mein yeh add kar doon\?\n• 1 medium Roti \(40 g\), 81 kcal/);
+    expect(offer.body.confirm).toEqual({ yes: 'Haan, add karo', no: 'Nahi' });
+
+    const done = await say('haan', ask.body.conversationId);
+    expect(done.body.mealsLogged).toBe(true);
+    const [log] = await MealLog.find().lean();
+    expect(log).toMatchObject({
+      dishName: 'Chapati/Roti',
+      estimatedGrams: 40,
+      calories: 80.9,
+      mealType: 'lunch',
+      portionType: 'pieces',
+      confirmedPortion: { unit: 'piece', amount: 1, grams: 40, size: 'medium' },
+    });
+  });
+
+  test('typing "makki wali" picks makki ki roti; sizes and counts multiply', async () => {
+    understands([{ name: 'roti', quantity: 2, unit: null }], 'dinner');
+    const ask = await say('dinner mein 2 bari roti add karo');
+    const offer = await say('makki wali', ask.body.conversationId);
+    expect(offer.body.reply).toContain('• 2 large Makki Ki Roti (104 g)');
+  });
+
+  test('"makki ki roti" by name is not asked again', async () => {
+    understands([{ name: 'makki ki roti', quantity: 1, unit: null }], 'lunch');
+    const res = await say('lunch mein 1 makki ki roti add karo');
+    expect(res.body.reply).toContain('• 1 medium Makki Ki Roti (40 g)');
+  });
+
+  test('"roti add karo" with no number asks how many first, with sizes', async () => {
+    understands([{ name: 'roti', quantity: null, unit: null }], 'lunch');
+    const res = await say('lunch mein roti add karo');
+    expect(res.body.reply).toContain('Roti kitni thin? Jaise 2 roti, small, medium ya large, ya grams mein.');
+  });
+
+  test('a naan is counted too: "1 chhoti naan" is 53 g', async () => {
+    understands([{ name: 'naan', quantity: 1, unit: null }], 'dinner');
+    const res = await say('dinner mein 1 chhoti naan add karo');
+    expect(res.body.reply).toContain('• 1 small Naan (53 g)');
+  });
+
+  test('"Nahi" to "which roti?" adds nothing', async () => {
+    understands([{ name: 'roti', quantity: 1, unit: null }], 'lunch');
+    const ask = await say('lunch mein 1 roti add karo');
+    const no = await say('Nahi', ask.body.conversationId);
+    expect(no.body.reply).toBe('Theek hai, kuch add nahi kiya.');
+    expect(no.body.confirm).toBeNull();
+  });
+});
+
+describe('drinks: by cup or glass (250 ml), small / medium / large, or ml', () => {
+  beforeEach(async () =>
+    ManualFood.create([
+      food('Pakistani Chai (milk tea)', 'Pakistani Chai', { calories: 42 }),
+      food('Sweet Lassi / Meethi Lassi', 'Meethi Lassi', { calories: 65 }),
+      food('Salted Lassi / Namkeen Lassi', 'Salted Lassi / Namkeen Lassi', { calories: 36.5 }),
+      food('Plain Lassi (unsweetened)', 'Plain Lassi', { calories: 36.6 }),
+      food('Mango Lassi', 'Mango Lassi', { calories: 76.6 }),
+      food('Orange Juice (fresh)', 'Orange Juice', { calories: 45 }),
+      food('Kinnow Juice (fresh)', 'Kinnow Juice', { calories: 47 }),
+      food('Mango Juice (fresh)', 'Mango Juice', { calories: 63.5 }),
+      food('Apple Juice (unsweetened)', 'Apple Juice', { calories: 46 }),
+      food('Pomegranate Juice (fresh)', 'Pomegranate Juice', { calories: 54 }),
+      food('Mixed Fruit Juice', 'Mixed Fruit Juice', { calories: 48 }),
+      food('Plain Milk (full cream)', 'Plain Milk (Full Cream)', { calories: 64 }),
+      food('Mineral / Drinking Water', 'Mineral / Drinking Water', { calories: 0, carbs: 0, protein: 0, fats: 0 }),
+    ])
+  );
+
+  test('"1 glass lassi" asks which lassi; "Meethi lassi" offers 1 glass (258 g), "haan" saves it', async () => {
+    understands([{ name: 'lassi', quantity: 1, unit: 'glass' }], 'lunch');
+    const ask = await say('lunch mein 1 glass lassi add karo');
+    expect(ask.body.reply).toBe('Kaun si lassi thi?');
+    expect(ask.body.confirm).toEqual({
+      options: ['Meethi lassi', 'Namkeen lassi', 'Saadi lassi', 'Mango lassi'],
+      no: 'Nahi',
+    });
+
+    const offer = await say('Meethi lassi', ask.body.conversationId);
+    expect(offer.body.reply).toMatch(/^Lunch mein yeh add kar doon\?\n• 1 glass Meethi Lassi \(258 g\), 168 kcal/);
+
+    const done = await say('haan', ask.body.conversationId);
+    expect(done.body.mealsLogged).toBe(true);
+    const [log] = await MealLog.find().lean();
+    expect(log).toMatchObject({
+      dishName: 'Sweet Lassi / Meethi Lassi',
+      estimatedGrams: 258,
+      calories: 167.7,
+      portionType: 'drink',
+      confirmedPortion: { unit: 'glass', amount: 1, grams: 258, size: 'medium' },
+    });
+  });
+
+  test('plain "chai" is doodh wali chai: "2 cup chai" is 2 cups (508 g), no question', async () => {
+    understands([{ name: 'chai', quantity: 2, unit: 'cup' }], 'breakfast');
+    const res = await say('nashte mein 2 cup chai add karo');
+    expect(res.body.reply).toContain('• 2 cups Pakistani Chai (508 g), 213 kcal');
+  });
+
+  test('"1 bara glass juice": which juice, then a large glass (375 ml)', async () => {
+    understands([{ name: 'juice', quantity: 1, unit: 'glass' }], 'lunch');
+    const ask = await say('lunch mein 1 bara glass juice add karo');
+    expect(ask.body.reply).toBe('Kaun sa juice tha?');
+    expect(ask.body.confirm.options).toEqual(['Orange', 'Kinnow', 'Mango', 'Apple', 'Anar', 'Mixed fruit']);
+    const offer = await say('Mango', ask.body.conversationId);
+    expect(offer.body.reply).toContain('• 1 large glass Mango Juice (393 g)');
+  });
+
+  test('ml works: "250 ml orange juice" is 262.1 g', async () => {
+    understands([{ name: 'orange juice', quantity: 250, unit: 'ml' }], 'lunch');
+    const res = await say('lunch mein 250 ml orange juice add karo');
+    expect(res.body.reply).toContain('• 250 ml Orange Juice (262.1 g)');
+  });
+
+  test('"ek glass doodh" is plain milk; "1 liter paani" is 1000 ml of water', async () => {
+    understands([{ name: 'doodh', quantity: 1, unit: 'glass' }], 'dinner');
+    const milk = await say('dinner mein ek glass doodh add karo');
+    expect(milk.body.reply).toContain('• 1 glass Plain Milk (Full Cream) (258 g)');
+
+    understands([{ name: 'paani', quantity: 1000, unit: 'ml' }], 'lunch');
+    const water = await say('lunch mein 1 liter paani add karo');
+    expect(water.body.reply).toContain('• 1000 ml Mineral / Drinking Water (1014.4 g), 0 kcal');
+  });
+
+  test('no amount: asks by glass with sizes, in the user\'s own word, never grams only', async () => {
+    understands([{ name: 'lassi', quantity: null, unit: null }], 'lunch');
+    const res = await say('lunch mein lassi add karo');
+    expect(res.body.reply).toContain('Lassi kitna tha? Jaise 1 glass, chhota ya bara glass, ya ml mein.');
+    expect(res.body.reply).not.toContain('Meethi');
+  });
+
+  test('"Nahi" to "which juice?" adds nothing', async () => {
+    understands([{ name: 'juice', quantity: 1, unit: 'glass' }], 'lunch');
+    const ask = await say('lunch mein 1 glass juice add karo');
+    const no = await say('Nahi', ask.body.conversationId);
+    expect(no.body.reply).toBe('Theek hai, kuch add nahi kiya.');
+    expect(await MealLog.countDocuments()).toBe(0);
   });
 });

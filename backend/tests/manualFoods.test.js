@@ -164,6 +164,38 @@ withXlsx('GET /api/foods/search', () => {
     expect(res.body.foods.filter((f) => f.nutrixKey === 'biryani')).toHaveLength(1);
   });
 
+  test('a bread carries the grams of one small / medium / large piece', async () => {
+    const roti = (await search('roti')).body.foods.find((f) => f.dishName === 'Chapati/Roti');
+    expect(roti.pieces).toEqual({ group: 'roti', word: 'roti', small: 27, medium: 40, large: 52 });
+    const lassi = (await search('Meethi Lassi')).body.foods[0];
+    expect(lassi.pieces).toBeNull();
+  });
+
+  test('every bread named in data/breadPieces.json is in the food list', async () => {
+    const { foods, whichRoti } = require('../data/breadPieces.json');
+    const names = [...Object.keys(foods), ...whichRoti.options.map((o) => o.dishName)];
+    const found = await ManualFood.find({ dishName: { $in: names } }).lean();
+    expect(new Set(found.map((f) => f.dishName))).toEqual(new Set(names));
+  });
+
+  test('a drink carries the grams of a small / medium / large cup or glass', async () => {
+    const lassi = (await search('Meethi Lassi')).body.foods[0];
+    expect(lassi.servings).toEqual({ container: 'glass', gramsPerMl: 1.0313, small: 129, medium: 258, large: 387 });
+    const roti = (await search('roti')).body.foods.find((f) => f.dishName === 'Chapati/Roti');
+    expect(roti.servings).toBeNull();
+  });
+
+  test('every drink named in data/drinkServings.json is in the food list', async () => {
+    const { foods, generic } = require('../data/drinkServings.json');
+    const names = [
+      ...Object.keys(foods),
+      ...Object.values(generic.defaults),
+      ...Object.values(generic.which).flatMap((g) => g.options.map((o) => o.dishName)),
+    ];
+    const found = await ManualFood.find({ dishName: { $in: names } }).lean();
+    expect(new Set(found.map((f) => f.dishName))).toEqual(new Set(names));
+  });
+
   test('ignores case', async () => {
     const lower = await search('meethi lassi');
     const upper = await search('MEETHI LASSI');
@@ -315,6 +347,33 @@ describe('manual meal logs', () => {
     });
     expect(res.body.meal.portionSize).toBeUndefined();
     await food.deleteOne();
+  });
+
+  test('bread counted by piece keeps its count and size', async () => {
+    const res = await post({
+      ...manualBody(null),
+      dishName: 'Chapati/Roti',
+      estimatedGrams: 80,
+      portionType: 'pieces',
+      confirmedPortion: { unit: 'piece', amount: 2, grams: 80, size: 'medium' },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.meal.confirmedPortion).toEqual({ unit: 'piece', amount: 2, grams: 80, size: 'medium' });
+    const bad = await post({ ...manualBody(null), confirmedPortion: { unit: 'piece', amount: 1, grams: 40, size: 'huge' } });
+    expect(bad.status).toBe(400);
+  });
+
+  test('a drink by glass keeps its count and size', async () => {
+    const res = await post({
+      ...manualBody(null),
+      dishName: 'Sweet Lassi / Meethi Lassi',
+      estimatedGrams: 516,
+      portionType: 'drink',
+      confirmedPortion: { unit: 'glass', amount: 2, grams: 516, size: 'medium' },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.meal.portionType).toBe('drink');
+    expect(res.body.meal.confirmedPortion).toEqual({ unit: 'glass', amount: 2, grams: 516, size: 'medium' });
   });
 
   test('a manual barcode food can have no foodId', async () => {

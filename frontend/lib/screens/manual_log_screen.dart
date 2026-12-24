@@ -243,6 +243,10 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                 line.portionTouched = true;
               }),
               onGramsChanged: (g) => setState(() => line.grams = g),
+              onPiecesChanged: (count, size) => setState(() {
+                line.pieceCount = count;
+                line.pieceSize = size;
+              }),
               onRemove: () => _removeLine(line),
             ),
             const SizedBox(height: 10),

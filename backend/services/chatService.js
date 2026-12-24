@@ -1,3 +1,4 @@
+const whichFood = require('../utils/whichFood');
 const MealLog = require('../models/MealLog');
 const { searchManualFoods } = require('../utils/foodSearch');
 const { pktDayRange, todayInPkt, pktDateStringFor, PKT_OFFSET_MS } = require('../utils/pktDate');
@@ -449,13 +450,37 @@ const tellsToAdd = (message) => {
 /// yes/no. Tapping one sends its words, which read as yes / no.
 const confirmChoices = (kind, lang) => {
   const en = lang === 'en';
+  if (kind === 'mealType') return { options: ['Breakfast', 'Lunch', 'Dinner', 'Snack'], no: en ? 'No' : 'Nahi' };
   if (kind === 'meal') return en ? { yes: 'Yes, add it', no: 'No' } : { yes: 'Haan, add karo', no: 'Nahi' };
   return en ? { yes: 'Yes, change it', no: 'No' } : { yes: 'Haan, kar do', no: 'Nahi' };
 };
 
+/// The buttons for a meal on offer: one per meal while the meal isn't
+/// known yet, else yes / no.
+const mealChoices = (pending) =>
+  confirmChoices(pending.mealType ? 'meal' : 'mealType', pending.language);
+
 const handleMealConfirmation = async ({ user, pending, message }) => {
   const decision = classifyConfirmResponse(message);
   const lang = detectReplyLanguage(message, pending.language || 'roman');
+
+  // Waiting for the meal: naming one (a button, or typed) saves it, since
+  // the foods and calories were already shown with the question.
+  if (!pending.mealType) {
+    const text = String(message || '');
+    const named = mealLogChat.mealTypesSaid(text);
+    if (/\d/.test(text) || CHANGE_WORDS.test(text) || named.length > 1) return { change: true };
+    if (named.length === 1) {
+      const chosen = { ...pending, mealType: named[0] };
+      await mealLogChat.saveMeal(user._id, chosen);
+      return { reply: mealLogChat.savedMessage(chosen, lang), clearPending: true, mealsLogged: true };
+    }
+    if (decision === 'no') {
+      const reply = lang === 'en' ? "Okay, I didn't add anything." : 'Theek hai, kuch add nahi kiya.';
+      return { reply, clearPending: true };
+    }
+    return { reply: mealLogChat.askMealType(pending, lang), clearPending: false };
+  }
 
   // "haan lekin dinner mein" or "nahi, 3 karo" asks for a different meal,
   // so it must not save (or drop) the one on offer: read it as a new request.
@@ -470,6 +495,28 @@ const handleMealConfirmation = async ({ user, pending, message }) => {
     return { reply, clearPending: true };
   }
   return { reply: mealLogChat.listMeal(pending, lang), clearPending: false };
+};
+
+/// The buttons under "which roti?" / "which juice?": one per kind, and "Nahi".
+const choiceButtons = (choice) => ({
+  options: whichFood.optionsFor(choice.kind).map((o) => o.label),
+  no: choice.language === 'en' ? 'No' : 'Nahi',
+});
+
+/// The answer to "which roti?" (or juice, lassi...). Returns the next step ({ reply, pendingMeal,
+/// pendingChoice }), or null when the message is a new request instead.
+const handleRotiChoice = async ({ choice, message }) => {
+  const lang = detectReplyLanguage(message, choice.language || 'roman');
+  const picked = whichFood.pickOption(choice.kind, message);
+  if (picked) return mealLogChat.chooseRoti(choice, picked.dishName);
+  if (classifyConfirmResponse(message) === 'no') {
+    return { reply: lang === 'en' ? "Okay, I didn't add anything." : 'Theek hai, kuch add nahi kiya.', pendingMeal: null, pendingChoice: null };
+  }
+  // A short unclear reply: ask again. Anything longer is a new request.
+  if (String(message).trim().split(/\s+/).length <= 3) {
+    return { reply: whichFood.questionFor(choice.kind, choice.language || lang), pendingMeal: null, pendingChoice: choice };
+  }
+  return null;
 };
 
 const handleConfirmationResponse = async ({ user, pending, message }) => {
@@ -504,8 +551,8 @@ Return ONLY JSON, no prose, matching:
   "dateRange": one of ["today","yesterday","week","month","all",null],
   "needsMealData": boolean  // true if answering needs the user's own logged meals
   "updateField": one of ${JSON.stringify(UPDATABLE_FIELDS)} or null  // only for profile_update
-  "items": [{"name": string, "quantity": number|null, "unit": "g"|"piece"|"katori"|"plate"|"chamach"|null}]  // only for log_meal; name = the food in English or Roman Urdu; never guess a quantity or unit the user did not give: "biryani add karo" => quantity null, unit null (do NOT fill in 1 plate); "aadhi plate" => 0.5 plate
-  "mealType": "breakfast"|"lunch"|"dinner"|"snack"|null  // only for log_meal
+  "items": [{"name": string, "quantity": number|null, "unit": "g"|"piece"|"katori"|"plate"|"chamach"|"cup"|"glass"|"ml"|null, "size": "small"|"medium"|"large"|null}]  // only for log_meal; name = the food in English or Roman Urdu; never guess a quantity or unit the user did not give: "biryani add karo" => quantity null, unit null (do NOT fill in 1 plate); "aadhi plate" => 0.5 plate; breads are counted: "2 roti" => name "roti", quantity 2, unit null; "1 bari naan" => size "large"; keep the bread's own words ("makki ki roti", "roti") and never pick a kind of roti the user didn't say; drinks are counted by cup or glass: "1 glass lassi" => name "lassi", quantity 1, unit "glass"; "2 cup chai" => unit "cup"; "1 bara glass juice" => size "large"; "250 ml" => quantity 250, unit "ml"; "1 liter" => quantity 1000, unit "ml"; keep the drink's own words ("juice", "lassi", "chai", "mango lassi") and never pick a kind the user didn't say
+  "mealType": "breakfast"|"lunch"|"dinner"|"snack"|null  // only for log_meal, and only when the user names the meal; never guess it from the time of day
   "reply": string|null  // ONLY when intent is "app_help", or "general-chitchat" with needsMealData false: your full reply to the user, written by the REPLY RULES below. null for every other intent
   "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
@@ -521,12 +568,12 @@ let CLASSIFIER_WITH_REPLY;
 // user-facing feature meaningfully changes.
 const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use this ONLY when the user is asking how NutriX itself works; ignore it otherwise):
 - Photo-based food logging: user photographs a plate (Log -> Analyzing -> Confirm & Log). Pipeline: EfficientNet-B0 classifies the dish (47 classes: 46 dishes + other — 46 supported Pakistani/South-Asian dishes plus an "other" catch-all for unsupported food), and a U-Net model segments the food area. From how much of the photo the food covers, the app SUGGESTS a portion for that dish: a number of pieces (e.g. gulab jamun, eggs, kebabs), katori or plate (curries, daal, rice dishes, halwas — the user picks "Katori ya Plate?" and the amount, and the app remembers their last choice per dish), or chamach (chutney). On Confirm & Log the user confirms or changes the portion in one tap and the grams/calories update live; a researched per-dish calories/macros table gives the final numbers. If two dishes look alike, the app offers the other one; if the dish is unsupported or the model is unsure, it suggests likely dishes or guides the user to log it manually instead of giving a wrong result. On Confirm & Log, "+ Add More Food" adds more items to the same meal (scan another photo or search the food list); each item is saved as its own log under the same meal type.
-- Manual Log: browse about 2,500 foods (2,488, from the consolidated food list) by category (Rice & Biryani, Chicken & Meat, Vegetables & Curries, Lentils & Beans, Breads, Sweets & Desserts, Drinks, Fruits, Dairy, Snacks, Chutney & Sauces, Other — worked out from the food names), see recently picked foods, or search by English name or Roman Urdu name (e.g. "Meethi Lassi"), enter the grams eaten and see live calories/macros (per-100 g values x grams / 100), and log it — for when a photo isn't practical or the dish isn't recognized. Photos cover 46 dishes; if the user picks one of those 46 in Manual Log, the app asks the same portion question as the photo path (pieces, katori or plate, chamach), so both give the same calories. Several foods can be added to one meal, and the meal type (Breakfast/Lunch/Dinner/Snack) is chosen before saving.
+- Manual Log: browse about 2,500 foods (2,488, from the consolidated food list) by category (Rice & Biryani, Chicken & Meat, Vegetables & Curries, Lentils & Beans, Breads, Sweets & Desserts, Drinks, Fruits, Dairy, Snacks, Chutney & Sauces, Other — worked out from the food names), see recently picked foods, or search by English name or Roman Urdu name (e.g. "Meethi Lassi"), enter the grams eaten and see live calories/macros (per-100 g values x grams / 100), and log it — for when a photo isn't practical or the dish isn't recognized. Photos cover 46 dishes; if the user picks one of those 46 in Manual Log, the app asks the same portion question as the photo path (pieces, katori or plate, chamach), so both give the same calories. Breads (roti, naan, paratha, puri, bread slices) are counted instead: how many and Small/Medium/Large (one piece's grams from USDA FoodData Central, e.g. a medium roti 40 g). Drinks (chai, coffee, lassi, juice, milk, sharbat, shakes, soft drinks, water) are counted by cup or glass: how many and Small/Medium/Large (a medium cup or glass is 250 ml, from the Pakistan Dietary Guidelines; grams from ml with USDA weights). Several foods can be added to one meal, and the meal type (Breakfast/Lunch/Dinner/Snack) is chosen before saving.
 - Barcode Scan: the "+" button offers Scan Food (Photo), Log Manually, and Barcode Scan. Scanning a packaged product's barcode looks it up in Open Food Facts (per-100 g calories/macros) and opens Manual Log with that product added; if the product isn't found, the user enters it manually.
 - Home Dashboard: today's calories vs goal (a ring + remaining/over indicator), carbs/protein/fats progress bars, per-meal-type cards (Breakfast/Lunch/Dinner/Snack), a Weekly Consistency strip (7-day heat-map of how many days were within the calorie goal + a day streak), and a preview of Nutrition Insights.
 - History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
-- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes; if the user corrects it and says to add it, e.g. "nahi, snack mein add kar do", it saves straight away), explain app features, and (with the user's explicit confirmation) update their profile stats. The chat has a mic button: the user can speak (English or Urdu, the EN/UR switch) and the words appear in the message box to send. Tapping another screen in the bottom bar closes the chat.
+- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes; if the user didn't say which meal, it asks, with a button for Breakfast, Lunch, Dinner and Snack; if the user corrects it and says to add it, e.g. "nahi, snack mein add kar do", it saves straight away; breads are counted, e.g. "2 roti" or "1 bari naan", and if the user says only "roti" it asks which one — gandum, makki, missi, soya or paushtik — with a button for each; drinks are counted by cup or glass, e.g. "1 glass lassi", "2 cup chai" or "250 ml juice"; plain "chai" means doodh wali chai, "doodh" plain milk and "paani" water, and for "juice", "lassi", "coffee", "cold drink" or "shake" it asks which one with a button for each), explain app features, and (with the user's explicit confirmation) update their profile stats. The chat has a mic button: the user can speak (English or Urdu, the EN/UR switch) and the words appear in the message box to send. Tapping another screen in the bottom bar closes the chat.
 - Exercise tab (no equipment): one 30-day plan (Light/Moderate/Heavy, suggested from activity level, BMI and age; the user can change it). "Today's Workout" at the top has Start; each exercise has instructions, common mistakes and muscles worked, each has a short animated demonstration in a male or female figure, side or front view (made by the NutriX team, CC BY 4.0, credited under Help & Support -> Credits), and can be swapped for a similar one; a guided timer runs the workout, with music and a recorded coach (male or female voice, matching the figure the user picked for the exercise animations) who speaks in time with each set: "let's go" at the start, cheering and "halfway there" in the middle, a 5-4-3-2-1 countdown, and "and rest, great job" at the end. The music button on the timer turns the music and coach off. After a plan workout the user says Too easy / Just right / Too hard and the next days get more or fewer exercises. A streak, workout history (minutes and estimated calories) and the 30-day progress are shown; finished workouts are saved on the account. "Exercise Library" lists all exercises by body part and goal for practice. A daily Workout reminder can be turned on in Reminders (Notifications has its own switch for it). NutriBot can tell the user which exercises are on today's plan.
 - Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override, set in Edit Stats and saved on the account), Units (height in cm or feet/inches, weight in kg or lb — first picked in Setup, changeable later; the report uses them too), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — saved straight into the phone's files (Android: Downloads; iPhone: Files > On My iPhone > NutriX; web: the browser's Downloads) or emailed to the account's email; if the meal history is shorter than the period, the report is still made from the meals there are and says so at the top), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), Notifications (a master switch plus Meal reminders, Workout reminders and Birthday wish switches, saved on the account; turning one off only pauses — each reminder keeps its own on/off and time and comes back when switched on again), Help & Support (common questions, Report a problem and Contact us forms that send the message to the NutriX team at nutrixapp.fyp@gmail.com — the reply comes to the account's email — plus the app version), account settings.`;
 
@@ -730,6 +777,37 @@ const quickAnswer = async ({ userId, user, message, history, workout, correctsOf
   });
 };
 
+// The chat's own lines that keep a meal request open: a question about the
+// food or amount, or an offer ("Lunch mein yeh add kar doon?").
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const MEAL_QUESTION = new RegExp(
+  `^(Add karne se pehle thora sa aur bata dein|I just need a little more before I add it|Kaunsa khana add karoon|Which food should I add|Yeh kis meal mein add karoon\\?|Which meal should I add this to\\?|${whichFood
+    .allQuestions()
+    .map(escapeRe)
+    .join('|')})`
+);
+const MEAL_OFFER = /^(\w+ mein yeh add kar doon\?|Should I add this to your \w+\?)/;
+
+/// What the user said in the meal request still being worked out: their
+/// messages back to the last chat line that wasn't about this meal, plus
+/// the meal named in an offer they are correcting. Used only for the meal
+/// type, so a meal named for an earlier, finished request isn't reused.
+const mealFlowText = (history) => {
+  const parts = [];
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const m = history[i];
+    const text = String(m.text || '');
+    if (m.sender === 'user') {
+      parts.push(text);
+      continue;
+    }
+    const offer = text.match(MEAL_OFFER);
+    if (offer) parts.push(offer[1]);
+    else if (!MEAL_QUESTION.test(text)) break;
+  }
+  return parts.join('\n');
+};
+
 const logMealTurn = async ({ userId, message, history, correctsOffer, classification }) => {
   const lang = detectReplyLanguage(message);
   // The user's own words from the turns the classifier saw: amounts it
@@ -738,15 +816,17 @@ const logMealTurn = async ({ userId, message, history, correctsOffer, classifica
     ...history.slice(-4).filter((m) => m.sender === 'user').map((m) => m.text),
     message,
   ].join('\n');
-  const { reply, pendingMeal } = await mealLogChat.proposeMeal({
+  const { reply, pendingMeal, pendingChoice } = await mealLogChat.proposeMeal({
     items: classification.items,
     mealType: classification.mealType,
     lang,
     said,
+    message,
+    flow: mealFlowText(history),
   });
   // The user corrected a meal we had offered ("nahi, snack mein add kar
   // do") and told us to add it: they have already said yes, so save it.
-  if (correctsOffer && pendingMeal && tellsToAdd(message)) {
+  if (correctsOffer && pendingMeal && pendingMeal.mealType && tellsToAdd(message)) {
     await mealLogChat.saveMeal(userId, pendingMeal);
     return {
       reply: mealLogChat.savedMessage(pendingMeal, lang),
@@ -757,7 +837,7 @@ const logMealTurn = async ({ userId, message, history, correctsOffer, classifica
       mealsLogged: true,
     };
   }
-  return { reply, classification, context: { intent: 'log_meal' }, pendingUpdate: null, pendingMeal };
+  return { reply, classification, context: { intent: 'log_meal' }, pendingUpdate: null, pendingMeal, pendingChoice };
 };
 
 const respondToMessage = async ({ userId, user, message, history = [], workout = null, correctsOffer = false }) => {
@@ -828,4 +908,7 @@ module.exports = {
   handleConfirmationResponse,
   handleMealConfirmation,
   confirmChoices,
+  mealChoices,
+  choiceButtons,
+  handleRotiChoice,
 };

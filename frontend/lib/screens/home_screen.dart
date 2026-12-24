@@ -22,6 +22,7 @@ import '../utils/history_aggregation.dart';
 import '../utils/meal_aggregation.dart';
 import '../utils/monthly_plan.dart';
 import '../utils/weekly_consistency.dart';
+import '../widgets/brand_motion.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/initials_avatar.dart';
@@ -281,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('NutriX', style: AppTextStyles.logo),
+              const NutrixWordmark(),
               InkWell(
                 onTap: () => _push(
                   context,
