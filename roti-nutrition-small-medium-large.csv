@@ -1,0 +1,37 @@
+food,size,weight_g,calories_kcal,carbs_g,protein_g,fat_g,kcal_per_100g,carbs_per_100g,protein_per_100g,fat_per_100g,weight_basis
+Bajra ki roti,small,40,101,22.0,2.6,0.9,252,54.9,6.6,2.2,source
+Bajra ki roti,medium,55,139,30.2,3.6,1.2,252,54.9,6.6,2.2,source
+Bajra ki roti,large,70,176,38.4,4.6,1.5,252,54.9,6.6,2.2,estimate
+Jowar ki roti,small,40,86,20.4,1.6,0.4,216,50.9,4.1,1.1,source
+Jowar ki roti,medium,55,119,28.0,2.3,0.6,216,50.9,4.1,1.1,source
+Jowar ki roti,large,70,151,35.6,2.9,0.8,216,50.9,4.1,1.1,estimate
+Tandoori roti,small,60,170,34.1,6.1,1.0,284,56.8,10.2,1.7,source
+Tandoori roti,medium,80,227,45.4,8.2,1.4,284,56.8,10.2,1.7,source
+Tandoori roti,large,100,284,56.8,10.2,1.7,284,56.8,10.2,1.7,source
+Rumali roti,small,40,111,20.3,3.0,2.2,277,50.8,7.6,5.6,source
+Rumali roti,medium,55,152,27.9,4.2,3.1,277,50.8,7.6,5.6,source
+Rumali roti,large,70,194,35.6,5.3,3.9,277,50.8,7.6,5.6,estimate
+Lachha paratha,small,50,152,21.4,3.0,6.7,305,42.7,5.9,13.4,source
+Lachha paratha,medium,80,244,34.2,4.7,10.7,305,42.7,5.9,13.4,source
+Lachha paratha,large,95,290,40.6,5.6,12.7,305,42.7,5.9,13.4,source
+Bhatura,small,60,199,26.2,4.8,8.3,332,43.6,8.0,13.9,source
+Bhatura,medium,80,266,34.9,6.4,11.1,332,43.6,8.0,13.9,source
+Bhatura,large,100,332,43.6,8.0,13.9,332,43.6,8.0,13.9,estimate
+Makki ki roti,small,45,101,22.8,2.7,0.6,224,50.6,6.0,1.4,estimate
+Makki ki roti,medium,60,134,30.4,3.6,0.8,224,50.6,6.0,1.4,source
+Makki ki roti,large,75,168,38.0,4.5,1.1,224,50.6,6.0,1.4,source
+Missi roti,small,40,99,19.0,3.9,1.7,247,47.4,9.8,4.3,source
+Missi roti,medium,65,161,30.8,6.4,2.8,247,47.4,9.8,4.3,estimate
+Missi roti,large,95,235,45.0,9.3,4.1,247,47.4,9.8,4.3,source
+Sheermal,small,110,362,47.9,8.9,16.2,329,43.5,8.1,14.7,source
+Sheermal,medium,160,526,69.6,13.0,23.5,329,43.5,8.1,14.7,source
+Sheermal,large,225,740,97.9,18.2,33.1,329,43.5,8.1,14.7,source
+Taftan,small,110,383,52.9,6.2,16.4,348,48.1,5.6,14.9,estimate
+Taftan,medium,160,557,77.0,9.0,23.8,348,48.1,5.6,14.9,estimate
+Taftan,large,225,783,108.2,12.6,33.5,348,48.1,5.6,14.9,source
+Kulcha,small,70,188,31.9,5.3,5.0,268,45.6,7.6,7.1,source
+Kulcha,medium,100,268,45.6,7.6,7.1,268,45.6,7.6,7.1,source
+Kulcha,large,120,322,54.7,9.1,8.5,268,45.6,7.6,7.1,source
+Roghni naan,small,85,253,41.1,9.4,5.7,298,48.4,11.1,6.7,source
+Roghni naan,medium,110,328,53.2,12.2,7.4,298,48.4,11.1,6.7,source
+Roghni naan,large,145,432,70.2,16.1,9.7,298,48.4,11.1,6.7,source

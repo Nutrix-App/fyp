@@ -9,7 +9,13 @@ test('every group: small < medium < large, with a source', () => {
     expect(typeof g.word).toBe('string');
     expect(name).toBeTruthy();
   }
-  for (const group of Object.values(data.foods)) expect(data.groups[group]).toBeDefined();
+  for (const [name, group] of Object.entries(data.foods)) {
+    expect(data.groups[group] || data.foodSizes[name]).toBeDefined();
+  }
+  for (const own of Object.values(data.foodSizes)) {
+    expect(own.sizes.small).toBeLessThan(own.sizes.medium);
+    expect(own.sizes.medium).toBeLessThan(own.sizes.large);
+  }
 });
 
 test('roti sizes are the USDA FNDDS ones; naan and paratha follow 0.5x / 1x / 1.5x', () => {

@@ -51,10 +51,17 @@ const PICK_WORDS = {
 
 const clean = (name) => String(name || '').trim().replace(/\s+/g, ' ');
 
-/// The list's dishName a plain word means ("chai" -> Pakistani Chai), else null.
+/// The list's dishName a plain word means ("chai" -> Pakistani Chai), else
+/// null. A roti named by its kind in any spelling ("bajre ki roti", "makai
+/// roti") is that roti.
 const defaultFor = (name) => {
   const hit = DEFAULT_WORDS.find(([, re]) => re.test(clean(name)));
-  return hit ? generic.defaults[hit[0]] : null;
+  if (hit) return generic.defaults[hit[0]];
+  if (/roti|روٹی/i.test(name)) {
+    const roti = bread.pickRoti(name);
+    if (roti) return roti.dishName;
+  }
+  return null;
 };
 
 /// The kind of food to ask about ('roti', 'juice', ...) for a plain word, else null.

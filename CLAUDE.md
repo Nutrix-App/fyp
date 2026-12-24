@@ -5497,6 +5497,28 @@ tha. Ab drinks cup ya glass se, NutriBot aur Manual Log dono mein.
   "81 kcal / roti".
 - Tests: backend 454, Flutter 892.
 
+## Roti CSV — 12 Breads Ke Apne Sizes + 5 Nayi Roti (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User ne `roti-nutrition-small-medium-large.csv` (repo root, "authentic
+sources se collect", file mein source ke naam nahi, sirf `weight_basis` source/estimate) di: 12 breads,
+har ek ka small/medium/large wazan + per 100 g values.
+- **Sizes:** `breadPieces.json` ka naya `foodSizes` (13 food-list naam: Bhatura ke 2 rows) CSV ke grams,
+  group sizes (USDA) pe jeetta hai. Misaal: makki 45/60/75, tandoori 60/80/100, sheermal/taftan
+  110/160/225, roghni naan 85/110/145, bhatura 60/80/100.
+- **5 nayi foods** (xlsx mein nahi thin): Bajra ki roti 252, Jowar ki roti 216, Tandoori roti 284,
+  Rumali roti 277, Lachha paratha 305 kcal/100 g. `scripts/import_roti_foods.js` se ManualFood mein
+  (sirf add, xlsx ka koi naam ho to ruk jata hai; matchedDataset = CSV ka naam). **Atlas mein add ho
+  gayin.** xlsx nahi chheda.
+- "Kaun si roti?" ab 9 buttons: Gandum, Makki, Bajra, Jowar, Tandoori, Rumali, Missi, Soya, Paushtik.
+  Roti ki qism kisi bhi spelling mein ("bajre ki roti", "makai roti") pehchani jati hai.
+- **CSV ki values jeetti hain (user ka faisla 2026-12-25):** 8 xlsx breads (makki 224, missi 247,
+  bhatura x2 332, sheermal 329, taftan 348, kulcha 268, roghni naan 298 kcal/100 g; pehle makki
+  263.97, missi 328, bhatura 366/371, baaki chaar 285) `csvValueFoods` mein. xlsx nahi badli:
+  `import_roti_foods.js` ManualFood mein yeh values lagata hai (purani `notes` mein), aur
+  `import_manual_foods.js` har xlsx import ke baad isay khud chalata hai. Atlas pe laga diya, backup
+  `Desktop/NutriX_backups/roti_foods_backup_2026-12-24T20-52-46-033Z.json`.
+- Tests: backend 461.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

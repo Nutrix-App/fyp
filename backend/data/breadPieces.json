@@ -1,29 +1,49 @@
 {
-  "about": "Grams of one piece of bread, by size, for counting (1, 2, 3 roti). The food list (final_consolidated_dataset.xlsx) has only per-100 g values. Sizes: USDA FoodData Central. Where USDA gives one size, small = 0.5x and large = 1.5x of it (the 50/100/150% portion scheme used elsewhere in NutriX). The app gets them from GET /api/foods/search (the 'pieces' field of each bread).",
+  "about": "Grams of one piece of bread, by size, for counting (1, 2, 3 roti). The food list (final_consolidated_dataset.xlsx) has only per-100 g values. Sizes: USDA FoodData Central, and for the 12 breads in foodSizes the user-collected roti-nutrition-small-medium-large.csv (repo root), which wins over the group sizes. Where USDA gives one size, small = 0.5x and large = 1.5x of it (the 50/100/150% portion scheme used elsewhere in NutriX). The app gets them from GET /api/foods/search (the 'pieces' field of each bread).",
   "groups": {
     "roti": {
       "word": "roti",
-      "sizes": { "small": 27, "medium": 40, "large": 52 },
+      "sizes": {
+        "small": 27,
+        "medium": 40,
+        "large": 52
+      },
       "source": "USDA FNDDS 2021-2023, FDC 2707713 'Bread, chappatti or roti': small (6 in) 27 g, medium (7 in) 40 g, large (8 in) 52 g"
     },
     "naan": {
       "word": "naan",
-      "sizes": { "small": 53, "medium": 106, "large": 159 },
+      "sizes": {
+        "small": 53,
+        "medium": 106,
+        "large": 159
+      },
       "source": "USDA SR Legacy, FDC 174077 'Bread, naan, whole wheat': 1 piece = 106 g; small/large 0.5x/1.5x"
     },
     "paratha": {
       "word": "paratha",
-      "sizes": { "small": 40, "medium": 79, "large": 119 },
+      "sizes": {
+        "small": 40,
+        "medium": 79,
+        "large": 119
+      },
       "source": "USDA SR Legacy, FDC 174076 'Bread, paratha, whole wheat': 1 piece = 79 g; small/large 0.5x/1.5x"
     },
     "puri": {
       "word": "puri",
-      "sizes": { "small": 18, "medium": 36, "large": 54 },
+      "sizes": {
+        "small": 18,
+        "medium": 36,
+        "large": 54
+      },
       "source": "USDA FNDDS 2021-2023, FDC 2707714 'Bread, puri': 1 puri (about 4.8 in) = 36 g; small/large 0.5x/1.5x"
     },
     "bread": {
       "word": "slice",
-      "sizes": { "small": 24, "medium": 28, "large": 43 },
+      "sizes": {
+        "small": 24,
+        "medium": 28,
+        "large": 43
+      },
       "source": "USDA FNDDS 2021-2023, FDC 2707598 'Bread, white': thin slice 24 g, regular slice 28 g, thick slice 43 g"
     }
   },
@@ -52,16 +72,302 @@
     "Onion-green chilli parantha/paratha (Pyaaz aur hari mirch ka parantha/paratha)": "paratha",
     "Sprouted moong parantha/paratha": "paratha",
     "Halwa Puri (Puri)": "puri",
-    "Artisanal Toasted Bread": "bread"
+    "Artisanal Toasted Bread": "bread",
+    "Bajra ki roti": "roti",
+    "Jowar ki roti": "roti",
+    "Tandoori roti": "roti",
+    "Rumali roti": "roti",
+    "Lachha paratha": "paratha",
+    "Bhatura": "bhatura",
+    "Chole Bhature (Bhatura)": "bhatura"
   },
   "whichRoti": {
     "about": "When the user says only 'roti' or 'chapati', NutriBot asks which one, with a button for each.",
     "options": [
-      { "dishName": "Chapati/Roti", "label": "Gandum ki roti" },
-      { "dishName": "Makki ki roti", "label": "Makki ki roti" },
-      { "dishName": "Missi Roti", "label": "Missi roti" },
-      { "dishName": "Soya roti", "label": "Soya roti" },
-      { "dishName": "Paushtik roti", "label": "Paushtik roti" }
+      {
+        "dishName": "Chapati/Roti",
+        "label": "Gandum ki roti"
+      },
+      {
+        "dishName": "Makki ki roti",
+        "label": "Makki ki roti"
+      },
+      {
+        "dishName": "Bajra ki roti",
+        "label": "Bajra ki roti"
+      },
+      {
+        "dishName": "Jowar ki roti",
+        "label": "Jowar ki roti"
+      },
+      {
+        "dishName": "Tandoori roti",
+        "label": "Tandoori roti"
+      },
+      {
+        "dishName": "Rumali roti",
+        "label": "Rumali roti"
+      },
+      {
+        "dishName": "Missi Roti",
+        "label": "Missi roti"
+      },
+      {
+        "dishName": "Soya roti",
+        "label": "Soya roti"
+      },
+      {
+        "dishName": "Paushtik roti",
+        "label": "Paushtik roti"
+      }
     ]
-  }
+  },
+  "csvFile": "roti-nutrition-small-medium-large.csv",
+  "foodSizes": {
+    "Bajra ki roti": {
+      "csvFood": "Bajra ki roti",
+      "group": "roti",
+      "word": "roti",
+      "sizes": {
+        "small": 40,
+        "medium": 55,
+        "large": 70
+      }
+    },
+    "Jowar ki roti": {
+      "csvFood": "Jowar ki roti",
+      "group": "roti",
+      "word": "roti",
+      "sizes": {
+        "small": 40,
+        "medium": 55,
+        "large": 70
+      }
+    },
+    "Tandoori roti": {
+      "csvFood": "Tandoori roti",
+      "group": "roti",
+      "word": "roti",
+      "sizes": {
+        "small": 60,
+        "medium": 80,
+        "large": 100
+      }
+    },
+    "Rumali roti": {
+      "csvFood": "Rumali roti",
+      "group": "roti",
+      "word": "roti",
+      "sizes": {
+        "small": 40,
+        "medium": 55,
+        "large": 70
+      }
+    },
+    "Lachha paratha": {
+      "csvFood": "Lachha paratha",
+      "group": "paratha",
+      "word": "paratha",
+      "sizes": {
+        "small": 50,
+        "medium": 80,
+        "large": 95
+      }
+    },
+    "Bhatura": {
+      "csvFood": "Bhatura",
+      "group": "bhatura",
+      "word": "bhatura",
+      "sizes": {
+        "small": 60,
+        "medium": 80,
+        "large": 100
+      }
+    },
+    "Chole Bhature (Bhatura)": {
+      "csvFood": "Bhatura",
+      "group": "bhatura",
+      "word": "bhatura",
+      "sizes": {
+        "small": 60,
+        "medium": 80,
+        "large": 100
+      }
+    },
+    "Makki ki roti": {
+      "csvFood": "Makki ki roti",
+      "group": "roti",
+      "word": "roti",
+      "sizes": {
+        "small": 45,
+        "medium": 60,
+        "large": 75
+      }
+    },
+    "Missi Roti": {
+      "csvFood": "Missi roti",
+      "group": "roti",
+      "word": "roti",
+      "sizes": {
+        "small": 40,
+        "medium": 65,
+        "large": 95
+      }
+    },
+    "Sheermal": {
+      "csvFood": "Sheermal",
+      "group": "naan",
+      "word": "sheermal",
+      "sizes": {
+        "small": 110,
+        "medium": 160,
+        "large": 225
+      }
+    },
+    "Taftan": {
+      "csvFood": "Taftan",
+      "group": "naan",
+      "word": "taftan",
+      "sizes": {
+        "small": 110,
+        "medium": 160,
+        "large": 225
+      }
+    },
+    "Kulcha": {
+      "csvFood": "Kulcha",
+      "group": "naan",
+      "word": "kulcha",
+      "sizes": {
+        "small": 70,
+        "medium": 100,
+        "large": 120
+      }
+    },
+    "Roghni Naan": {
+      "csvFood": "Roghni naan",
+      "group": "naan",
+      "word": "naan",
+      "sizes": {
+        "small": 85,
+        "medium": 110,
+        "large": 145
+      }
+    }
+  },
+  "addedFoods": [
+    {
+      "dishName": "Bajra ki roti",
+      "urduName": "Bajra Ki Roti",
+      "csvFood": "Bajra ki roti",
+      "calories": 252,
+      "carbs": 54.9,
+      "protein": 6.6,
+      "fats": 2.2
+    },
+    {
+      "dishName": "Jowar ki roti",
+      "urduName": "Jowar Ki Roti",
+      "csvFood": "Jowar ki roti",
+      "calories": 216,
+      "carbs": 50.9,
+      "protein": 4.1,
+      "fats": 1.1
+    },
+    {
+      "dishName": "Tandoori roti",
+      "urduName": "Tandoori Roti",
+      "csvFood": "Tandoori roti",
+      "calories": 284,
+      "carbs": 56.8,
+      "protein": 10.2,
+      "fats": 1.7
+    },
+    {
+      "dishName": "Rumali roti",
+      "urduName": "Rumali Roti",
+      "csvFood": "Rumali roti",
+      "calories": 277,
+      "carbs": 50.8,
+      "protein": 7.6,
+      "fats": 5.6
+    },
+    {
+      "dishName": "Lachha paratha",
+      "urduName": "Lachha Paratha",
+      "csvFood": "Lachha paratha",
+      "calories": 305,
+      "carbs": 42.7,
+      "protein": 5.9,
+      "fats": 13.4
+    }
+  ],
+  "addedFoodsAbout": "Breads not in final_consolidated_dataset.xlsx, added to the food list (ManualFood) from roti-nutrition-small-medium-large.csv by scripts/import_roti_foods.js; values per 100 g, copied exactly.",
+  "csvValueFoods": [
+    {
+      "dishName": "Bhatura",
+      "csvFood": "Bhatura",
+      "calories": 332,
+      "carbs": 43.6,
+      "protein": 8,
+      "fats": 13.9
+    },
+    {
+      "dishName": "Chole Bhature (Bhatura)",
+      "csvFood": "Bhatura",
+      "calories": 332,
+      "carbs": 43.6,
+      "protein": 8,
+      "fats": 13.9
+    },
+    {
+      "dishName": "Makki ki roti",
+      "csvFood": "Makki ki roti",
+      "calories": 224,
+      "carbs": 50.6,
+      "protein": 6,
+      "fats": 1.4
+    },
+    {
+      "dishName": "Missi Roti",
+      "csvFood": "Missi roti",
+      "calories": 247,
+      "carbs": 47.4,
+      "protein": 9.8,
+      "fats": 4.3
+    },
+    {
+      "dishName": "Sheermal",
+      "csvFood": "Sheermal",
+      "calories": 329,
+      "carbs": 43.5,
+      "protein": 8.1,
+      "fats": 14.7
+    },
+    {
+      "dishName": "Taftan",
+      "csvFood": "Taftan",
+      "calories": 348,
+      "carbs": 48.1,
+      "protein": 5.6,
+      "fats": 14.9
+    },
+    {
+      "dishName": "Kulcha",
+      "csvFood": "Kulcha",
+      "calories": 268,
+      "carbs": 45.6,
+      "protein": 7.6,
+      "fats": 7.1
+    },
+    {
+      "dishName": "Roghni Naan",
+      "csvFood": "Roghni naan",
+      "calories": 298,
+      "carbs": 48.4,
+      "protein": 11.1,
+      "fats": 6.7
+    }
+  ],
+  "csvValueFoodsAbout": "Breads in final_consolidated_dataset.xlsx whose per-100 g values the app takes from roti-nutrition-small-medium-large.csv instead (user decision 2026-12-25). The xlsx is not edited: scripts/import_roti_foods.js sets these values in ManualFood, and import_manual_foods.js runs it after every xlsx import."
 }

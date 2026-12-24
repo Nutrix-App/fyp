@@ -134,6 +134,10 @@ const main = async () => {
     if (counts.rowsRead !== EXPECTED_ROWS) {
       console.warn(`WARNING: expected ${EXPECTED_ROWS} rows, read ${counts.rowsRead}`);
     }
+    // The roti CSV's breads and values (the xlsx import just reset them).
+    const { importRotiFoods } = require('./import_roti_foods');
+    const xlsxNames = new Set((await readFoods(xlsxPath)).map((f) => f.dishName));
+    console.log('Roti CSV:', await importRotiFoods({ xlsxNames }));
   } finally {
     await mongoose.disconnect();
   }

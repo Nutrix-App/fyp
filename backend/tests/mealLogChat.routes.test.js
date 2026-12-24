@@ -300,7 +300,17 @@ describe('bread: counted by piece, small / medium / large', () => {
     const res = await say('lunch mein 1 roti add karo');
     expect(res.body.reply).toBe('Kaun si roti thi?');
     expect(res.body.confirm).toEqual({
-      options: ['Gandum ki roti', 'Makki ki roti', 'Missi roti', 'Soya roti', 'Paushtik roti'],
+      options: [
+        'Gandum ki roti',
+        'Makki ki roti',
+        'Bajra ki roti',
+        'Jowar ki roti',
+        'Tandoori roti',
+        'Rumali roti',
+        'Missi roti',
+        'Soya roti',
+        'Paushtik roti',
+      ],
       no: 'Nahi',
     });
     expect(await MealLog.countDocuments()).toBe(0);
@@ -330,13 +340,13 @@ describe('bread: counted by piece, small / medium / large', () => {
     understands([{ name: 'roti', quantity: 2, unit: null }], 'dinner');
     const ask = await say('dinner mein 2 bari roti add karo');
     const offer = await say('makki wali', ask.body.conversationId);
-    expect(offer.body.reply).toContain('• 2 large Makki Ki Roti (104 g)');
+    expect(offer.body.reply).toContain('• 2 large Makki Ki Roti (150 g)');
   });
 
   test('"makki ki roti" by name is not asked again', async () => {
     understands([{ name: 'makki ki roti', quantity: 1, unit: null }], 'lunch');
     const res = await say('lunch mein 1 makki ki roti add karo');
-    expect(res.body.reply).toContain('• 1 medium Makki Ki Roti (40 g)');
+    expect(res.body.reply).toContain('• 1 medium Makki Ki Roti (60 g)');
   });
 
   test('"roti add karo" with no number asks how many first, with sizes', async () => {
@@ -349,6 +359,14 @@ describe('bread: counted by piece, small / medium / large', () => {
     understands([{ name: 'naan', quantity: 1, unit: null }], 'dinner');
     const res = await say('dinner mein 1 chhoti naan add karo');
     expect(res.body.reply).toContain('• 1 small Naan (53 g)');
+  });
+
+  test('"bajre wali" picks bajra ki roti, with its own sizes from the roti CSV (1 medium = 55 g)', async () => {
+    await ManualFood.create(food('Bajra ki roti', 'Bajra Ki Roti', { calories: 252 }));
+    understands([{ name: 'roti', quantity: 1, unit: null }], 'dinner');
+    const ask = await say('dinner mein 1 roti add karo');
+    const offer = await say('bajre wali', ask.body.conversationId);
+    expect(offer.body.reply).toContain('• 1 medium Bajra Ki Roti (55 g), 139 kcal');
   });
 
   test('"Nahi" to "which roti?" adds nothing', async () => {

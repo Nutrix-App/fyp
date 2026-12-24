@@ -172,8 +172,10 @@ withXlsx('GET /api/foods/search', () => {
   });
 
   test('every bread named in data/breadPieces.json is in the food list', async () => {
-    const { foods, whichRoti } = require('../data/breadPieces.json');
-    const names = [...Object.keys(foods), ...whichRoti.options.map((o) => o.dishName)];
+    // (The breads added from the roti CSV are checked in their own block below.)
+    const { foods, whichRoti, addedFoods } = require('../data/breadPieces.json');
+    const added = new Set(addedFoods.map((f) => f.dishName));
+    const names = [...Object.keys(foods), ...whichRoti.options.map((o) => o.dishName)].filter((n) => !added.has(n));
     const found = await ManualFood.find({ dishName: { $in: names } }).lean();
     expect(new Set(found.map((f) => f.dishName))).toEqual(new Set(names));
   });
@@ -445,5 +447,84 @@ describe('manual meal logs', () => {
     expect(byDish['Mutton Chops']).toMatchObject({ entryMethod: 'photo', foodId: null, calories: 413 });
     expect(byDish['Sweet Lassi / Meethi Lassi'].entryMethod).toBe('manual');
     expect(res.body.totals.calories).toBe(413 + 162.5);
+  });
+});
+
+describe('breads added from roti-nutrition-small-medium-large.csv', () => {
+  const { importRotiFoods, readRotiCsv } = require('../scripts/import_roti_foods');
+  const { clearFoodCache } = require('../utils/foodSearch');
+  const bread = require('../data/breadPieces.json');
+  let counts;
+  beforeAll(async () => {
+    counts = await importRotiFoods();
+    clearFoodCache();
+  });
+  afterAll(async () => {
+    await ManualFood.deleteMany({ dishName: { $in: bread.addedFoods.map((f) => f.dishName) } });
+    if (haveXlsx) await importManualFoods(DEFAULT_XLSX, { backupDir: null });
+    clearFoodCache();
+  });
+
+  test('adds the 5 breads the xlsx lacks, per-100 g values exactly as in the CSV', async () => {
+    expect(counts).toMatchObject({ added: 5, total: 5 });
+    const rows = readRotiCsv();
+    for (const f of bread.addedFoods) {
+      const doc = await ManualFood.findOne({ dishName: f.dishName }).lean();
+      const row = rows.find((r) => r.food === f.csvFood && r.size === 'medium');
+      expect(doc).toMatchObject({
+        calories: Number(row.kcal_per_100g),
+        carbs: Number(row.carbs_per_100g),
+        protein: Number(row.protein_per_100g),
+        fats: Number(row.fat_per_100g),
+        matchedDataset: 'roti-nutrition-small-medium-large.csv',
+      });
+    }
+    const again = await importRotiFoods();
+    expect(again.added).toBe(0);
+  });
+
+  test('8 breads in the xlsx take the CSV per-100 g values; the old ones stay in notes', async () => {
+    expect(counts.csvValues).toBe(8);
+    const rows = readRotiCsv();
+    for (const f of bread.csvValueFoods) {
+      const doc = await ManualFood.findOne({ dishName: f.dishName }).lean();
+      const row = rows.find((r) => r.food === f.csvFood && r.size === 'medium');
+      expect(doc.calories).toBe(Number(row.kcal_per_100g));
+      expect(doc.fats).toBe(Number(row.fat_per_100g));
+      expect(doc.notes).toMatch(/xlsx values were/);
+    }
+    const makki = (await search('makki ki roti')).body.foods.find((f) => f.dishName === 'Makki ki roti');
+    expect(makki.calories).toBe(224);
+    expect((await importRotiFoods()).csvValues).toBe(0); // already set
+  });
+
+  test('none of them was already in the xlsx', async () => {
+    if (!haveXlsx) return;
+    const { readFoods } = require('../scripts/import_manual_foods');
+    const xlsx = new Set((await readFoods(DEFAULT_XLSX)).map((f) => f.dishName.toLowerCase()));
+    for (const f of bread.addedFoods) expect(xlsx.has(f.dishName.toLowerCase())).toBe(false);
+  });
+
+  test('every piece size matches the CSV (small / medium / large grams)', () => {
+    const rows = readRotiCsv();
+    expect(new Set(rows.map((r) => r.food)).size).toBe(12);
+    for (const sized of Object.values(bread.foodSizes)) {
+      for (const size of ['small', 'medium', 'large']) {
+        const row = rows.find((r) => r.food === sized.csvFood && r.size === size);
+        expect(sized.sizes[size]).toBe(Number(row.weight_g));
+      }
+    }
+    // every CSV food is used
+    const used = new Set(Object.values(bread.foodSizes).map((s) => s.csvFood));
+    for (const r of rows) expect(used.has(r.food)).toBe(true);
+  });
+
+  test('every bread and roti button is now in the food list; search finds bajra roti with its sizes', async () => {
+    const names = [...Object.keys(bread.foods), ...bread.whichRoti.options.map((o) => o.dishName)];
+    const found = await ManualFood.find({ dishName: { $in: names } }).lean();
+    expect(new Set(found.map((f) => f.dishName))).toEqual(new Set(names));
+    const bajra = (await search('bajra ki roti')).body.foods[0];
+    expect(bajra.dishName).toBe('Bajra ki roti');
+    expect(bajra.pieces).toEqual({ group: 'roti', word: 'roti', small: 40, medium: 55, large: 70 });
   });
 });

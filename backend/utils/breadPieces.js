@@ -1,12 +1,15 @@
 // Counting bread: "2 roti", "1 large naan". The food list has per-100 g values
 // only, so one piece's grams (small / medium / large) come from
-// data/breadPieces.json (USDA FoodData Central, sources in the file).
+// data/breadPieces.json: USDA FoodData Central by kind of bread, and for 13
+// breads their own sizes from roti-nutrition-small-medium-large.csv.
 const data = require('../data/breadPieces.json');
 
 const SIZES = ['small', 'medium', 'large'];
 
 /// { group, word, small, medium, large } for a bread in the list, else null.
 const piecesFor = (food) => {
+  const own = food && data.foodSizes[food.dishName];
+  if (own) return { group: own.group, word: own.word, ...own.sizes };
   const group = food && data.foods[food.dishName];
   if (!group) return null;
   const { word, sizes } = data.groups[group];
@@ -21,6 +24,10 @@ const isGenericRoti = (name) => GENERIC_ROTI.test(String(name || '').trim());
 const ROTI_WORDS = {
   'Chapati/Roti': /gandum|gehun|gehoon|wheat|atta|aata|chapati|chapatti|phulka|sadi|saadi|plain|گندم|آٹ|سادی|چپاتی/i,
   'Makki ki roti': /makki|makai|makkai|corn|maize|مکئ|مکی/i,
+  'Bajra ki roti': /bajra|bajre|baajra|millet|باجر/i,
+  'Jowar ki roti': /jowar|jawar|juar|sorghum|جوار/i,
+  'Tandoori roti': /tandoor|تندور/i,
+  'Rumali roti': /rumali|roomali|رومالی/i,
   'Missi Roti': /missi|مسی/i,
   'Soya roti': /soya|soy|سویا/i,
   'Paushtik roti': /paushtik|پوشٹک/i,

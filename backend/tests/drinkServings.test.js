@@ -49,3 +49,12 @@ test('a reply picks one kind, by button text or a word; two kinds asks again', (
   expect(which.pickOption('roti', 'makki wali').dishName).toBe('Makki ki roti');
   expect(which.pickOption('juice', 'orange ya apple')).toBeNull();
 });
+
+test('a roti named by its kind in any spelling is that roti', () => {
+  expect(which.defaultFor('bajre ki roti')).toBe('Bajra ki roti');
+  expect(which.defaultFor('makai ki roti')).toBe('Makki ki roti');
+  expect(which.defaultFor('jawar roti')).toBe('Jowar ki roti');
+  expect(which.defaultFor('gandum ki roti')).toBe('Chapati/Roti');
+  expect(which.defaultFor('roti')).toBeNull();
+  expect(which.defaultFor('double roti')).toBeNull();
+});
