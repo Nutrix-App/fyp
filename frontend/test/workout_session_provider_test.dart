@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/providers/workout_session_provider.dart';
 import 'package:nutrix/services/tts_service.dart';
+import 'package:nutrix/data/coach_lines.dart';
 
 /// Records every phrase spoken instead of calling the real (platform-
 /// channel-backed) flutter_tts, so timer-logic tests never touch a real
@@ -40,7 +41,7 @@ void main() {
 
       expect(session.phase, WorkoutPhase.ready);
       expect(session.remainingSeconds, 3);
-      expect(tts.spoken, ['Get ready!']);
+      expect(tts.spoken, [CoachLines.start.english]);
     });
 
     test('an empty exercise list starts already complete', () {
@@ -62,7 +63,7 @@ void main() {
 
       expect(session.phase, WorkoutPhase.working);
       expect(session.remainingSeconds, 25); // beginner work duration
-      expect(tts.spoken, contains('Go!'));
+      expect(tts.spoken, contains(CoachLines.go.english));
     });
   });
 
@@ -81,7 +82,7 @@ void main() {
         session.tick();
       }
 
-      expect(tts.spoken, contains('Halfway there, keep pushing!'));
+      expect(tts.spoken, contains(CoachLines.motivation.first.english));
       expect(tts.spoken, containsAll(['5', '4', '3', '2', '1']));
     });
   });
@@ -101,7 +102,7 @@ void main() {
       expect(session.phase, WorkoutPhase.resting);
       expect(session.remainingSeconds, 30); // beginner rest duration
       expect(session.currentSet, 1); // still set 1 — rest happens *after* set 1
-      expect(tts.spoken, contains('Great job! Rest now.'));
+      expect(tts.spoken, contains(CoachLines.rest.english));
     });
 
     test('after resting completes, advances to the next set of the same exercise', () {
@@ -152,7 +153,7 @@ void main() {
       }
 
       expect(session.phase, WorkoutPhase.complete);
-      expect(tts.spoken, contains('Great job! Workout complete.'));
+      expect(tts.spoken, contains(CoachLines.finish.english));
     });
 
     test('tick is a no-op once complete', () {

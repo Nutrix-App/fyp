@@ -3,7 +3,14 @@
 /// and a female figure, seen from the side and from the front.
 library;
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 enum MotionFigure { male, female }
+
+/// The figure the user picked on an exercise's how-to screen (Male / Female),
+/// for the rest of the session: the animations and the coach's voice follow
+/// it. Null = the one for their profile. Cleared on sign-out.
+final ValueNotifier<MotionFigure?> pickedMotionFigure = ValueNotifier(null);
 
 enum MotionView { side, front }
 

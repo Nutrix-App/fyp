@@ -1,10 +1,50 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/coach_lines.dart';
 import '../data/exercise_data.dart';
 import '../services/tts_service.dart';
 import '../utils/exercise_personalization.dart';
 
 enum WorkoutPhase { idle, ready, working, resting, complete }
+
+/// The coach's recorded lines (one clip each, see `RecordedWorkoutCoach`).
+enum CoachCue { go, rhythm, halfway, lastStretch, five, four, three, two, one, rest }
+
+/// The countdown clip for [secondsLeft] (1-5), else null.
+CoachCue? countdownCue(int secondsLeft) => switch (secondsLeft) {
+  5 => CoachCue.five,
+  4 => CoachCue.four,
+  3 => CoachCue.three,
+  2 => CoachCue.two,
+  1 => CoachCue.one,
+  _ => null,
+};
+
+/// When the coach speaks inside a set of [workSeconds], by seconds into the
+/// set. "Let's go" opens every set, "And rest. Great job." closes it, and the
+/// last five seconds are counted down; between them, as the set's length
+/// allows without two lines running into each other: "Keep that rhythm
+/// going", "Halfway there" (exactly at half), "Last stretch" (8 seconds
+/// left), and on long sets "Keep that rhythm going" again.
+Map<int, CoachCue> coachCuesForSet(int workSeconds) {
+  final w = workSeconds;
+  if (w < 12) return const {};
+  const goLength = 3; // "All right, let's go. You've got this." is ~3 s.
+  const lineLength = 3;
+  final half = w - w ~/ 2;
+  // A short set has room for nothing between "Let's go" and the countdown.
+  if (half + lineLength > w - 5) return const {};
+  final cues = <int, CoachCue>{half: CoachCue.halfway};
+  final rhythm = (goLength + half) ~/ 2;
+  if (rhythm >= 6 && half - rhythm >= lineLength + 1) cues[rhythm] = CoachCue.rhythm;
+  final last = w - 8;
+  if (last >= half + lineLength + 1) {
+    cues[last] = CoachCue.lastStretch;
+    final again = (half + lineLength + last) ~/ 2;
+    if (last - (half + lineLength) >= 10) cues[again] = CoachCue.rhythm;
+  }
+  return cues;
+}
 
 /// What a session has done so far.
 class SessionProgress {
@@ -30,9 +70,16 @@ class SessionProgress {
 /// machine at the exact moments they're triggered, so the cue timing is
 /// covered by the same tests as the visual state.
 class WorkoutSessionProvider extends ChangeNotifier {
-  WorkoutSessionProvider({TtsService? tts}) : _tts = tts ?? RealTtsService();
+  WorkoutSessionProvider({TtsService? tts}) : _tts = tts;
 
-  final TtsService _tts;
+  /// Told each time the recorded coach should say a line (the timer screen
+  /// plays the clip). Fired at the exact second, like the spoken cues.
+  void Function(CoachCue cue)? onCue;
+
+  void _cue(CoachCue cue) => onCue?.call(cue);
+
+  /// Only tests give one: the real coach is the recorded track.
+  final TtsService? _tts;
 
   static const int totalSets = 3;
   static const int _readySeconds = 3;
@@ -122,7 +169,8 @@ class WorkoutSessionProvider extends ChangeNotifier {
     _phase = first == null ? WorkoutPhase.complete : WorkoutPhase.ready;
     _remainingSeconds = _readySeconds;
     if (first != null) {
-      _tts.speak('Get ready!');
+      _tts?.speak(CoachLines.start.english);
+      if (countdownCue(_remainingSeconds) case final cue?) _cue(cue);
     }
     notifyListeners();
   }
@@ -183,11 +231,13 @@ class WorkoutSessionProvider extends ChangeNotifier {
     if (_phase == WorkoutPhase.working) {
       final half = _workSeconds ~/ 2;
       if (half > 0 && _remainingSeconds == half) {
-        _tts.speak('Halfway there, keep pushing!');
+        _tts?.speak(CoachLines.motivation[_newSets % CoachLines.motivation.length].english);
       }
+      if (coachCuesForSet(_workSeconds)[_workSeconds - _remainingSeconds] case final cue?) _cue(cue);
     }
     if (_remainingSeconds > 0 && _remainingSeconds <= 5) {
-      _tts.speak('$_remainingSeconds');
+      _tts?.speak(CoachLines.countdown[_remainingSeconds]!.english);
+      _cue(countdownCue(_remainingSeconds)!);
     }
 
     if (_remainingSeconds == 0) {
@@ -201,7 +251,8 @@ class WorkoutSessionProvider extends ChangeNotifier {
       case WorkoutPhase.ready:
         _phase = WorkoutPhase.working;
         _remainingSeconds = _workSeconds;
-        _tts.speak('Go!');
+        _tts?.speak(CoachLines.go.english);
+        _cue(CoachCue.go);
       case WorkoutPhase.working:
         final id = currentExercise!.id;
         _setsDone[id] = _setIndex + 1;
@@ -212,11 +263,13 @@ class WorkoutSessionProvider extends ChangeNotifier {
         if (isLastSet && isLastExercise) {
           _phase = WorkoutPhase.complete;
           _remainingSeconds = 0;
-          _tts.speak('Great job! Workout complete.');
+          _tts?.speak(CoachLines.finish.english);
+          _cue(CoachCue.rest); // "And rest. Great job."
         } else {
           _phase = WorkoutPhase.resting;
           _remainingSeconds = _restSeconds;
-          _tts.speak('Great job! Rest now.');
+          _tts?.speak(CoachLines.rest.english);
+          _cue(CoachCue.rest);
         }
       case WorkoutPhase.resting:
         if (_setIndex < totalSets - 1) {
@@ -226,11 +279,12 @@ class WorkoutSessionProvider extends ChangeNotifier {
           if (next != null) {
             _exerciseIndex = next;
             _setIndex = _setsDone[_queue[next].id] ?? 0;
-            _tts.speak('Next up: ${_queue[next].name}');
+            _tts?.speak('${CoachLines.nextUp.english}: ${_queue[next].name}');
           }
         }
         _phase = WorkoutPhase.working;
         _remainingSeconds = _workSeconds;
+        _cue(CoachCue.go);
       case WorkoutPhase.idle:
       case WorkoutPhase.complete:
         break;
@@ -247,7 +301,7 @@ class WorkoutSessionProvider extends ChangeNotifier {
     _paused = false;
     _phase = WorkoutPhase.idle;
     _remainingSeconds = 0;
-    _tts.stop();
+    _tts?.stop();
     notifyListeners();
   }
 }

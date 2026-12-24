@@ -101,7 +101,7 @@ void main() {
     String password = 'password123',
     String confirmPassword = 'password123',
   }) async {
-    await tester.enterText(find.widgetWithText(TextFormField, 'John Doe').first, name);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Ayesha Khan').first, name);
     await tester.enterText(find.byType(TextFormField).at(1), email);
     await tester.enterText(find.byType(TextFormField).at(2), password);
     await tester.enterText(find.byType(TextFormField).at(3), confirmPassword);

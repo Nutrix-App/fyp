@@ -9,6 +9,7 @@ import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/screens/notification_settings_screen.dart';
 import 'package:nutrix/screens/reminders_screen.dart';
+import 'package:nutrix/widgets/squash_switch.dart';
 
 import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
@@ -48,11 +49,11 @@ void main() {
     return reminders;
   }
 
-  Switch switchIn(WidgetTester tester, String key) =>
-      tester.widget<Switch>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Switch)));
+  SquashSwitch switchIn(WidgetTester tester, String key) =>
+      tester.widget<SquashSwitch>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(SquashSwitch)));
 
   Future<void> flip(WidgetTester tester, String key) async {
-    await tester.tap(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Switch)));
+    await tester.tap(find.descendant(of: find.byKey(Key(key)), matching: find.byType(SquashSwitch)));
     await tester.pumpAndSettle();
   }
 

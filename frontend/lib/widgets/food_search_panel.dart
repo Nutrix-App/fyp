@@ -10,7 +10,7 @@ import '../services/recent_foods.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import 'app_text_field.dart';
+import 'expanding_search_field.dart';
 
 /// Manual Log's food picker (2,488 foods, English or Roman Urdu names), used
 /// by Manual Log and by Confirm & Log's "+ Add More Food -> Log Manually".
@@ -213,15 +213,33 @@ class _FoodSearchPanelState extends State<FoodSearchPanel> {
       mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppTextField(
+        ExpandingSearchField(
+          key: const Key('food-search'),
           controller: _controller,
+          startExpanded: widget.autofocus,
           hint: total == null
               ? 'Search food (English or Roman Urdu)...'
               : 'Search ${_thousands(total)} foods (English or Roman Urdu)',
-          textInputAction: TextInputAction.search,
-          autofocus: widget.autofocus,
           onChanged: _onChanged,
-          suffixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedOf(context)),
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'What did you eat?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimaryOf(context)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                total == null ? 'Tap search, English or Roman Urdu' : '${_thousands(total)} foods · English or Roman Urdu',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         if (widget.shrinkWrap) _body(context) else Expanded(child: _body(context)),

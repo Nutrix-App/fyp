@@ -22,6 +22,8 @@ class AppTextField extends StatelessWidget {
     this.autofocus = false,
     this.readOnly = false,
     this.onTap,
+    this.prefixIcon,
+    this.bordered = false,
   });
 
   final String? label;
@@ -40,6 +42,12 @@ class AppTextField extends StatelessWidget {
   /// [onTap] opens the picker.
   final bool readOnly;
   final VoidCallback? onTap;
+
+  /// Optional icon at the start of the field (Login/Signup).
+  final IconData? prefixIcon;
+
+  /// A thin border around the field when it isn't focused (Login/Signup card).
+  final bool bordered;
 
   /// Defaults to validating when the field loses focus (blur), not on every
   /// keystroke — showing "Enter a valid email" mid-typing is noisy/wrong.
@@ -87,6 +95,7 @@ class AppTextField extends StatelessWidget {
             fillColor: Theme.of(context).brightness == Brightness.dark
                 ? AppColors.darkCardElevated
                 : AppColors.surface,
+            prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 19, color: AppColors.textMutedOf(context)),
             suffixIcon: suffixIcon,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
@@ -95,7 +104,7 @@ class AppTextField extends StatelessWidget {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none,
+              borderSide: bordered ? BorderSide(color: AppColors.borderOf(context)) : BorderSide.none,
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),

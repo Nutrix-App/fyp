@@ -9,6 +9,7 @@ import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_backdrop.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
@@ -192,133 +193,141 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The hero box gives way on a short screen so the whole form, with the
-    // Google button, stays on one screen (the rest needs about 650 px).
-    final heroHeight = (MediaQuery.sizeOf(context).height - 650).clamp(0.0, 170.0);
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('NutriX', style: AppTextStyles.logo),
-                const SizedBox(height: 20),
-                if (heroHeight >= 72) ...[
-                  Container(
-                    height: heroHeight,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
+      body: AuthBackdrop(
+        child: SafeArea(
+          child: CustomScrollView(
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  child: Column(
+                    children: [
+                      // Logo + card sit in the middle of the space above the
+                      // bottom link (the spacers shrink to nothing on a short
+                      // screen, which then scrolls).
+                      const Spacer(),
+                      const AuthRise(child: AuthLogo()),
+                      const SizedBox(height: 18),
+                      AuthRise(
+                        delay: const Duration(milliseconds: 80),
+                        child: AuthCard(child: _form(context)),
                       ),
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-                Text('Welcome Back', style: AppTextStyles.headingOf(context)),
-                const SizedBox(height: 8),
-                Text(
-                  'Sign in to continue your health journey',
-                  style: AppTextStyles.bodyOf(context),
-                ),
-                const SizedBox(height: 24),
-                AuthErrorBanner(message: _errorMessage),
-                AppTextField(
-                  label: 'Email',
-                  hint: 'name@example.com',
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  validator: _validateEmail,
-                ),
-                const SizedBox(height: 16),
-                AppTextField(
-                  label: 'Password',
-                  hint: 'Enter your password',
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
-                  validator: _validatePassword,
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: AppColors.textMutedOf(context),
-                      size: 20,
-                    ),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _goToForgotPassword,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text(
-                      'Forgot Password?',
-                      style: TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
+                      const Spacer(),
+                      const SizedBox(height: 20),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        children: [
+                          Text("Don't have an account? ", style: AppTextStyles.bodyOf(context)),
+                          GestureDetector(
+                            onTap: _goToSignup,
+                            child: Text(
+                              'Sign up',
+                              style: TextStyle(
+                                color: AppColors.accentOf(context),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: (_isLoading || _isGoogleLoading) ? null : _onLoginPressed,
-                  child: LoadingButtonChild(
-                    isLoading: _isLoading,
-                    child: const Text('Login'),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                SocialAuthRow(
-                  label: 'Sign in with Google',
-                  onGooglePressed: _onGoogleSignInPressed,
-                  isLoading: _isGoogleLoading,
-                  isDisabled: _isLoading,
-                ),
-                const SizedBox(height: 10),
-                const TermsNotice(),
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  children: [
-                    Text("Don't have an account? ", style: AppTextStyles.bodyOf(context)),
-                    GestureDetector(
-                      onTap: _goToSignup,
-                      child: const Text(
-                        'Sign up',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context) {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Welcome Back', style: AppTextStyles.headingOf(context)),
+          const SizedBox(height: 6),
+          Text(
+            'Sign in to continue your health journey',
+            style: AppTextStyles.bodyOf(context),
+          ),
+          const SizedBox(height: 22),
+          AuthErrorBanner(message: _errorMessage),
+          AppTextField(
+            label: 'Email',
+            hint: 'name@example.com',
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            validator: _validateEmail,
+            prefixIcon: Icons.mail_outline_rounded,
+            bordered: true,
+          ),
+          const SizedBox(height: 14),
+          AppTextField(
+            label: 'Password',
+            hint: 'Enter your password',
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            textInputAction: TextInputAction.done,
+            validator: _validatePassword,
+            prefixIcon: Icons.lock_outline_rounded,
+            bordered: true,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: AppColors.textMutedOf(context),
+                size: 20,
+              ),
+              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _goToForgotPassword,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                'Forgot Password?',
+                style: TextStyle(
+                  color: AppColors.accentOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: (_isLoading || _isGoogleLoading) ? null : _onLoginPressed,
+            child: LoadingButtonChild(
+              isLoading: _isLoading,
+              child: const Text('Login'),
+            ),
+          ),
+          const SizedBox(height: 18),
+          SocialAuthRow(
+            label: 'Sign in with Google',
+            onGooglePressed: _onGoogleSignInPressed,
+            isLoading: _isGoogleLoading,
+            isDisabled: _isLoading,
+          ),
+          const SizedBox(height: 12),
+          const SizedBox(width: double.infinity, child: TermsNotice()),
+        ],
       ),
     );
   }

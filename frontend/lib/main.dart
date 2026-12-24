@@ -18,6 +18,8 @@ import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
 import 'utils/today_workout.dart';
 import 'widgets/floating_chat_bubble.dart';
+import 'widgets/safe_insets_floor.dart';
+import 'widgets/theme_ink_transition.dart';
 
 void main() {
   runApp(const NutriXApp());
@@ -71,7 +73,12 @@ class NutriXApp extends StatelessWidget {
             navigatorObservers: [routeObserver, chatOverlayCloser],
             // The persistent floating NutriBot chat bubble lives above the
             // Navigator so it stays put across screens.
-            builder: (context, child) => ChatBubbleHost(child: child ?? const SizedBox.shrink()),
+            // ThemeInkHost (outermost) spreads a theme change like ink.
+            builder: (context, child) => ThemeInkHost(
+              key: themeInkHostKey,
+              // Keeps every screen clear of the notch and gesture bar, also in Chrome.
+              child: SafeInsetsFloor(child: ChatBubbleHost(child: child ?? const SizedBox.shrink())),
+            ),
             home: const SplashScreen(),
           );
         },

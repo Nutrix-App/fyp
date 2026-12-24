@@ -7,6 +7,7 @@ import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../widgets/settings_row.dart';
+import '../widgets/squash_switch.dart';
 import 'reminders_screen.dart';
 
 const notificationSettingsFailedMessage =
@@ -118,7 +119,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                     icon: Icons.notifications_active_outlined,
                     title: 'Allow notifications',
                     subtitle: settings.enabled ? 'NutriX can send you notifications' : 'All notifications are paused',
-                    trailing: Switch(
+                    trailing: SquashSwitch(
                       value: settings.enabled,
                       onChanged: ready ? (v) => _change(reminders.updateSettings(enabled: v)) : null,
                     ),
@@ -144,7 +145,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                       subtitle: onCount == 0
                           ? 'No reminders turned on yet'
                           : '$onCount reminder${onCount == 1 ? '' : 's'} turned on',
-                      trailing: Switch(
+                      trailing: SquashSwitch(
                         value: settings.mealReminders,
                         onChanged: ready && settings.enabled
                             ? (v) => _change(reminders.updateSettings(mealReminders: v))
@@ -157,7 +158,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                       icon: Icons.fitness_center_rounded,
                       title: 'Workout reminders',
                       subtitle: workoutOn ? 'A daily nudge to exercise' : 'No workout reminder turned on yet',
-                      trailing: Switch(
+                      trailing: SquashSwitch(
                         value: settings.workoutReminders,
                         onChanged: ready && settings.enabled
                             ? (v) => _change(reminders.updateSettings(workoutReminders: v))
@@ -170,7 +171,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                       icon: Icons.cake_outlined,
                       title: 'Birthday wish',
                       subtitle: 'A note from NutriX on your birthday',
-                      trailing: Switch(
+                      trailing: SquashSwitch(
                         value: settings.birthdayWish,
                         onChanged: ready && settings.enabled
                             ? (v) => _change(reminders.updateSettings(birthdayWish: v))

@@ -32,6 +32,18 @@ void main() {
     expect(file.notice, isNull);
   });
 
+  test('download reports progress as the bytes arrive, ending at 1', () async {
+    final client = MockClient.streaming((request, _) async {
+      final chunks = Stream<List<int>>.fromIterable([pdf.sublist(0, 4), pdf.sublist(4)]);
+      return http.StreamedResponse(chunks, 200,
+          contentLength: pdf.length, headers: {'content-type': 'application/pdf'});
+    });
+    final seen = <double>[];
+    final file = await serviceWith(client).downloadReport(token: 't', period: ReportPeriod.week, onProgress: seen.add);
+    expect(file.bytes, pdf);
+    expect(seen, [4 / pdf.length, 1.0]);
+  });
+
   test('a shorter meal history: the PDF comes with the decoded X-Report-Notice', () async {
     const note = 'Your meal history starts 21 Aug 2026 (125 days), so this report covers those 125 days, not the full 12 months.';
     final client = MockClient(

@@ -49,7 +49,7 @@ class SocialAuthRow extends StatelessWidget {
             Expanded(child: Divider(color: AppColors.borderOf(context))),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
           child: _SocialButton(
@@ -78,8 +78,8 @@ class _SocialButton extends StatelessWidget {
         backgroundColor: AppColors.surfaceOf(context),
         foregroundColor: AppColors.textPrimaryOf(context),
         side: BorderSide(color: AppColors.borderOf(context)),
-        minimumSize: const Size.fromHeight(48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        minimumSize: const Size.fromHeight(50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
       child: LoadingButtonChild(

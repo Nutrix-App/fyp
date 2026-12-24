@@ -9,6 +9,7 @@ import '../services/user_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_backdrop.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/social_auth_row.dart';
@@ -215,197 +216,221 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // On a phone-sized screen everything fits on one screen: no hero box and
-    // a flat form, so "Sign up with Google" is visible without scrolling.
-    // Taller windows get the hero box and the card. (It still scrolls on a
-    // very small screen, so nothing overflows.)
-    final compact = MediaQuery.sizeOf(context).height < 900;
-    final gap = compact ? 8.0 : 16.0;
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 16, 24, compact ? 8 : 24),
-          child: Form(
-            key: _formKey,
+      body: AuthBackdrop(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // The page should not scroll: on a phone the logo and form
+              // shrink a little to fit when they are taller than the screen.
+              // It scrolls only while the keyboard is open (so the field you
+              // type in stays visible) or on a very short screen, where
+              // shrinking would make the text too small to read.
+              final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+              if (keyboardOpen || constraints.maxHeight < _minFitHeight) {
+                return _scrollingLayout(context);
+              }
+              return _fittedLayout(context, constraints.maxWidth);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Below this height (inside the safe area) the form scrolls instead of
+  /// shrinking.
+  static const double _minFitHeight = 560;
+
+  Widget _logoAndCard(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const AuthRise(child: AuthLogo()),
+        const SizedBox(height: 16),
+        AuthRise(
+          delay: const Duration(milliseconds: 80),
+          child: AuthCard(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+            child: _form(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _loginLink(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        Text('Already have an account? ', style: AppTextStyles.bodyOf(context)),
+        GestureDetector(
+          onTap: _goToLogin,
+          child: Text(
+            'Login',
+            style: TextStyle(
+              color: AppColors.accentOf(context),
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// No scrolling: the logo and card sit in the middle of the space above the
+  /// login link, scaled down only as much as needed to fit.
+  Widget _fittedLayout(BuildContext context, double width) {
+    const padding = EdgeInsets.fromLTRB(20, 16, 20, 16);
+    return Padding(
+      padding: padding,
+      child: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                key: const Key('signup-fit'),
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: width - padding.horizontal,
+                  child: _logoAndCard(context),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _loginLink(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _scrollingLayout(BuildContext context) {
+    return CustomScrollView(
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('NutriX', style: AppTextStyles.logo),
-                SizedBox(height: compact ? 8 : 20),
-                // Phone-sized: the leaf from Login's hero box, small, so the
-                // two screens look related without the hero box's height.
-                if (compact) ...[
-                  Center(
-                    child: Container(
-                      key: const Key('signup-leaf-badge'),
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
-                        ),
-                      ),
-                      child: const Center(
-                        child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 24),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (!compact) ...[
-                  Container(
-                    height: 170,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [AppColors.primaryLight, Color(0xFFDCEEE4)],
-                      ),
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.eco_rounded, color: AppColors.primary, size: 56),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-                Text('Create an Account', style: AppTextStyles.headingOf(context)),
-                const SizedBox(height: 8),
-                Text(
-                  'Your personalized journey to vitality starts here.',
-                  style: AppTextStyles.bodyOf(context),
-                ),
-                SizedBox(height: compact ? 8 : 24),
-                AuthErrorBanner(message: _errorMessage),
-                Container(
-                  padding: compact ? EdgeInsets.zero : const EdgeInsets.all(20),
-                  decoration: compact
-                      ? null
-                      : BoxDecoration(
-                          color: AppColors.cardOf(context),
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.06),
-                              blurRadius: 24,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                  child: Column(
-                    children: [
-                      AppTextField(
-                        label: 'Full Name',
-                        hint: 'John Doe',
-                        controller: _nameController,
-                        keyboardType: TextInputType.name,
-                        textInputAction: TextInputAction.next,
-                        validator: _validateName,
-                      ),
-                      SizedBox(height: gap),
-                      AppTextField(
-                        label: 'Email',
-                        hint: 'email@nutrix.com',
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        validator: _validateEmail,
-                      ),
-                      SizedBox(height: gap),
-                      AppTextField(
-                        label: 'Password',
-                        hint: 'At least 8 characters',
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        textInputAction: TextInputAction.next,
-                        validator: _validatePassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            color: AppColors.textMutedOf(context),
-                            size: 20,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscurePassword = !_obscurePassword),
-                        ),
-                      ),
-                      SizedBox(height: gap),
-                      AppTextField(
-                        label: 'Confirm Password',
-                        hint: 'Re-enter your password',
-                        controller: _confirmPasswordController,
-                        obscureText: _obscureConfirmPassword,
-                        textInputAction: TextInputAction.done,
-                        validator: _validateConfirmPassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscureConfirmPassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            color: AppColors.textMutedOf(context),
-                            size: 20,
-                          ),
-                          onPressed: () => setState(
-                            () => _obscureConfirmPassword = !_obscureConfirmPassword,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: compact ? 8 : 16),
-                      TermsAgreement(
-                        value: _agreed,
-                        showError: _showAgreeError,
-                        onChanged: (v) => setState(() {
-                          _agreed = v;
-                          if (v) _showAgreeError = false;
-                        }),
-                      ),
-                      SizedBox(height: compact ? 8 : 16),
-                      ElevatedButton(
-                        onPressed: (_isLoading || _isGoogleLoading) ? null : _onSignUpPressed,
-                        child: LoadingButtonChild(
-                          isLoading: _isLoading,
-                          child: const Text('SignUp'),
-                        ),
-                      ),
-                      SizedBox(height: compact ? 12 : 24),
-                      SocialAuthRow(
-                        label: 'Sign up with Google',
-                        onGooglePressed: _onGoogleSignInPressed,
-                        isLoading: _isGoogleLoading,
-                        isDisabled: _isLoading,
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: compact ? 8 : 20),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  children: [
-                    Text('Already have an account? ', style: AppTextStyles.bodyOf(context)),
-                    GestureDetector(
-                      onTap: _goToLogin,
-                      child: const Text(
-                        'Login',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                const Spacer(),
+                _logoAndCard(context),
+                const Spacer(),
+                const SizedBox(height: 16),
+                _loginLink(context),
               ],
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _form(BuildContext context) {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Create an Account', style: AppTextStyles.headingOf(context)),
+          const SizedBox(height: 6),
+          Text(
+            'Your personalized journey to vitality starts here.',
+            style: AppTextStyles.bodyOf(context),
+          ),
+          const SizedBox(height: 16),
+          AuthErrorBanner(message: _errorMessage),
+          AppTextField(
+            label: 'Full Name',
+            hint: 'Ayesha Khan',
+            controller: _nameController,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            validator: _validateName,
+            prefixIcon: Icons.person_outline_rounded,
+            bordered: true,
+          ),
+          const SizedBox(height: 12),
+          AppTextField(
+            label: 'Email',
+            hint: 'email@nutrix.com',
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            validator: _validateEmail,
+            prefixIcon: Icons.mail_outline_rounded,
+            bordered: true,
+          ),
+          const SizedBox(height: 12),
+          AppTextField(
+            label: 'Password',
+            hint: 'At least 8 characters',
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            textInputAction: TextInputAction.next,
+            validator: _validatePassword,
+            prefixIcon: Icons.lock_outline_rounded,
+            bordered: true,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: AppColors.textMutedOf(context),
+                size: 20,
+              ),
+              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppTextField(
+            label: 'Confirm Password',
+            hint: 'Re-enter your password',
+            controller: _confirmPasswordController,
+            obscureText: _obscureConfirmPassword,
+            textInputAction: TextInputAction.done,
+            validator: _validateConfirmPassword,
+            prefixIcon: Icons.lock_outline_rounded,
+            bordered: true,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscureConfirmPassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: AppColors.textMutedOf(context),
+                size: 20,
+              ),
+              onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TermsAgreement(
+            value: _agreed,
+            showError: _showAgreeError,
+            onChanged: (v) => setState(() {
+              _agreed = v;
+              if (v) _showAgreeError = false;
+            }),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: (_isLoading || _isGoogleLoading) ? null : _onSignUpPressed,
+            child: LoadingButtonChild(
+              isLoading: _isLoading,
+              child: const Text('SignUp'),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SocialAuthRow(
+            label: 'Sign up with Google',
+            onGooglePressed: _onGoogleSignInPressed,
+            isLoading: _isGoogleLoading,
+            isDisabled: _isLoading,
+          ),
+        ],
       ),
     );
   }

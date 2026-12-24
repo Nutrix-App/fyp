@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/exercise_motion.dart' show pickedMotionFigure;
 import '../models/saved_exercise_progress.dart';
 import '../models/user_profile.dart';
 import '../services/auth_service.dart' show AuthException;
@@ -344,6 +345,7 @@ class ExerciseProvider extends ChangeNotifier {
     _loaded = false;
     _loadError = null;
     _revision += 1;
+    pickedMotionFigure.value = null; // the next user starts from their own profile
     notifyListeners();
     _clearLegacyMonthly(); // sign-out / account deletion must not leak to the next user
   }

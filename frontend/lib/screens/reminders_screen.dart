@@ -13,6 +13,7 @@ import '../widgets/app_bottom_nav.dart';
 import '../widgets/initials_avatar.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
+import '../widgets/squash_switch.dart';
 import 'exercise_screen.dart';
 import 'notification_settings_screen.dart';
 
@@ -408,7 +409,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                           ),
                           ),
                         ),
-                        Switch(
+                        SquashSwitch(
                           value: reminder.enabled,
                           onChanged: (value) => _reportSave(context, reminders.setEnabled(reminder.id, value)),
                         ),

@@ -16,6 +16,8 @@ import 'package:nutrix/widgets/exercise_animation.dart';
 import 'workout_session_provider_test.dart' show FakeTtsService;
 
 void main() {
+  tearDown(() => pickedMotionFigure.value = null);
+
   Exercise named(String name) => allExercises.firstWhere((e) => e.name == name);
 
   group('animation files', () {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueChanged;
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -53,10 +54,17 @@ class ReportService {
   // Building a yearly PDF can take a moment.
   static const _timeout = Duration(seconds: 60);
 
-  Future<ReportFile> downloadReport({required String token, required ReportPeriod period}) async {
+  /// [onProgress] gets 0..1 as the PDF's bytes arrive (only when the server
+  /// says how big it is).
+  Future<ReportFile> downloadReport({
+    required String token,
+    required ReportPeriod period,
+    ValueChanged<double>? onProgress,
+  }) async {
     final response = await _send(
       http.Request('GET', Uri.parse('$_baseUrl/api/reports/export?period=${period.apiValue}')),
       token,
+      onProgress: onProgress,
     );
     if (response.statusCode != 200) throw _error(response);
     final type = response.headers['content-type'] ?? '';
@@ -94,10 +102,26 @@ class ReportService {
     }
   }
 
-  Future<http.Response> _send(http.Request request, String token) async {
+  Future<http.Response> _send(http.Request request, String token, {ValueChanged<double>? onProgress}) async {
     request.headers['Authorization'] = 'Bearer $token';
     try {
-      return await http.Response.fromStream(await _client.send(request).timeout(_timeout));
+      final streamed = await _client.send(request).timeout(_timeout);
+      final total = streamed.contentLength;
+      if (onProgress == null || total == null || total <= 0) return await http.Response.fromStream(streamed);
+      final bytes = BytesBuilder(copy: false);
+      await streamed.stream.forEach((chunk) {
+        bytes.add(chunk);
+        onProgress((bytes.length / total).clamp(0.0, 1.0));
+      }).timeout(_timeout);
+      return http.Response.bytes(
+        bytes.takeBytes(),
+        streamed.statusCode,
+        request: streamed.request,
+        headers: streamed.headers,
+        isRedirect: streamed.isRedirect,
+        persistentConnection: streamed.persistentConnection,
+        reasonPhrase: streamed.reasonPhrase,
+      );
     } on TimeoutException {
       throw const AuthException('The request timed out. Please try again.');
     } on http.ClientException {

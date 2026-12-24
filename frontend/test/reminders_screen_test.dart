@@ -9,6 +9,7 @@ import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/screens/notification_settings_screen.dart';
 import 'package:nutrix/screens/reminders_screen.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
+import 'package:nutrix/widgets/squash_switch.dart';
 
 import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
@@ -47,7 +48,7 @@ void main() {
   }
 
   List<bool> switchValues(WidgetTester tester) =>
-      tester.widgetList<Switch>(find.byType(Switch)).map((s) => s.value).toList();
+      tester.widgetList<SquashSwitch>(find.byType(SquashSwitch)).map((s) => s.value).toList();
 
   testWidgets('shows the 5 default reminders, sorted by time and all off', (tester) async {
     await pumpAndOpen(tester);
@@ -70,7 +71,7 @@ void main() {
   testWidgets('toggling a reminder updates its state', (tester) async {
     await pumpAndOpen(tester);
 
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(find.byType(SquashSwitch).first);
     await tester.pumpAndSettle();
 
     expect(switchValues(tester).first, isTrue);
@@ -164,7 +165,7 @@ void main() {
     testWidgets('turning one on saves it and schedules a phone notification', (tester) async {
       await pumpAndOpen(tester, reminders);
 
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(SquashSwitch).first);
       await tester.pumpAndSettle();
 
       expect(server.saved.firstWhere((r) => r.mealType == 'breakfast').enabled, isTrue);
@@ -177,7 +178,7 @@ void main() {
       await pumpAndOpen(tester, reminders);
       server.failWrites = true;
 
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(SquashSwitch).first);
       await tester.pumpAndSettle();
 
       expect(switchValues(tester).first, isFalse);
@@ -189,7 +190,7 @@ void main() {
       phone.permissionGranted = false;
       await pumpAndOpen(tester, reminders);
 
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(SquashSwitch).first);
       await tester.pumpAndSettle();
 
       expect(switchValues(tester).first, isTrue);
@@ -229,14 +230,14 @@ void main() {
       await pumpAndOpen(tester, reminders);
 
       expect(find.textContaining('Reminders not loaded.'), findsOneWidget);
-      expect(find.byType(Switch), findsNothing);
+      expect(find.byType(SquashSwitch), findsNothing);
 
       server.failReads = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Reminders not loaded.'), findsNothing);
-      expect(find.byType(Switch), findsNWidgets(5));
+      expect(find.byType(SquashSwitch), findsNWidgets(5));
     });
   });
 

@@ -10,6 +10,7 @@ import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
+import '../widgets/progress_download_button.dart';
 import '../widgets/selection_card.dart';
 
 /// Saves a downloaded report on the phone, straight into its files (no share
@@ -43,6 +44,10 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
   ReportPeriod _period = ReportPeriod.week;
   _Action? _busy;
   String? _error;
+
+  /// The Download button's own look: a filling bar, then a tick.
+  DownloadButtonState _download = DownloadButtonState.idle;
+  double _downloadProgress = 0;
 
   /// The backend's note when the meal history is shorter than the period.
   String? _notice;
@@ -81,19 +86,33 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
   }
 
   Future<void> _run(_Action action) async {
+    var saved = false;
     setState(() {
       _busy = action;
       _error = null;
       _notice = null;
+      if (action == _Action.download) {
+        _download = DownloadButtonState.working;
+        _downloadProgress = 0;
+      }
     });
     try {
       final token = await _token();
       if (action == _Action.download) {
-        final file = await _service.downloadReport(token: token, period: _period);
+        final file = await _service.downloadReport(
+          token: token,
+          period: _period,
+          // Leave the last bit of the bar for saving the file.
+          onProgress: (p) {
+            if (mounted) setState(() => _downloadProgress = p * 0.94);
+          },
+        );
         if (mounted) setState(() => _notice = file.notice);
-        final saved = await (widget.saver ?? saveReportFile)(file);
+        final place = await (widget.saver ?? saveReportFile)(file);
         if (!mounted) return;
-        _showSaved('Report saved in ${saved.place}', Icons.download_done_rounded);
+        saved = true;
+        setState(() => _download = DownloadButtonState.done);
+        _showSaved('Report saved in ${place.place}', Icons.download_done_rounded);
       } else {
         final emailed = await _service.emailReport(token: token, period: _period);
         if (!mounted) return;
@@ -113,7 +132,12 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not save the report on this phone. Try Email instead.');
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          if (!saved) _download = DownloadButtonState.idle;
+        });
+      }
     }
   }
 
@@ -176,13 +200,18 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
               const SizedBox(height: 20),
               AuthErrorBanner(message: _error),
               if (_notice != null) _NoticeBanner(text: _notice!),
-              ElevatedButton(
+              ProgressDownloadButton(
                 key: const Key('download-report'),
-                onPressed: busy ? null : () => _run(_Action.download),
-                child: LoadingButtonChild(
-                  isLoading: _busy == _Action.download,
-                  child: const _ButtonLabel(icon: Icons.download_rounded, text: 'Download PDF'),
-                ),
+                label: 'Download PDF',
+                icon: Icons.download_rounded,
+                workingLabel: 'Preparing PDF',
+                doneLabel: 'Saved',
+                state: _download,
+                progress: _downloadProgress,
+                onPressed: busy || _download != DownloadButtonState.idle ? null : () => _run(_Action.download),
+                onFinished: () {
+                  if (mounted) setState(() => _download = DownloadButtonState.idle);
+                },
               ),
               const SizedBox(height: 12),
               SizedBox(

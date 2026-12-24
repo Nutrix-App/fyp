@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 import '../data/exercise_motion.dart';
 import '../providers/profile_provider.dart';
 
-/// The figure for the signed-in user (male or female, from the profile).
-/// Falls back to the female figure where there is no profile to read.
-MotionFigure motionFigureOf(BuildContext context) {
+/// The figure for the signed-in user: the one they picked on a how-to screen,
+/// else the one for their profile's gender. Falls back to the female figure
+/// where there is no profile to read.
+MotionFigure motionFigureOf(BuildContext context, {bool listen = true}) {
+  final picked = pickedMotionFigure.value;
+  if (picked != null) return picked;
   try {
-    return figureForGender(Provider.of<ProfileProvider>(context).profile.gender);
+    return figureForGender(Provider.of<ProfileProvider>(context, listen: listen).profile.gender);
   } on ProviderNotFoundException {
     return MotionFigure.female;
   }
@@ -24,6 +27,7 @@ class ExerciseAnimation extends StatelessWidget {
     required this.figure,
     this.view = MotionView.side,
     this.size = 220,
+    this.radius = 16,
   });
 
   final String slug;
@@ -31,12 +35,15 @@ class ExerciseAnimation extends StatelessWidget {
   final MotionView view;
   final double size;
 
+  /// Corner rounding; 0 where the animation fills an edge-to-edge area.
+  final double radius;
+
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     final path = still ? motionPosterAsset(slug, figure) : motionAsset(slug, figure, view);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(radius),
       child: Image.asset(
         path,
         // A new picture for a new exercise, figure or view (no old one left playing).

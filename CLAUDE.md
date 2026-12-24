@@ -55,7 +55,7 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
 | Auth | JWT + bcrypt |
 | Image hosting | Cloudinary (TBD — confirm in Phase 1) |
 | Camera/Image Capture | `image_picker` package — single-shot capture/gallery-pick, cross-platform incl. web. NOT the `camera` package (no live preview needed, see rejected-approaches note) |
-| Exercise-timer voice cues | `flutter_tts` package — injectable `TtsService` interface (real impl + a test fake), dekho "Exercise Tab — Full Home-Workout Feature (No Equipment)" section |
+| Exercise-timer coach | `audioplayers` — music loop + recorded coach clips (male/female) timer ke second pe, dekho "Workout Coach — Timer Ke Saath Sync". (`flutter_tts` 2026-12-24 ko hata diya.) |
 
 ## Explicitly REJECTED Approaches (Don't Suggest These Again)
 
@@ -5263,6 +5263,146 @@ screens + bottom sheets check kiye: sab screens `SafeArea` ya `appBar` mein hain
 - Test: `test/phone_insets_test.dart` (iPhone jaisa 47px upar / 34px neeche; chat, Confirm & Log,
   Onboarding, workout timer). Dono fix ke baghair fail kar ke check kiye. Flutter **821 pass**.
 - Asli phone pe abhi bhi dekhna baaki (D items).
+
+## Login + Signup Redesign (Approved Canvas, 2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User ne kai rounds ke baad canvas
+(https://claude.ai/artifact/E8d4QwHd5Z8mc3JADNd8Ca) final kiya. Content (labels, hints, buttons,
+links, Terms) bilkul wahi; sirf layout/look naya. Rejected rounds: sabz curved header, bilkul saada,
+khane ki doodles (bachon jaisi), dot-grid + rings (khaali), patte + "Biryani" chip, plate + activity ring.
+
+- `lib/widgets/auth_backdrop.dart` (naya): `AuthBackdrop` (gradient, upar daayein dheere hilti sabz
+  roshni, neeche baayein saffron roshni, upar baayein NutriBot chat bubble + typing dots, neeche daayein
+  bari outline leaf jo jhoomti hai; ek CustomPainter, ek controller, 12s cycle x 15 phir ruk jata hai,
+  reduce motion pe bilkul nahi), `AuthLogo` (leaf + "Nutri" + saffron "X", beech mein), `AuthCard`
+  (radius 26, narm shadow), `AuthRise` (ek dafa fade + upar).
+- Login/Signup: `CustomScrollView` + `SliverFillRemaining` (neeche wala link screen ke neeche, chhoti
+  screen pe scroll). Fields mein icon + patla border (`AppTextField.prefixIcon` / `bordered`, baaki
+  screens pe band). Google button radius 14, height 50. Purana hero box / leaf badge hata.
+- Tests: `auth_screens_fit_test.dart` rewrite (logo beech mein, card, Google button 390x844 pe pehli
+  screen mein, motion rukti hai, reduce motion, chhoti screen scroll, dark). Flutter **827 pass**.
+- Logo + card screen ke beech mein (upar aur neeche `Spacer`), "account" link neeche. SafeArea se notch/gesture
+  bar ki jagah chhooti hai (test: 47/34 insets pe scroll area un ke beech).
+- Asli phone pe abhi nahi dekha.
+
+## Dark Mode Ink Transition (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** Profile ka Theme switch (`Key('theme-switch')`) ab
+`switchThemeWithInk()` (`lib/widgets/theme_ink_transition.dart`) se: `ThemeInkHost` (MaterialApp builder
+mein sab se bahar, `themeInkHostKey`) screen ki tasveer leta hai (`RepaintBoundary.toImage`), theme badalta
+hai, phir switch ki jagah se ek narm-kinare wala lehrata daira (`inkPath`, 72 points, blur) purani tasveer
+mitata hai, **1700 ms, easeInOutSine** (user ne aur dheema/smooth maanga). Host na ho (tests), reduce motion, ya tasveer na mile to theme seedha
+badalti hai. Tests: `theme_ink_transition_test.dart` (4; toImage `runAsync` mein). Flutter **835 pass**.
+Asli phone pe abhi nahi dekha.
+
+## Insights Toast Stack, Squash Switch, Search Expand, PDF Progress Button, Safe Area (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.**
+
+- **Home Insights = toast stack** (`widgets/insight_toast_stack.dart`, custom `RenderToastStack`): saare insights ek
+  doosre ke peeche (2 jhaankte hain, chhote hote jaate), tap pe sab neeche phail jaate hain ("Show less" se wapis),
+  520 ms. `InsightCard(opaque:)`. "See all" hamesha.
+- **Squash switch** (`widgets/squash_switch.dart`, `SquashSwitch`): app ke saare 6 on/off (Notifications x4, Profile
+  theme, Reminders). Dabane aur khiskne pe thumb lamba/chapta hota hai, spring se rukta hai; drag bhi; reduce motion
+  pe seedha. Tests `find.byType(SquashSwitch)`.
+- **Log Manually search expand** (`widgets/expanding_search_field.dart`): "What did you eat? / 2,488 foods" ke saath
+  gol search button, tap pe smoothly poora search box (520 ms), X se band. Confirm & Log ki sheet mein khula hi shuru.
+- **Export Report "Download PDF"** (`widgets/progress_download_button.dart`): button khud progress bar ban jata hai
+  (server PDF bana raha ho to khud aage sarakta hai, phir asli bytes — `ReportService.downloadReport(onProgress:)`),
+  save hone pe gol ho kar tick banta hai, phir wapis button. Test mein `Stream.timeout` fake time mein atakta tha,
+  is liye `forEach(...).timeout`.
+- **Safe area:** Manual Log aur Insights mein `SafeArea(bottom: false)` tha bina bottom nav ke — hata diya (gesture
+  bar). Baaki screens check: sab SafeArea/appBar mein. `phone_insets_test.dart` mein Manual Log, Reminders, Insights.
+- **Camera permission:** Android pe `image_picker` khud CAMERA permission maangta hai (manifest mein hai), to pehli
+  scan pe phone ka "While using the app / Only this time / Don't allow" dialog aata hai; iOS pe Allow / Don't Allow;
+  Chrome pe browser ka apna. Code change nahi.
+- Categories redesign ke 3 options canvas pe: https://claude.ai/artifact/BugPsTH8hVEyH4XwuCB2g6 (A dish pictures,
+  B centred icons, C dish types) — user ka faisla baaki.
+- Baaki: Reminders swipe (Delete + Snooze) — snooze ka matlab user se poochna hai.
+- Tests: Flutter **849 pass**, analyze clean.
+
+> **⚠️ Music/coach part SUPERSEDED (2026-12-24, same day):** dekho "Workout Coach — Male/Female Recorded Track" neeche. Notch floor aur Signup hint wala hissa valid hai.
+
+## Workout Music + Coach Voice, Notch Floor, Signup Name Hint (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.**
+
+- **Music:** user ki `music-only.mp3` (repo root) -> `frontend/assets/audio/workout_music.mp3`. Workout timer pe loop
+  mein, volume **0.18** (halki), pause ke saath ruk/chal, workout khatam ya screen band pe stop. Timer pe upar daayein
+  music button (on/off). `services/workout_audio.dart`: `WorkoutMusic` / `LoopingWorkoutMusic` (`audioplayers` 6.7,
+  mixWithOthers taake coach ki awaz music ko na roke). Tests fake music dete hain. File ka asal source/licence
+  pata nahi (Claude ke zariye aayi) — user se confirm karna hai.
+- **Coach:** `data/coach_lines.dart` — start ("Get ready! Let's do this."), Go, har set ke beech mein alag motivation
+  (5 lines, set ke hisaab se ghoomti), 5..1 ginti, rest pe "Great job! Take a short rest.", "Next up: <naam>", aakhir
+  mein "Amazing work! Workout complete. Well done!". Har line ki Roman Urdu bhi (recording ke liye). `CoachVoiceService`:
+  `assets/coach/<id>.mp3` ho to wohi recording bajti hai, warna phone ki awaz (English, dheemi, behtar voice
+  dhoondti hai). **Insaani awaz ke liye recordings abhi nahi hain** — user se poochna hai kaun record karega.
+- **Notch:** Chrome (aur us ka phone preview) mein insets 0 hote hain, is liye screens notch ke neeche chali jaati
+  thin. `widgets/safe_insets_floor.dart` (`SafeInsetsFloor`, sirf web pe): app-wide kam se kam 44 upar / 20 neeche;
+  phone ki apni bari insets waise hi. `main.dart` builder mein.
+- Signup "Full Name" hint "John Doe" -> "Ayesha Khan".
+- NutriBot `APP_FEATURES_KNOWLEDGE` mein coach + music. Tests: Flutter **858 pass**, chatService 65 pass.
+
+> **⚠️ SUPERSEDED (2026-12-24, same day):** poora track loop karna timer ke saath nahi baithta tha. Dekho "Workout Coach — Timer Ke Saath Sync" neeche.
+
+## Workout Coach — Male/Female Recorded Track (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User ne do recordings di (`coach-english-male.mp3`, `coach-english-female.mp3`,
+repo root, ~33s, music + coach ki awaz) aur kaha pehle wali music/awaz hata do.
+
+- Assets: `frontend/assets/audio/coach_male.mp3`, `coach_female.mp3`. `workout_music.mp3`, `assets/coach/` aur phone
+  ki TTS awaz **hata di**; `flutter_tts` package bhi hata, `RealTtsService` delete (`TtsService` interface sirf
+  tests ke liye; `WorkoutSessionProvider(tts:)` optional).
+- Track figure se: `coachTrackFor(MotionFigure)`; figure = how-to screen pe chuna hua (`pickedMotionFigure`,
+  global `ValueNotifier`, `ExerciseProvider.reset()` saaf karta hai), warna profile gender (male -> male, baaki female).
+- `LoopingWorkoutMusic` volume **0.6**, loop; timer ke pause/resume ke saath, khatam/band pe stop. Timer ka music
+  button dono (awaz + music) on/off karta hai.
+- Track fixed hai, workout ke timing (sets, countdown) ke saath sync nahi — har ~33s dobara chalta hai.
+- Files ka source/licence pata nahi (C2PA "Claude provided this file") — report se pehle confirm.
+- NutriBot `APP_FEATURES_KNOWLEDGE` updated. Tests: `workout_audio_test.dart`; Flutter **860 pass**.
+
+## Timer Design C, Signup Bina Scroll, Nav Icon Shade (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.**
+
+- **Workout timer = design C "Big animation"** (canvas https://claude.ai/artifact/EKBvo5kD8bDuMirAbRKJCi; A/B reject).
+  `workout_timer_screen.dart` `_ActiveTimer` rewrite: upar animation (square, jitni jagah, `ExerciseAnimation(radius: 0)`)
+  pale grey `#EEF0F4` pe (animations ka apna background); upar safed gol X + pill "Exercise i of n · Set x of y" + music
+  button. Neeche safed panel (`timer-panel`, radius 32, dark mode mein `cardOf`): naam / "Get Ready" / "Rest", neeche
+  target ya "Keep going until the timer ends" ya "Up next: ..." / "Next: set 2 of 3"; set dots (`set-dot-i`: done sabz,
+  chal raha saffron); bara waqt **m:ss** (`timer-clock`); progress line; motivation line; gol Pause/Resume
+  (`workout-pause`, icon) + bara button: Done Set (locked "Done Set in Ns") / rest mein saffron "Skip Rest" / ready mein
+  "Starting soon" (disabled). Complete screen pehle jaisi (kaali). Test: `workout_timer_design_test.dart`.
+- **Signup scroll nahi karta:** keyboard band ho aur safe area height >= 560 ho to logo + card `FittedBox(scaleDown)`
+  (`signup-fit`) mein, zaroorat ho to thoda chhota ho kar fit. Keyboard khula ya bohat chhoti screen -> purana scroll.
+- **Bottom nav icons pe grey shade nahi:** `_NavItem` InkWell `NoSplash` + hover/press overlay transparent (Chrome mein
+  tab dabane ke baad naya page mouse ke neeche khulta tha aur hover shade reh jata tha). Keyboard focus ring baaqi.
+
+## Workout Coach — Timer Ke Saath Sync (2026-12-24)
+
+**Ho gaya, abhi commit nahi hua.** User: music aur coach timer ke saath nahi baith rahe the.
+
+- **Recordings samjhi** (faster-whisper word timestamps): dono voices ek hi script, ek **30 s set** ke liye — 0 s
+  "All right, let's go. You've got this.", ~10 "That's it. Keep that rhythm going.", ~15 "Halfway there. Don't stop
+  now.", ~22.6 "Last stretch.", 25-29.4 "Five, four, three, two, one.", 30 "And rest. Great job." App ke sets 25/40/60 s
+  hain, is liye loop sync nahi ho sakta tha.
+- **Awaz alag ki:** coach track = voice + music (music awaz ke neeche ~40% duck). Har 100 ms ka gain nikaal kar
+  music-only ghataya; awaz ke neeche music -0.35 -> -0.04 gain, khamoshi -43 dB. 20 clips
+  `assets/audio/coach/{female,male}/{go,rhythm,halfway,last_stretch,five,four,three,two,one,rest}.mp3`, har ek
+  speech-to-text se check. Music: 120 BPM, 4-28 s ka 24.0 s (12 bars) loop, 5 dafa = `assets/audio/workout_bed.mp3`
+  (~2 min, 2.4 MB). Purane `coach_male/female.mp3` assets se hata diye (root mein originals hain). Script + word
+  timings: `frontend/tool/coach_audio/` (PyAV + numpy chahiye).
+- **Timing:** `WorkoutSessionProvider.onCue(CoachCue)` timer ke apne second pe: har set ki shuruat `go`, khatam (ya
+  Done Set) pe `rest`, last 5 s (ready/rest mein bhi) countdown, beech mein `coachCuesForSet(W)` — halfway theek aadhe
+  pe, rhythm go aur halfway ke beech, last stretch 8 s baqi pe, 60 s set mein rhythm dobara (25 s: 8/13/17; 40:
+  11/20/32; 60: 16/30/42/52). Koi do lines nahi takraatin (test 12-120 s). Skip Rest -> `go`. 12-15 s set mein beech ki
+  lines nahi.
+- **Player** `RecordedWorkoutCoach` (`workout_audio.dart`): music loop 0.5, coach bole to music 0.28 (original jaisa
+  duck), awaz 1.0; saari clips shuru mein load; nayi line purani ko kaat deti hai; pause/resume dono; workout khatam ->
+  music band, "great job" poora bajta hai. Music button sab band karta hai (cues bhi). Ready ka pehla "three" pehli dafa
+  clips load hone se pehle aata hai to chhoot sakta hai.
+- Tests: `workout_audio_test.dart` (schedules, poora beginner workout second-by-second, Done Set/Skip Rest, clips
+  maujood, screen cue/finish). Offline mix se check: "let's go" 3 s, set end 28 s pe "and rest".
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

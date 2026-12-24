@@ -12,6 +12,7 @@ import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/screens/export_report_screen.dart';
 import 'package:nutrix/services/report_saving/save_report.dart' show SavedReport;
 import 'package:nutrix/services/report_service.dart';
+import 'package:nutrix/widgets/progress_download_button.dart';
 
 import 'support/fake_token_storage.dart';
 
@@ -93,6 +94,32 @@ void main() {
     expect(find.byKey(const Key('report-notice')), findsNothing); // full history: no note
   });
 
+  testWidgets('Download turns into a filling progress bar, then a tick, then back to the button', (tester) async {
+    final gate = Completer<http.Response>();
+    reply = (_) => gate.future;
+    await pump(tester);
+
+    await tester.tap(find.byKey(const Key('download-report')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    // While the server builds the PDF the bar creeps forward by itself.
+    expect(find.text('Download PDF'), findsNothing);
+    expect(find.textContaining('Preparing PDF'), findsOneWidget);
+    expect(find.text('Preparing PDF… 0%'), findsNothing);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('email-report'))).onPressed, isNull);
+
+    gate.complete(http.Response.bytes(pdf, 200, headers: {'content-type': 'application/pdf'}));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.byKey(const Key('download-tick')), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-tick')), findsNothing);
+    expect(find.text('Download PDF'), findsOneWidget);
+    expect(find.text('Report saved in Downloads'), findsOneWidget);
+  });
+
   testWidgets('a shorter meal history: the report is still saved, with the note on screen', (tester) async {
     const note = 'Your meal history starts 21 Aug 2026 (125 days), so this report covers those 125 days, not the full 12 months.';
     reply = (_) async => http.Response.bytes(pdf, 200, headers: {
@@ -150,12 +177,12 @@ void main() {
     await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(tester.widget<ElevatedButton>(find.byKey(const Key('download-report'))).onPressed, isNull);
+    expect(tester.widget<ProgressDownloadButton>(find.byKey(const Key('download-report'))).onPressed, isNull);
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('email-report'))).onPressed, isNull);
 
     gate.complete(http.Response(jsonEncode({'email': 'x@y.com'}), 200));
     await tester.pumpAndSettle();
-    expect(tester.widget<ElevatedButton>(find.byKey(const Key('download-report'))).onPressed, isNotNull);
+    expect(tester.widget<ProgressDownloadButton>(find.byKey(const Key('download-report'))).onPressed, isNotNull);
   });
 
   testWidgets('no saved token asks to log in again, without calling the server', (tester) async {

@@ -25,7 +25,7 @@ import '../utils/weekly_consistency.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/calorie_ring.dart';
 import '../widgets/initials_avatar.dart';
-import '../widgets/insight_card.dart';
+import '../widgets/insight_toast_stack.dart';
 import '../widgets/log_choice_sheet.dart';
 import '../widgets/macro_progress_bar.dart';
 import '../widgets/meal_card.dart';
@@ -528,8 +528,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           Builder(
             builder: (context) {
               final insightsProvider = context.watch<InsightsProvider>();
-              final top = insightsProvider.topInsights(2);
-              if (top.isEmpty) return const SizedBox.shrink();
+              final all = insightsProvider.insights;
+              if (all.isEmpty) return const SizedBox.shrink();
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,8 +546,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                           color: AppColors.textPrimaryOf(context),
                         ),
                       ),
-                      if (insightsProvider.insights.length > top.length)
-                        TextButton(
+                      TextButton(
                           onPressed: () => _push(
                             context,
                             InsightsScreen(
@@ -565,10 +564,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  for (final insight in top) ...[
-                    InsightCard(insight: insight, compact: true),
-                    const SizedBox(height: 10),
-                  ],
+                  // A toast stack: tap to spread all the insights out.
+                  InsightToastStack(insights: all),
                 ],
               );
             },

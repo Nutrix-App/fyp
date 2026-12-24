@@ -90,8 +90,18 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = selected ? AppColors.accentOf(context) : AppColors.textMutedOf(context);
     return InkWell(
+      key: Key('nav-$label'),
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
+      // No grey shade on the icons: after a tab is tapped the new screen opens
+      // under the mouse, and the hover/press highlight stayed on the icon.
+      // A keyboard focus ring is kept so Tab still shows where you are.
+      splashFactory: NoSplash.splashFactory,
+      overlayColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.focused) && !states.contains(WidgetState.hovered)
+            ? color.withValues(alpha: 0.12)
+            : Colors.transparent,
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: FittedBox(

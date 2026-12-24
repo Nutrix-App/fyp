@@ -269,7 +269,10 @@ class _MotionCardState extends State<_MotionCard> {
                   key: Key('motion-figure-${f.name}'),
                   label: Text(f == MotionFigure.female ? 'Female' : 'Male'),
                   selected: figure == f,
-                  onSelected: (_) => setState(() => _pickedFigure = f),
+                  onSelected: (_) {
+                    pickedMotionFigure.value = f; // the timer and the coach's voice follow it
+                    setState(() => _pickedFigure = f);
+                  },
                 ),
             ],
           ),

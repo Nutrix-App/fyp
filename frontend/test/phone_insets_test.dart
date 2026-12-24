@@ -8,14 +8,21 @@ import 'package:provider/provider.dart';
 import 'package:nutrix/data/exercise_data.dart';
 import 'package:nutrix/providers/chat_provider.dart';
 import 'package:nutrix/providers/exercise_provider.dart';
+import 'package:nutrix/providers/history_provider.dart';
+import 'package:nutrix/providers/insights_provider.dart';
+import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
 import 'package:nutrix/providers/workout_session_provider.dart';
 import 'package:nutrix/screens/confirm_log_screen.dart';
+import 'package:nutrix/screens/insights_screen.dart';
+import 'package:nutrix/screens/manual_log_screen.dart';
+import 'package:nutrix/screens/reminders_screen.dart';
 import 'package:nutrix/screens/onboarding_screen.dart';
 import 'package:nutrix/screens/workout_timer_screen.dart';
 import 'package:nutrix/widgets/chat_sheet.dart';
 import 'support/fake_chat_service.dart';
 import 'support/fake_food_service.dart';
+import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'workout_session_provider_test.dart' show FakeTtsService;
@@ -23,6 +30,10 @@ import 'workout_session_provider_test.dart' show FakeTtsService;
 const _size = Size(390, 844);
 const _top = 47.0;
 const _bottom = 34.0;
+
+/// The area inside the screen's SafeArea (what the screen draws its content in).
+Rect _safeContent(WidgetTester tester) =>
+    tester.getRect(find.descendant(of: find.byType(SafeArea).first, matching: find.byType(MediaQuery)).first);
 
 void main() {
   void usePhone(WidgetTester tester) {
@@ -136,5 +147,50 @@ void main() {
     await tester.pump();
     expectClearOfInsets(tester);
     await tester.pumpWidget(const SizedBox()); // stop the timer
+  });
+
+  testWidgets('Manual Log: back, search and bottom clear of both strips', (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ManualLogScreen(
+          foodService: fakeFoodService(),
+          mealService: fakeMealService(),
+          tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectClearOfInsets(tester);
+    expect(_safeContent(tester).bottom, lessThanOrEqualTo(_size.height - _bottom));
+  });
+
+  testWidgets('Reminders: header and list clear of the status bar', (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HistoryProvider()),
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => RemindersProvider()),
+        ],
+        child: const MaterialApp(home: RemindersScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectClearOfInsets(tester);
+  });
+
+  testWidgets('Insights list: back arrow and the end of the list clear of both strips', (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => InsightsProvider(service: fakeInsightsService(), tokenStorage: FakeTokenStorage()..savedToken = 't'),
+        child: const MaterialApp(home: InsightsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectClearOfInsets(tester);
+    expect(_safeContent(tester).bottom, lessThanOrEqualTo(_size.height - _bottom));
   });
 }

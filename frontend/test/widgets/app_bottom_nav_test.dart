@@ -49,4 +49,15 @@ void main() {
 
     expect(tapped, ['Home', 'History', 'Exercise', 'Profile']);
   });
+
+  testWidgets('no grey shade on an icon when the mouse is over it or it is pressed', (tester) async {
+    await pumpAtWidth(tester, 400);
+    for (final label in ['Home', 'History', 'Exercise', 'Profile']) {
+      final ink = tester.widget<InkWell>(find.byKey(Key('nav-$label')));
+      expect(ink.splashFactory, NoSplash.splashFactory);
+      for (final state in [WidgetState.hovered, WidgetState.pressed, WidgetState.selected]) {
+        expect(ink.overlayColor!.resolve({state}), Colors.transparent, reason: '$label $state');
+      }
+    }
+  });
 }

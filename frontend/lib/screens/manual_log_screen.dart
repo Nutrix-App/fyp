@@ -174,8 +174,8 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
+      // No bottom nav here, so keep clear of the phone's gesture bar too.
       body: SafeArea(
-        bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

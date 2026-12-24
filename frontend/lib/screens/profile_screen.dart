@@ -26,6 +26,7 @@ import '../utils/birthday.dart';
 import '../utils/health_metrics.dart';
 import '../utils/monthly_plan.dart';
 import '../utils/units.dart';
+import '../widgets/theme_ink_transition.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/date_of_birth_picker.dart';
@@ -37,6 +38,7 @@ import 'export_report_screen.dart';
 import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
+import '../widgets/squash_switch.dart';
 import 'login_screen.dart';
 import 'exercise_screen.dart';
 import 'help_support_screen.dart';
@@ -528,9 +530,16 @@ class ProfileScreen extends StatelessWidget {
                     SettingsRow(
                       icon: Icons.dark_mode_outlined,
                       title: 'Theme (Dark/Light)',
-                      trailing: Switch(
-                        value: profile.darkTheme,
-                        onChanged: (value) => provider.setDarkTheme(value),
+                      trailing: Builder(
+                        builder: (switchContext) => SquashSwitch(
+                          key: const Key('theme-switch'),
+                          value: profile.darkTheme,
+                          onChanged: (value) => switchThemeWithInk(
+                            switchContext,
+                            from: globalCenterOf(switchContext),
+                            apply: () => provider.setDarkTheme(value),
+                          ),
+                        ),
                       ),
                     ),
                     Divider(height: 1, color: AppColors.borderOf(context)),

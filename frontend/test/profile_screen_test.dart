@@ -19,6 +19,7 @@ import 'package:nutrix/services/user_service.dart';
 import 'package:nutrix/utils/birthday.dart';
 import 'package:nutrix/utils/units.dart';
 import 'package:nutrix/widgets/date_of_birth_picker.dart';
+import 'package:nutrix/widgets/squash_switch.dart';
 
 import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
@@ -392,13 +393,13 @@ void main() {
   testWidgets('theme toggle flips the ProfileProvider dark-theme flag', (tester) async {
     await pumpTall(tester);
 
-    final switchFinder = find.byType(Switch);
-    expect(tester.widget<Switch>(switchFinder).value, isFalse);
+    final switchFinder = find.byType(SquashSwitch);
+    expect(tester.widget<SquashSwitch>(switchFinder).value, isFalse);
 
     await tester.tap(switchFinder);
     await tester.pump();
 
-    expect(tester.widget<Switch>(switchFinder).value, isTrue);
+    expect(tester.widget<SquashSwitch>(switchFinder).value, isTrue);
   });
 
   testWidgets('tapping Export Report opens the export screen', (tester) async {

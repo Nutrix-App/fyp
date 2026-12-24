@@ -7,12 +7,16 @@ import '../theme/app_colors.dart';
 /// [InsightType]. Used both on the Insights tab and the Home dashboard's
 /// insights section.
 class InsightCard extends StatelessWidget {
-  const InsightCard({super.key, required this.insight, this.compact = false});
+  const InsightCard({super.key, required this.insight, this.compact = false, this.opaque = false});
 
   final Insight insight;
 
   /// Tighter padding / smaller text for the Home-dashboard section.
   final bool compact;
+
+  /// Solid background (the tint mixed onto the card colour) so cards can be
+  /// stacked on top of each other (Home's toast stack).
+  final bool opaque;
 
   @override
   Widget build(BuildContext context) {
@@ -23,9 +27,14 @@ class InsightCard extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(pad),
       decoration: BoxDecoration(
-        color: style.color.withValues(alpha: 0.08),
+        color: opaque
+            ? Color.alphaBlend(style.color.withValues(alpha: 0.08), AppColors.cardOf(context))
+            : style.color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: style.color.withValues(alpha: 0.28)),
+        boxShadow: opaque
+            ? const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))]
+            : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -345,14 +345,27 @@ void main() {
       {'id': 'c', 'type': 'suggestion', 'nutrient': 'carbs', 'message': 'Insight card C gamma.'},
     ];
 
-    testWidgets('shows the top 2 cards and a "See all" link', (tester) async {
+    testWidgets('insights are a toast stack that spreads out on tap', (tester) async {
       await pumpTall(tester, insights: threeInsights);
 
       expect(find.text('Insights'), findsOneWidget); // the Home section header
-      expect(find.textContaining('Insight card A'), findsOneWidget);
-      expect(find.textContaining('Insight card B'), findsOneWidget);
-      expect(find.textContaining('Insight card C'), findsNothing); // beyond the top 2
       expect(find.text('See all'), findsOneWidget);
+      expect(find.text('Tap to see all 3'), findsOneWidget);
+      Rect card(String letter) => tester.getRect(find.textContaining('Insight card $letter'));
+      // Folded: B sits behind A, not below it.
+      expect(card('B').top, lessThan(card('A').bottom));
+
+      await tester.tap(find.byKey(const Key('insight-stack')));
+      await tester.pumpAndSettle();
+      expect(find.text('Show less'), findsOneWidget);
+      // Spread out: one below the other.
+      expect(card('B').top, greaterThan(card('A').bottom));
+      expect(card('C').top, greaterThan(card('B').bottom));
+
+      await tester.tap(find.byKey(const Key('insight-stack')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap to see all 3'), findsOneWidget);
+      expect(card('B').top, lessThan(card('A').bottom));
       // The bottom-nav 4th tab is Exercise, not Insights — Insights is a
       // Home section, not a tab.
       expect(find.text('Exercise'), findsOneWidget);
