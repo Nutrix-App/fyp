@@ -1,0 +1,503 @@
+{
+ "figures": [
+  "male",
+  "female"
+ ],
+ "files_per_exercise": [
+  "side.webp",
+  "side.mp4",
+  "front.webp",
+  "front.mp4",
+  "poster.png"
+ ],
+ "categories": [
+  {
+   "category": "Abs & Core",
+   "exercises": [
+    {
+     "name": "Plank Hold",
+     "slug": "plank-hold",
+     "available": true,
+     "male": "male/plank-hold/",
+     "female": "female/plank-hold/"
+    },
+    {
+     "name": "Crunches",
+     "slug": "crunches",
+     "available": true,
+     "male": "male/crunches/",
+     "female": "female/crunches/"
+    },
+    {
+     "name": "Dead Bug",
+     "slug": "dead-bug",
+     "available": true,
+     "male": "male/dead-bug/",
+     "female": "female/dead-bug/"
+    },
+    {
+     "name": "Bicycle Crunches",
+     "slug": "bicycle-crunches",
+     "available": true,
+     "male": "male/bicycle-crunches/",
+     "female": "female/bicycle-crunches/"
+    },
+    {
+     "name": "Russian Twists",
+     "slug": "russian-twists",
+     "available": true,
+     "male": "male/russian-twists/",
+     "female": "female/russian-twists/"
+    },
+    {
+     "name": "Plank Shoulder Taps",
+     "slug": "plank-shoulder-taps",
+     "available": true,
+     "male": "male/plank-shoulder-taps/",
+     "female": "female/plank-shoulder-taps/"
+    },
+    {
+     "name": "Leg Raises",
+     "slug": "leg-raises",
+     "available": true,
+     "male": "male/leg-raises/",
+     "female": "female/leg-raises/"
+    },
+    {
+     "name": "V-Ups",
+     "slug": "v-ups",
+     "available": true,
+     "male": "male/v-ups/",
+     "female": "female/v-ups/"
+    }
+   ]
+  },
+  {
+   "category": "Arms",
+   "exercises": [
+    {
+     "name": "Arm Circles",
+     "slug": "arm-circles",
+     "available": true,
+     "male": "male/arm-circles/",
+     "female": "female/arm-circles/"
+    },
+    {
+     "name": "Tricep Dips",
+     "slug": "tricep-dips",
+     "available": true,
+     "male": "male/tricep-dips/",
+     "female": "female/tricep-dips/"
+    },
+    {
+     "name": "Isometric Bicep Hold",
+     "slug": "isometric-bicep-hold",
+     "available": true,
+     "male": "male/isometric-bicep-hold/",
+     "female": "female/isometric-bicep-hold/"
+    },
+    {
+     "name": "Diamond Push-Ups",
+     "slug": "diamond-push-ups",
+     "available": true,
+     "male": "male/diamond-push-ups/",
+     "female": "female/diamond-push-ups/"
+    },
+    {
+     "name": "Plank Up-Downs",
+     "slug": "plank-up-downs",
+     "available": true,
+     "male": "male/plank-up-downs/",
+     "female": "female/plank-up-downs/"
+    },
+    {
+     "name": "Tricep Push-Ups",
+     "slug": "tricep-push-ups",
+     "available": true,
+     "male": "male/tricep-push-ups/",
+     "female": "female/tricep-push-ups/"
+    },
+    {
+     "name": "Superman Arm Pulses",
+     "slug": "superman-arm-pulses",
+     "available": true,
+     "male": "male/superman-arm-pulses/",
+     "female": "female/superman-arm-pulses/"
+    },
+    {
+     "name": "Decline Push-Ups",
+     "slug": "decline-push-ups",
+     "available": true,
+     "male": "male/decline-push-ups/",
+     "female": "female/decline-push-ups/"
+    }
+   ]
+  },
+  {
+   "category": "Chest",
+   "exercises": [
+    {
+     "name": "Knee Push-Ups",
+     "slug": "knee-push-ups",
+     "available": true,
+     "male": "male/knee-push-ups/",
+     "female": "female/knee-push-ups/"
+    },
+    {
+     "name": "Incline Push-Ups",
+     "slug": "incline-push-ups",
+     "available": true,
+     "male": "male/incline-push-ups/",
+     "female": "female/incline-push-ups/"
+    },
+    {
+     "name": "Chest Squeeze Isometric Press",
+     "slug": "chest-squeeze-isometric-press",
+     "available": true,
+     "male": "male/chest-squeeze-isometric-press/",
+     "female": "female/chest-squeeze-isometric-press/"
+    },
+    {
+     "name": "Standard Push-Ups",
+     "slug": "standard-push-ups",
+     "available": true,
+     "male": "male/standard-push-ups/",
+     "female": "female/standard-push-ups/"
+    },
+    {
+     "name": "Wide Push-Ups",
+     "slug": "wide-push-ups",
+     "available": true,
+     "male": "male/wide-push-ups/",
+     "female": "female/wide-push-ups/"
+    },
+    {
+     "name": "Push-Up to Side Plank",
+     "slug": "push-up-to-side-plank",
+     "available": true,
+     "male": "male/push-up-to-side-plank/",
+     "female": "female/push-up-to-side-plank/"
+    },
+    {
+     "name": "Decline Push-Ups (Chest)",
+     "slug": "decline-push-ups",
+     "available": true,
+     "male": "male/decline-push-ups/",
+     "female": "female/decline-push-ups/"
+    },
+    {
+     "name": "Push-Up Plus",
+     "slug": "push-up-plus",
+     "available": true,
+     "male": "male/push-up-plus/",
+     "female": "female/push-up-plus/"
+    }
+   ]
+  },
+  {
+   "category": "Back",
+   "exercises": [
+    {
+     "name": "Superman",
+     "slug": "superman",
+     "available": true,
+     "male": "male/superman/",
+     "female": "female/superman/"
+    },
+    {
+     "name": "Reverse Snow Angels",
+     "slug": "reverse-snow-angels",
+     "available": true,
+     "male": "male/reverse-snow-angels/",
+     "female": "female/reverse-snow-angels/"
+    },
+    {
+     "name": "Bird Dog",
+     "slug": "bird-dog",
+     "available": true,
+     "male": "male/bird-dog/",
+     "female": "female/bird-dog/"
+    },
+    {
+     "name": "Prone Y-Raises",
+     "slug": "prone-y-raises",
+     "available": true,
+     "male": "male/prone-y-raises/",
+     "female": "female/prone-y-raises/"
+    },
+    {
+     "name": "Superman Pulses",
+     "slug": "superman-pulses",
+     "available": true,
+     "male": "male/superman-pulses/",
+     "female": "female/superman-pulses/"
+    },
+    {
+     "name": "Reverse Plank",
+     "slug": "reverse-plank",
+     "available": true,
+     "male": "male/reverse-plank/",
+     "female": "female/reverse-plank/"
+    },
+    {
+     "name": "Good Mornings (Bodyweight)",
+     "slug": "good-mornings",
+     "available": true,
+     "male": "male/good-mornings/",
+     "female": "female/good-mornings/"
+    },
+    {
+     "name": "Swimmers",
+     "slug": "swimmers",
+     "available": true,
+     "male": "male/swimmers/",
+     "female": "female/swimmers/"
+    }
+   ]
+  },
+  {
+   "category": "Legs & Glutes",
+   "exercises": [
+    {
+     "name": "Bodyweight Squats",
+     "slug": "bodyweight-squats",
+     "available": true,
+     "male": "male/bodyweight-squats/",
+     "female": "female/bodyweight-squats/"
+    },
+    {
+     "name": "Glute Bridges",
+     "slug": "glute-bridges",
+     "available": true,
+     "male": "male/glute-bridges/",
+     "female": "female/glute-bridges/"
+    },
+    {
+     "name": "Alternating Lunges",
+     "slug": "alternating-lunges",
+     "available": true,
+     "male": "male/alternating-lunges/",
+     "female": "female/alternating-lunges/"
+    },
+    {
+     "name": "Wall Sit",
+     "slug": "wall-sit",
+     "available": true,
+     "male": "male/wall-sit/",
+     "female": "female/wall-sit/"
+    },
+    {
+     "name": "Sumo Squats",
+     "slug": "sumo-squats",
+     "available": true,
+     "male": "male/sumo-squats/",
+     "female": "female/sumo-squats/"
+    },
+    {
+     "name": "Single-Leg Glute Bridge",
+     "slug": "single-leg-glute-bridge",
+     "available": true,
+     "male": "male/single-leg-glute-bridge/",
+     "female": "female/single-leg-glute-bridge/"
+    },
+    {
+     "name": "Bulgarian Split Squats",
+     "slug": "bulgarian-split-squats",
+     "available": true,
+     "male": "male/bulgarian-split-squats/",
+     "female": "female/bulgarian-split-squats/"
+    },
+    {
+     "name": "Jump Squats",
+     "slug": "jump-squats",
+     "available": true,
+     "male": "male/jump-squats/",
+     "female": "female/jump-squats/"
+    }
+   ]
+  },
+  {
+   "category": "Shoulders",
+   "exercises": [
+    {
+     "name": "Front Arm Raises",
+     "slug": "front-arm-raises",
+     "available": true,
+     "male": "male/front-arm-raises/",
+     "female": "female/front-arm-raises/"
+    },
+    {
+     "name": "Lateral Arm Raises",
+     "slug": "lateral-arm-raises",
+     "available": true,
+     "male": "male/lateral-arm-raises/",
+     "female": "female/lateral-arm-raises/"
+    },
+    {
+     "name": "Shoulder Circles",
+     "slug": "shoulder-circles",
+     "available": true,
+     "male": "male/shoulder-circles/",
+     "female": "female/shoulder-circles/"
+    },
+    {
+     "name": "Plank Shoulder Taps (Shoulders)",
+     "slug": "plank-shoulder-taps",
+     "available": true,
+     "male": "male/plank-shoulder-taps/",
+     "female": "female/plank-shoulder-taps/"
+    },
+    {
+     "name": "Pike Push-Ups",
+     "slug": "pike-push-ups",
+     "available": true,
+     "male": "male/pike-push-ups/",
+     "female": "female/pike-push-ups/"
+    },
+    {
+     "name": "Y-T-W Raises",
+     "slug": "y-t-w-raises",
+     "available": true,
+     "male": "male/y-t-w-raises/",
+     "female": "female/y-t-w-raises/"
+    },
+    {
+     "name": "Wall Handstand Hold",
+     "slug": "wall-handstand-hold",
+     "available": true,
+     "male": "male/wall-handstand-hold/",
+     "female": "female/wall-handstand-hold/"
+    },
+    {
+     "name": "Pike Walk-Ups",
+     "slug": "pike-walk-ups",
+     "available": true,
+     "male": "male/pike-walk-ups/",
+     "female": "female/pike-walk-ups/"
+    }
+   ]
+  },
+  {
+   "category": "Full Body",
+   "exercises": [
+    {
+     "name": "Standing Hamstring Stretch",
+     "slug": "standing-hamstring-stretch",
+     "available": true,
+     "male": "male/standing-hamstring-stretch/",
+     "female": "female/standing-hamstring-stretch/"
+    },
+    {
+     "name": "Cat-Cow Stretch",
+     "slug": "cat-cow-stretch",
+     "available": true,
+     "male": "male/cat-cow-stretch/",
+     "female": "female/cat-cow-stretch/"
+    },
+    {
+     "name": "Child's Pose Stretch",
+     "slug": "childs-pose-stretch",
+     "available": true,
+     "male": "male/childs-pose-stretch/",
+     "female": "female/childs-pose-stretch/"
+    },
+    {
+     "name": "Hip Flexor Stretch",
+     "slug": "hip-flexor-stretch",
+     "available": true,
+     "male": "male/hip-flexor-stretch/",
+     "female": "female/hip-flexor-stretch/"
+    },
+    {
+     "name": "Squat to Overhead Reach",
+     "slug": "squat-to-overhead-reach",
+     "available": true,
+     "male": "male/squat-to-overhead-reach/",
+     "female": "female/squat-to-overhead-reach/"
+    },
+    {
+     "name": "Bodyweight Burpees (Full Body)",
+     "slug": "bodyweight-burpees",
+     "available": true,
+     "male": "male/bodyweight-burpees/",
+     "female": "female/bodyweight-burpees/"
+    },
+    {
+     "name": "Bear Crawl",
+     "slug": "bear-crawl",
+     "available": true,
+     "male": "male/bear-crawl/",
+     "female": "female/bear-crawl/"
+    },
+    {
+     "name": "Full-Body Stretch Flow",
+     "slug": "full-body-stretch-flow",
+     "available": true,
+     "male": "male/full-body-stretch-flow/",
+     "female": "female/full-body-stretch-flow/"
+    }
+   ]
+  },
+  {
+   "category": "Cardio",
+   "exercises": [
+    {
+     "name": "Jumping Jacks",
+     "slug": "jumping-jacks",
+     "available": true,
+     "male": "male/jumping-jacks/",
+     "female": "female/jumping-jacks/"
+    },
+    {
+     "name": "Marching in Place",
+     "slug": "marching-in-place",
+     "available": true,
+     "male": "male/marching-in-place/",
+     "female": "female/marching-in-place/"
+    },
+    {
+     "name": "High Knees",
+     "slug": "high-knees",
+     "available": true,
+     "male": "male/high-knees/",
+     "female": "female/high-knees/"
+    },
+    {
+     "name": "Standing Toe Taps",
+     "slug": "standing-toe-taps",
+     "available": true,
+     "male": "male/standing-toe-taps/",
+     "female": "female/standing-toe-taps/"
+    },
+    {
+     "name": "Butt Kicks",
+     "slug": "butt-kicks",
+     "available": true,
+     "male": "male/butt-kicks/",
+     "female": "female/butt-kicks/"
+    },
+    {
+     "name": "Step Touch",
+     "slug": "step-touch",
+     "available": true,
+     "male": "male/step-touch/",
+     "female": "female/step-touch/"
+    },
+    {
+     "name": "Burpees",
+     "slug": "bodyweight-burpees",
+     "available": true,
+     "male": "male/bodyweight-burpees/",
+     "female": "female/bodyweight-burpees/"
+    },
+    {
+     "name": "Squat Jumps",
+     "slug": "jump-squats",
+     "available": true,
+     "male": "male/jump-squats/",
+     "female": "female/jump-squats/"
+    }
+   ]
+  }
+ ]
+}

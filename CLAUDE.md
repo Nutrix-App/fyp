@@ -4195,8 +4195,8 @@ kiya hai, kuch replace nahi.
 
 **Integrate ho gaya (2026-12-12), abhi commit nahi hua.** Spec: root ki
 `NutriX_App_47_Classes_Prompt.md`. Woh file, aur root ki `.pth`, U-Net zip,
-`NutriX_Dish_Data_Final.csv` aur `final_consolidated_dataset.xlsx` **git mein
-commit nahi karni** (untracked hi rehni hain). Kuch bhi retrain nahi hua; CSV aur
+`NutriX_Dish_Data_Final.csv` aur `final_consolidated_dataset.xlsx` pehle untracked thin;
+**2026-12-24 ko user ke kehne pe commit ho gayin** (CSV, `final_consolidated_dataset.xlsx`, prompt md aur `exercise_animations/`). Jo files app mein use nahi hotin (`NutriX_Fixed_Rows_v2/v3.xlsx`, `NutriX_Macros_Check.xlsx`, `NutriX_Saari_Food_List_Cross_Check_Updated.xlsx`, U-Net zip) folder se hata kar `Desktop/NutriX_backups/unused_datasets_2026-12-24/` mein rakhi, commit nahi hotin. Kuch bhi retrain nahi hua; CSV aur
 xlsx kabhi edit nahi hote.
 
 ### Classifier — 47 classes (Part A)
@@ -4371,7 +4371,7 @@ Atlas ki `foodnutritions` collection aur purane `.pth` backups ko chheda nahi.
 jagah `final_consolidated_dataset.xlsx` ke **2,488 foods** use karta hai, aur meal
 asli mein save hoti hai (`POST /api/meals`). Pehle `_logMeal()` sirf snackbar
 dikhata tha. Barcode Scan bhi isi screen pe khatam hota hai, isliye woh bhi ab save
-karta hai. xlsx git mein commit nahi hoti, aur sirf user ke kehne pe edit hoti hai (dekho neeche
+karta hai. xlsx ab git mein hai (2026-12-24), aur sirf user ke kehne pe edit hoti hai (dekho neeche
 "Fixed Rows v3").
 
 ### Backend
