@@ -171,10 +171,17 @@ void main() {
     expect(find.text('The scan button does nothing.'), findsOneWidget);
   });
 
-  testWidgets('Credits opens the animation licence', (tester) async {
+  testWidgets('Credits opens the data sources and the animation licence', (tester) async {
     await pumpHelp(tester);
     await tester.tap(find.byKey(const Key('credits-row')));
     await tester.pumpAndSettle();
+    expect(find.text('Data sources'), findsOneWidget);
+    expect(find.textContaining('Data from Open Food Facts', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Open Government Licence v3.0', findRichText: true), findsOneWidget);
+    expect(find.textContaining('FoodData Central', findRichText: true), findsWidgets);
+
+    await tester.scrollUntilVisible(find.textContaining('MakeHuman'), 300);
+    expect(find.text('Exercise animations'), findsOneWidget);
     expect(find.textContaining('CC BY 4.0'), findsWidgets);
     expect(find.textContaining('MakeHuman'), findsOneWidget);
   });

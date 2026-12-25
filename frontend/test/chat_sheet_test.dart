@@ -50,7 +50,9 @@ void main() {
     return provider;
   }
 
-  testWidgets('opening the sheet shows the header, greeting, and suggested prompts', (tester) async {
+  testWidgets('opening the sheet shows the header, greeting, and suggested prompts', (
+    tester,
+  ) async {
     final provider = await openSheet(tester);
 
     expect(find.byKey(const Key('chatSheetTitle')), findsOneWidget);
@@ -90,7 +92,7 @@ void main() {
 
     await tester.tap(find.text('Aaj kaisa raha?'));
     await tester.pump(); // user bubble + "thinking" appear
-    expect(find.text('NutriBot is thinking…'), findsOneWidget);
+    expect(find.text('Thinking…'), findsOneWidget);
 
     await tester.pumpAndSettle();
     expect(find.text('Aaj kaisa raha?'), findsWidgets); // chip + sent bubble
@@ -101,7 +103,7 @@ void main() {
     await openSheet(tester, reply: 'Theek hai!');
 
     await tester.enterText(find.byType(TextField), 'How many calories today?');
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byKey(const Key('chat-send')));
     await tester.pumpAndSettle();
 
     expect(find.text('How many calories today?'), findsOneWidget);
@@ -112,7 +114,7 @@ void main() {
     await openSheet(tester, reply: 'reply one');
 
     await tester.enterText(find.byType(TextField), 'first message');
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byKey(const Key('chat-send')));
     await tester.pumpAndSettle();
     expect(find.text('reply one'), findsOneWidget);
 
@@ -173,6 +175,165 @@ void main() {
     expect(find.byKey(const Key('chatSheetTitle')), findsOneWidget);
   });
 
+  group('chat history (Option 1 design)', () {
+    final now = DateTime.now();
+    String at(int daysAgo) => DateTime(
+      now.year,
+      now.month,
+      now.day,
+      12,
+    ).subtract(Duration(days: daysAgo)).toUtc().toIso8601String();
+    List<Map<String, dynamic>> chats() => [
+      {
+        'id': 'a',
+        'title': 'Aaj kaisa raha?',
+        'lastMessagePreview': 'Aaj 1,240 kcal',
+        'messageCount': 2,
+        'updatedAt': at(0),
+      },
+      {
+        'id': 'b',
+        'title': 'Chai add karo',
+        'lastMessagePreview': 'Done! Aap ke **snack** mein add kar diya.',
+        'messageCount': 4,
+        'updatedAt': at(1),
+      },
+      {
+        'id': 'c',
+        'title': 'Army baat suno',
+        'lastMessagePreview': 'Lunch mein yeh add kar doon?',
+        'messageCount': 2,
+        'updatedAt': at(3),
+      },
+      {
+        'id': 'd',
+        'title': 'Is hafte ka pattern dikhao',
+        'lastMessagePreview': 'Weekly pattern',
+        'messageCount': 2,
+        'updatedAt': '2025-09-16T10:00:00.000Z',
+      },
+    ];
+
+    testWidgets('chats are grouped by day, older ones show their date', (tester) async {
+      await openSheet(tester, conversations: chats());
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+
+      for (final label in ['TODAY', 'YESTERDAY', 'THIS WEEK', 'EARLIER']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(find.text('16 Sep 2025'), findsOneWidget);
+      expect(find.text('Search your chats'), findsOneWidget);
+    });
+
+    testWidgets('the preview drops leftover ** marks', (tester) async {
+      await openSheet(tester, conversations: chats());
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Done! Aap ke snack mein add kar diya.'), findsOneWidget);
+      expect(find.textContaining('**'), findsNothing);
+    });
+
+    testWidgets('search filters by title or last message, and can be cleared', (tester) async {
+      await openSheet(tester, conversations: chats());
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('chat-history-search')), 'ARMY');
+      await tester.pump();
+      expect(find.text('Army baat suno'), findsOneWidget);
+      expect(find.text('Chai add karo'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('chat-history-search')), 'snack');
+      await tester.pump();
+      expect(find.text('Chai add karo'), findsOneWidget);
+      expect(find.text('Army baat suno'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('chat-history-search')), 'xyz');
+      await tester.pump();
+      expect(find.text('No chats match your search.'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Clear search'));
+      await tester.pump();
+      expect(find.text('Army baat suno'), findsOneWidget);
+      expect(find.text('Chai add karo'), findsOneWidget);
+    });
+
+    testWidgets('New chat starts a fresh chat and goes back to it', (tester) async {
+      final provider = await openSheet(tester, conversations: chats());
+      await tester.enterText(find.byType(TextField).last, 'first message');
+      await tester.tap(find.byKey(const Key('chat-send')));
+      await tester.pumpAndSettle();
+      expect(find.text('first message'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chat-history-new-chat')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chat history'), findsNothing);
+      expect(find.text('first message'), findsNothing);
+      expect(find.textContaining("Hi! I'm NutriBot"), findsOneWidget);
+      expect(provider.conversationId, isNull);
+      await tester.pump(const Duration(seconds: 6)); // the history refresh after a reply
+    });
+
+    testWidgets('the empty history also offers New chat', (tester) async {
+      await openSheet(tester);
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+      expect(find.text('No past chats yet.'), findsOneWidget);
+      expect(find.byKey(const Key('chat-history-new-chat')), findsOneWidget);
+    });
+
+    testWidgets('dark mode renders the history without errors', (tester) async {
+      final provider = ChatProvider(
+        service: fakeChatService(conversations: chats()),
+        tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ChatProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: ThemeData(brightness: Brightness.dark),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showChatSheet(context),
+                    child: const Text('Open chat'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open chat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Army baat suno'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('chatHistoryGroup / chatHistoryDate', () {
+    final now = DateTime(2026, 12, 25, 18);
+    test('sorts a date into Today, Yesterday, This week or Earlier', () {
+      expect(chatHistoryGroup(DateTime(2026, 12, 25, 1), now), 'Today');
+      expect(chatHistoryGroup(DateTime(2026, 12, 24, 23), now), 'Yesterday');
+      expect(chatHistoryGroup(DateTime(2026, 12, 19, 9), now), 'This week');
+      expect(chatHistoryGroup(DateTime(2026, 12, 18, 9), now), 'Earlier');
+      expect(chatHistoryGroup(null, now), 'Earlier');
+    });
+    test('shows the year only for another year', () {
+      expect(chatHistoryDate(DateTime(2026, 12, 12), now), '12 Dec');
+      expect(chatHistoryDate(DateTime(2025, 9, 16), now), '16 Sep 2025');
+    });
+  });
+
   testWidgets('selecting a past conversation loads its messages and switches back to chat', (
     tester,
   ) async {
@@ -193,7 +354,11 @@ void main() {
           'title': 'Weekly check-in',
           'messages': [
             {'sender': 'user', 'text': 'How was my week?', 'timestamp': '2026-09-10T09:00:00.000Z'},
-            {'sender': 'bot', 'text': 'Pretty solid overall.', 'timestamp': '2026-09-10T09:00:05.000Z'},
+            {
+              'sender': 'bot',
+              'text': 'Pretty solid overall.',
+              'timestamp': '2026-09-10T09:00:05.000Z',
+            },
           ],
         },
       },
@@ -220,7 +385,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'hello');
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byKey(const Key('chat-send')));
     await tester.pumpAndSettle();
 
     expect(find.text("NutriBot couldn't respond right now."), findsOneWidget);
@@ -228,7 +393,10 @@ void main() {
   });
 
   testWidgets('moving to another screen (bottom bar, push or pop) closes the chat', (tester) async {
-    final provider = ChatProvider(service: fakeChatService(), tokenStorage: FakeTokenStorage()..savedToken = 't');
+    final provider = ChatProvider(
+      service: fakeChatService(),
+      tokenStorage: FakeTokenStorage()..savedToken = 't',
+    );
     final navigatorKey = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       ChangeNotifierProvider<ChatProvider>.value(
@@ -239,7 +407,10 @@ void main() {
           home: Builder(
             builder: (context) => Scaffold(
               body: Center(
-                child: ElevatedButton(onPressed: () => showChatSheet(context), child: const Text('Open chat')),
+                child: ElevatedButton(
+                  onPressed: () => showChatSheet(context),
+                  child: const Text('Open chat'),
+                ),
               ),
             ),
           ),
@@ -281,7 +452,10 @@ void main() {
   group('mic (speak your message)', () {
     Future<_FakeVoice> openWithVoice(WidgetTester tester, {bool available = true}) async {
       final voice = _FakeVoice(available: available);
-      final provider = ChatProvider(service: fakeChatService(), tokenStorage: FakeTokenStorage()..savedToken = 't');
+      final provider = ChatProvider(
+        service: fakeChatService(),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+      );
       await tester.pumpWidget(
         ChangeNotifierProvider<ChatProvider>.value(
           value: provider,
@@ -304,7 +478,8 @@ void main() {
       return voice;
     }
 
-    String boxText(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    String boxText(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
     testWidgets('speaking fills the box; the user still taps send', (tester) async {
       final voice = await openWithVoice(tester);
@@ -324,7 +499,9 @@ void main() {
       expect(find.byKey(const Key('voice-status')), findsOneWidget);
     });
 
-    testWidgets('when the phone stops after a pause, the mic listens again and keeps the words', (tester) async {
+    testWidgets('when the phone stops after a pause, the mic listens again and keeps the words', (
+      tester,
+    ) async {
       final voice = await openWithVoice(tester);
       await tester.tap(find.byKey(const Key('voice-mic')));
       await tester.pump();
@@ -341,14 +518,16 @@ void main() {
       expect(boxText(tester), 'lunch mein biryani aur raita');
     });
 
-    testWidgets('after sending, late words from the mic do not come back into the box', (tester) async {
+    testWidgets('after sending, late words from the mic do not come back into the box', (
+      tester,
+    ) async {
       final voice = await openWithVoice(tester);
       await tester.tap(find.byKey(const Key('voice-mic')));
       await tester.pump();
       voice.say('aaj kaisa raha', done: false);
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.tap(find.byKey(const Key('chat-send')));
       await tester.pump();
       expect(boxText(tester), isEmpty);
       expect(voice.stopped, isTrue);
@@ -412,7 +591,9 @@ void main() {
     });
   });
 
-  testWidgets('a question that waits for yes/no shows two buttons; tapping one sends it', (tester) async {
+  testWidgets('a question that waits for yes/no shows two buttons; tapping one sends it', (
+    tester,
+  ) async {
     final sent = <String>[];
     final provider = ChatProvider(
       service: fakeChatService(
@@ -427,7 +608,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'lunch mein 2 gulab jamun add karo');
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byKey(const Key('chat-send')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Lunch mein yeh add kar doon?'), findsOneWidget);
@@ -444,7 +625,9 @@ void main() {
     expect(find.byKey(const Key('chat-confirm-yes')), findsNothing);
   });
 
-  testWidgets('asked which meal: a button for each meal and "Nahi"; tapping one sends it', (tester) async {
+  testWidgets('asked which meal: a button for each meal and "Nahi"; tapping one sends it', (
+    tester,
+  ) async {
     final sent = <String>[];
     final provider = ChatProvider(
       service: fakeChatService(
@@ -462,7 +645,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), '2 gulab jamun log kar do');
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byKey(const Key('chat-send')));
     await tester.pumpAndSettle();
 
     for (final meal in ['Breakfast', 'Lunch', 'Dinner', 'Snack']) {
@@ -477,6 +660,99 @@ void main() {
 
     expect(sent, ['2 gulab jamun log kar do', 'Dinner']);
     expect(find.byKey(const Key('chat-option-Dinner')), findsNothing);
+  });
+
+  group('Aura design', () {
+    Widget themed(ChatProvider provider, {bool dark = false, bool lessMotion = false}) =>
+        ChangeNotifierProvider<ChatProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: ThemeData.light(),
+            darkTheme: ThemeData.dark(),
+            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: lessMotion),
+              child: child!,
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showChatSheet(context),
+                    child: const Text('Open chat'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    ChatProvider slowProvider({Duration delay = const Duration(seconds: 5)}) => ChatProvider(
+      service: fakeChatService(reply: 'Aaj theek raha!', delay: delay),
+      tokenStorage: FakeTokenStorage()..savedToken = 't',
+    );
+
+    testWidgets('while thinking, the line under "Thinking…" changes every two seconds', (
+      tester,
+    ) async {
+      await tester.pumpWidget(themed(slowProvider()));
+      await tester.tap(find.text('Open chat'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Aaj kaisa raha?'));
+      await tester.pump();
+      expect(find.text('Thinking…'), findsOneWidget);
+      expect(find.text('Reading your message…'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 2100));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Checking your meals…'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Thinking…'), findsNothing);
+      expect(find.text('Aaj theek raha!'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6)); // the history refresh after a reply
+    });
+
+    testWidgets('dark mode: the fresh chat and a conversation draw without errors', (tester) async {
+      await tester.pumpWidget(themed(slowProvider(delay: Duration.zero), dark: true));
+      await tester.tap(find.text('Open chat'));
+      await tester.pumpAndSettle();
+      expect(find.text("Hi! I'm NutriBot."), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'hello');
+      await tester.tap(find.byKey(const Key('chat-send')));
+      await tester.pumpAndSettle();
+      expect(find.text('Aaj theek raha!'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with reduced motion nothing keeps moving, even while thinking', (tester) async {
+      await tester.pumpWidget(themed(slowProvider(), lessMotion: true));
+      await tester.tap(find.text('Open chat'));
+      // Settles at once: the resting orb does not turn.
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 2),
+      );
+
+      await tester.tap(find.text('Aaj kaisa raha?'));
+      // Still thinking (the reply takes 5 s), yet nothing is animating.
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 3),
+      );
+      expect(find.text('Thinking…'), findsOneWidget);
+      expect(find.text('Reading your message…'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(find.text('Aaj theek raha!'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6)); // the history refresh after a reply
+    });
   });
 
   test('confirm JSON: meal options, yes/no, and broken shapes', () {

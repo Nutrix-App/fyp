@@ -5519,6 +5519,77 @@ har ek ka small/medium/large wazan + per 100 g values.
   `Desktop/NutriX_backups/roti_foods_backup_2026-12-24T20-52-46-033Z.json`.
 - Tests: backend 461.
 
+## NutriBot Chat — "Aura" Redesign (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User ne Round 1 ke 3 options reject kiye, Round 2 mein **Aura** chuna
+(canvas https://claude.ai/artifact/KEsKdfUzYELded7DLVC4Uv, page "Round 2"). Light + dark dono.
+Chat ab bhi Home ke upar overlay hai (alag screen nahi), bottom nav khula. Sirf `lib/widgets/chat_sheet.dart` badla.
+
+- **Card:** radius 30, upar halki sabz roshni (`_glowOf`: light #DDF4E9, dark 16% #34C685). Khulte waqt scrim
+  fade + card 320 ms mein upar uthta hai (`TweenAnimationBuilder`).
+- **Header:** "NutriBot" + chhota online dot; New chat (`Icons.add_rounded`), History, Close gol halke buttons
+  (tooltips wahi). Chat view mein divider nahi.
+- **Naya chat:** `_AuraOrb` (sabz + saffron blob jo shakal badalta aur ghoomta hai; aaram mein 3 chakkar ke
+  baad ruk jata hai), "Hi! I'm NutriBot." + "Log a meal, or ask how your day is going.", 5 suggested sawal
+  pills mein (beech mein). Greeting wali lambi bubble ab sirf baat shuru hone ke baad list mein dikhti hai.
+- **Sochte waqt** (`_ThinkingRow`): orb tez ghoomta + chamakta hai, "Thinking…" pe sabz-saffron lehar
+  (ShaderMask), neeche har 2 s line badalti hai: "Reading your message…" -> "Checking your meals…" ->
+  "Writing a reply…".
+- **Messages:** user = sabz bubble (neeche daayein kona 6); bot = chhota ruka hua orb + mint bubble
+  (`_botBubbleOf`, dark #1F2A25). Naya message fade + upar uthta hai (`_AppearIn`).
+- **Answer buttons:** meal options 2 per row (safed / dark #2A2F35), "Nahi" neeche text button; yes = sabz.
+  Keys wahi (`chat-option-*`, `chat-confirm-yes/no`).
+- **Input:** sabz-se-saffron border wali pill (sochte waqt grey), andar EN/UR chip, mic, aur send = sabz gol
+  `Icons.arrow_upward_rounded` (`Key('chat-send')`); sochte waqt halka gol + chhota square.
+- Reduce motion: koi loop nahi, sab ruka hua (`motionAllowed`).
+- Tests: `chat_sheet_test.dart` send ab `Key('chat-send')`, "Thinking…"; naya group "Aura design" (status line
+  badalti hai, dark mode, reduce motion). Flutter **895 pass**, analyze clean. Purani file:
+  scratchpad `chat_sheet_before_aura.dart`. Asli phone pe abhi nahi dekha.
+
+## NutriBot Chat History — Option 1 Redesign (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User ne chat ke History icon wale page ke liye canvas
+(https://claude.ai/artifact/KEsKdfUzYELded7DLVC4Uv, page "Chat history (NutriBot)") ka **Option 1** chuna.
+Sirf `lib/widgets/chat_sheet.dart` (history view) badla, backend nahi.
+- Header: gol Back (tooltip "Back to chat") + "Chat history" 18/w800 + gol Close; divider hata.
+- **"Search your chats"** (Key `chat-history-search`): title ya aakhri message mein dhoondta hai (case
+  ignore, sirf phone pe, backend call nahi); "Clear search" X; kuch na mile to "No chats match your search."
+- Chats **Today / Yesterday / This week (2-6 din) / Earlier** groups mein (`chatHistoryGroup`, phone ka
+  apna din). Sirf Earlier pe date: "12 Dec", doosra saal ho to "16 Sep 2025" (`chatHistoryDate`).
+- Har row: sabz chat icon gol mein, title (1 line), aakhri message (1 line, purane `**` hata kar), lines nahi.
+- Neeche sabz **"+ New chat"** (Key `chat-history-new-chat`) list ke upar fade ke saath; naya chat shuru
+  kar ke chat view pe. Khaali history: orb + "No past chats yet." + "Your chats with NutriBot will show
+  here." + New chat.
+- Tests: `chat_sheet_test.dart` group "chat history (Option 1 design)" (6) + helpers (2). Flutter **903 pass**.
+
+## Credits — Data Sources (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** Help & Support -> Credits ab "Data sources and exercise animations"
+(`lib/data/credits.dart`, `creditsText`). Terms / Privacy nahi badle (user ne Credits chuna).
+- Open Food Facts: "Data from Open Food Facts, openfoodfacts.org ... Open Database License (ODbL)"
+  (ODbL attribution ki shart).
+- USDA FoodData Central (CC0, USDA source likhne ko kehta hai); UK CoFID 2021, Public Health England, "Contains
+  public sector information licensed under the Open Government Licence v3.0" (GOV.UK page ka footer, 2026-12-25
+  check kiya); IFCT 2017; Khan et al. 2019, Bibi et al. 2024; Pakistan Dietary Guidelines 2018; pack labels.
+- **Abhi bhi pata nahi:** food list ki 811 rows "Indian_Food_Nutrition_Processed" ka asal source/licence, 1,305
+  rows bina source, FatSecret wali values, workout music/coach audio. Pata chale to Credits mein add karo.
+- `exerciseMotionCreditsText` ab `## Exercise animations` heading se shuru hota hai.
+
+## Exercise Library — Picture Grid Redesign (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User ne canvas (https://claude.ai/artifact/KEsKdfUzYELded7DLVC4Uv, page
+"Exercise Library") ka **A (visual grid)** chuna. Sirf `lib/screens/exercise_library_screen.dart` rewrite.
+- Upar halki sabz roshni; gol Back (tooltip "Back"), "Exercise Library" 26/w800, "64 exercises, all at home,
+  no equipment". Poora page ek scroll (`CustomScrollView`).
+- Body part pills (Keys `part-all`, `part-abs`, ...; chuna hua sabz) + goal ka segmented control (Keys
+  `goal-all`, `goal-burn_fat`, ...). Count "N exercises". Filter logic wahi.
+- Grid: har exercise ki animation ki still (poster, `motionPosterAsset`, profile figure) #EEF0F4 pe radius 18,
+  naam (2 lines), asal `duration` ("30 sec", "12 reps each leg") + level badge (beginner sabz, intermediate
+  saffron, advanced laal; dark mein halke). Tile Key `library-<id>`, tap = how-to screen.
+- Phone pe 2 column; chaudi window pe ~200px tiles ke hisaab se 2-6 column.
+- `ExerciseListTile` abhi bhi swap sheet mein use hota hai (nahi chheda).
+- Tests: naya `test/exercise_library_screen_test.dart` (7, 320/390/1200px light+dark). Flutter **910 pass**.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

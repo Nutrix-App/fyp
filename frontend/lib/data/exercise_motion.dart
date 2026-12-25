@@ -89,8 +89,7 @@ const exerciseMotionSlugs = <String, String>{
 
 /// Help & Support -> Credits.
 const exerciseMotionCreditsText = '''
-EXERCISE ANIMATIONS
-
+## Exercise animations
 Made by the NutriX team with Blender and our own scripts: the movements, poses,
 clothes, studio and renders are our own work. No motion capture and no
 third-party animation is used.

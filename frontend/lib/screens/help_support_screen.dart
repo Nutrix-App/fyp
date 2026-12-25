@@ -6,7 +6,7 @@ import '../services/support_service.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../widgets/settings_row.dart';
-import '../data/exercise_motion.dart';
+import '../data/credits.dart';
 import 'legal_document_screen.dart';
 import 'support_message_screen.dart';
 
@@ -202,11 +202,11 @@ class HelpSupportScreen extends StatelessWidget {
                     key: const Key('credits-row'),
                     icon: Icons.brush_outlined,
                     title: 'Credits',
-                    subtitle: 'Exercise animations (CC BY 4.0)',
+                    subtitle: 'Data sources and exercise animations',
                     trailing: const SettingsChevron(),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => const LegalDocumentScreen(title: 'Credits', body: exerciseMotionCreditsText),
+                        builder: (_) => const LegalDocumentScreen(title: 'Credits', body: creditsText),
                       ),
                     ),
                   ),
