@@ -26,6 +26,7 @@ import 'support/fake_insights_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 import 'workout_session_provider_test.dart' show FakeTtsService;
+import 'package:nutrix/widgets/page_header.dart';
 
 const _size = Size(390, 844);
 const _top = 47.0;
@@ -48,7 +49,7 @@ void main() {
   /// the status bar and the gesture bar.
   void expectClearOfInsets(WidgetTester tester) {
     final controls = [
-      ...find.byWidgetPredicate((w) => w is ButtonStyleButton || w is IconButton || w is TextField).evaluate(),
+      ...find.byWidgetPredicate((w) => w is ButtonStyleButton || w is IconButton || w is CircleBackButton || w is TextField).evaluate(),
     ];
     expect(controls, isNotEmpty);
     for (final element in controls) {

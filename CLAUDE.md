@@ -5701,6 +5701,37 @@ User ne barcode ka kaam abhi **side pe** rakha. Jo pata chala:
   FatSecret mein naya daalna hoga (asar mein 24 ghante tak).
 - Open Food Facts mein team khud Pakistani products add kare — tajweez, abhi shuru nahi.
 
+## History — Meal Type + Waqt (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** Recent Logs ke har card pe ab dish ke neeche meal ka tag (icon + Breakfast /
+Lunch / Dinner / Snack, Key `log-meal-type-<type>`) aur "1:45 PM · Friday, Dec 25" (PKT waqt, `pktTimeLabel`
+in `utils/pkt_date.dart`). `LogEntry` mein `mealType` + `timeLabel`. "Limit Exceeded" logic nahi badla (user ne
+kaha sahi hai). Tests: history_aggregation +2, history_screen +1.
+
+## Andar Ke Pages — Ek Jaisa Header (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User: har andar wale page ka title beech mein aur hara, back arrow hara aur gol
+circle mein (Exercise Library jaisa). Naya `lib/widgets/page_header.dart`: `CircleBackButton` (40px gol, light mein
+safed + halka shadow, dark mein faint white; arrow `accentOf`), `PageHeader(title, onBack, trailing, sideSpace)`
+(Stack: title hamesha screen ke beech, trailing right pe), `pageAppBar(context, title)` (AppBar wale screens).
+Lage: Account & Security (avatar), Change Email, Change Password, Edit Stats ("Save", sideSpace 72), Export Report,
+Help & Support, Support message, Notifications, Reminders (avatar), Terms / Privacy / Credits (`LegalDocumentScreen`),
+Insights, Manual Log ("N items"), Exercise Library (subtitle beech mein), Workout History, Monthly Plan, Plan Day,
+exercise How-to (sirf back). Nahi chheda: auth (Forgot Password, Setup), Confirm & Log ka photo wala back, chat.
+Tests: `widgets/page_header_test.dart` (5); `phone_insets_test` `CircleBackButton` bhi ginta hai.
+
+## Barcode Scan — App Se Hata Diya (User Ka Faisla, 2026-12-25)
+
+User ne Barcode Scan **poori app se hatwa diya** (dobara mat jodo jab tak user na kahe). Hata: "+" sheet ka
+teesra option, Confirm & Log "Add More Food" ka Barcode Scan, `barcode_scanner_screen.dart`,
+`barcode_service.dart`, `utils/barcode_confirm.dart`, un ke tests, `mobile_scanner` package. Code git history mein
+hai (commit `d2d310a`). Text bhi theek: Help FAQ, NutriBot `APP_FEATURES_KNOWLEDGE`, Terms (para 3 aur third-party
+services) aur Privacy (Open Food Facts wali line, phone pe saved barcode results, camera) — dono ka "Last updated"
+**25 December 2026**. Credits mein Open Food Facts rehta hai, kyunke seekh kebab ki values wahan ke pack label se
+hain (ODbL). `ManualLogScreen.initialFood` rakha (tests use karte hain). CAMERA permission rehti hai (Scan Food,
+profile photo). FatSecret ki key `backend/.env` mein pari hai, app use nahi karti. Upar wala "Barcode Calories —
+Faisla Baaki" section ab sirf history hai.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

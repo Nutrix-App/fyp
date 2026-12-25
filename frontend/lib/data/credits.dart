@@ -7,7 +7,7 @@ const dataSourcesCreditsText = '''
 ## Data sources
 Calories and nutrients in NutriX are estimates based on published food composition data. We thank the people and organisations who make this data available.
 
-- **Open Food Facts** (barcode scans): Data from Open Food Facts, openfoodfacts.org, made available under the Open Database License (ODbL).
+- **Open Food Facts** (seekh kebab values, from its pack label): Data from Open Food Facts, openfoodfacts.org, made available under the Open Database License (ODbL).
 - **USDA FoodData Central**: U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, fdc.nal.usda.gov. Public domain (CC0 1.0).
 - **UK CoFID**: McCance and Widdowson's The Composition of Foods Integrated Dataset 2021, Public Health England. Contains public sector information licensed under the Open Government Licence v3.0.
 - **Indian Food Composition Tables 2017** (IFCT 2017), National Institute of Nutrition, Hyderabad.

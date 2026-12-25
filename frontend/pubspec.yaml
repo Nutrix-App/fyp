@@ -44,7 +44,6 @@ dependencies:
   # RealGoogleAuthService.signIn). Same version google_sign_in already uses.
   google_sign_in_platform_interface: ^2.5.0
   shared_preferences: ^2.3.3
-  mobile_scanner: ^5.0.0
   flutter_local_notifications: ^20.1.0
   timezone: ^0.10.1
   flutter_timezone: ^5.1.1

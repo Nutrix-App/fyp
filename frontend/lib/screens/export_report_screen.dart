@@ -12,6 +12,7 @@ import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/progress_download_button.dart';
 import '../widgets/selection_card.dart';
+import '../widgets/page_header.dart';
 
 /// Saves a downloaded report on the phone, straight into its files (no share
 /// menu). Tests pass a fake.
@@ -153,22 +154,7 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.accentOf(context)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Export Report',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.accentOf(context)),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
+              const PageHeader(title: 'Export Report'),
               const SizedBox(height: 8),
               Text(
                 'A PDF of your diet: your profile and goals, then what you ate, day by day and meal by meal.',

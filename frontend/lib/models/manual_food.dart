@@ -2,8 +2,6 @@ import 'analysis_result.dart';
 
 /// One food from the manual-logging list — `GET /api/foods/search`, which
 /// serves final_consolidated_dataset.xlsx (2,488 foods, values per 100 g).
-/// A barcode-scanned product is also a [ManualFood], with no [id] (it is
-/// not in that list).
 class ManualFood {
   const ManualFood({
     this.id,
@@ -39,8 +37,7 @@ class ManualFood {
         : null,
   );
 
-  /// The food's id in the list, saved with the meal log; null for a
-  /// barcode product.
+  /// The food's id in the list, saved with the meal log (null if unknown).
   final String? id;
 
   /// `dish_name` (English) and `standard_urdu_name` (Roman Urdu).

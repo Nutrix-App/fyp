@@ -145,5 +145,7 @@ LogEntry _logEntryFor(
     kcal: meal.calories.round(),
     status: status,
     statusText: statusText,
+    mealType: meal.mealType,
+    timeLabel: pktTimeLabel(meal.loggedAt),
   );
 }

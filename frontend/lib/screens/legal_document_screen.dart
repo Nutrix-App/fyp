@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/page_header.dart';
 
 /// Reader for a static document (Terms & Conditions, Privacy Policy,
 /// Credits): one screen, parameterized by [title]/[body].
@@ -26,25 +27,8 @@ class LegalDocumentScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 20, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimaryOf(context)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimaryOf(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: PageHeader(title: title),
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -208,7 +192,7 @@ class _LegalBlockView extends StatelessWidget {
 // text here and the "Last updated" date. Written by the team for the FYP; not
 // reviewed by a lawyer.
 const String termsAndConditionsText = '''
-Effective date: 23 December 2026 · Last updated: 23 December 2026
+Effective date: 23 December 2026 · Last updated: 25 December 2026
 
 > **Summary.** NutriX helps adults track what they eat and exercise at home. Calorie and nutrition figures are estimates, and nothing in the app is medical advice. You must be 18 or older, keep your account secure and use the app lawfully. You can delete your account at any time. The full terms follow.
 
@@ -233,7 +217,7 @@ The App is intended only for individuals aged 18 years or older. By creating an 
 ## 5. Food Recognition and Nutrition Estimates
 1. The App uses a machine-learning model to recognise 46 Pakistani dishes from a photo and to suggest a portion size. Recognition may be inaccurate; you should review the dish and portion before logging a meal.
 2. Calories, protein, carbohydrates and fat are estimates based on published food composition data. Actual values may differ.
-3. Foods logged manually or by barcode use information from our food list or from Open Food Facts, which may be incomplete or inaccurate.
+3. Foods logged manually use information from our food list, which may be incomplete or inaccurate.
 
 ## 6. NutriBot (AI Assistant)
 NutriBot is an artificial-intelligence assistant powered by Google Gemini. It responds using your logged meals and our food list, but AI-generated responses may be incorrect or incomplete. You should verify important information independently and must not rely on NutriBot for medical decisions. NutriBot may add a meal to your log or update your profile (for example, your weight) only after you confirm the change.
@@ -261,7 +245,7 @@ You retain ownership of the meals, photos, messages and profile information you 
 The App, its design and the content created by the NutriX team, including the exercise animations, belong to the NutriX team. Third-party content, such as data from Open Food Facts and open-source software, is used under its own licence.
 
 ## 13. Third-Party Services
-The App relies on third-party services, including Google Sign-In, Google Gemini, MongoDB Atlas and Open Food Facts. Your use of those features is also subject to the terms and policies of those providers.
+The App relies on third-party services, including Google Sign-In, Google Gemini and MongoDB Atlas. Your use of those features is also subject to the terms and policies of those providers.
 
 ## 14. Availability and Changes to the App
 NutriX is a university project. We make reasonable efforts to keep the App available and accurate, but we may modify, suspend or discontinue the App or any feature at any time without notice.
@@ -286,7 +270,7 @@ If you have any questions about these Terms, please contact us through Profile >
 ''';
 
 const String privacyPolicyText = '''
-Effective date: 23 December 2026 · Last updated: 23 December 2026
+Effective date: 23 December 2026 · Last updated: 25 December 2026
 
 > **At a glance.** We collect only what NutriX needs to work. We do not sell your data and we show no ads. Meal photos are analysed and then discarded, never stored. You can export your data and delete your account at any time.
 
@@ -329,7 +313,6 @@ We share information only with the service providers the App needs in order to w
 - **Google Sign-In**, only if you choose to sign in with Google: your Google name, email and account identifier.
 - **Google Gemini** writes NutriBot responses: your message, the recent conversation and the account data needed to answer (such as meal summaries).
 - **Gmail (Google)** sends emails and delivers support messages: your email address, reset codes, requested reports and support messages.
-- **Open Food Facts** looks up scanned barcodes: the barcode number only.
 
 We may also disclose information where required by law.
 
@@ -338,7 +321,7 @@ When you use NutriBot, the information described above is processed by Google un
 
 ## 6. Information Stored on Your Device
 - Your sign-in token, kept in your device's secure storage.
-- Your theme choice, your last katori or plate choice for each dish, recently picked foods in Manual Log and saved barcode results.
+- Your theme choice, your last katori or plate choice for each dish, and recently picked foods in Manual Log.
 - Scheduled reminder and birthday notifications.
 - Diet reports you download, saved in your device's Downloads folder (Android), Files app (iPhone) or browser downloads (web). Reports stay on your device until you delete them.
 
@@ -346,7 +329,7 @@ Signing out removes your sign-in token and recently picked foods, and cancels Nu
 
 ## 7. Device Permissions
 The App requests each permission only when you use a feature that needs it:
-- **Camera:** to photograph meals, scan barcodes and take a profile photo.
+- **Camera:** to photograph meals and take a profile photo.
 - **Photos:** only when you choose an image from your gallery.
 - **Microphone:** only when you tap the mic in NutriBot. Your phone's own speech service turns your words into text, and the App receives only the text you choose to send.
 - **Notifications:** for reminders and the birthday notification. You can turn these off in Profile > Notifications or in your device settings.

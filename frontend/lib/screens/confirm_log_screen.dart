@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../services/barcode_service.dart';
 import '../models/analysis_result.dart';
 import '../models/manual_food.dart';
 import '../services/auth_service.dart' show AuthException;
@@ -11,7 +10,6 @@ import '../services/food_service.dart';
 import '../services/meal_service.dart';
 import '../services/portion_preferences.dart';
 import '../services/token_storage.dart';
-import 'barcode_scanner_screen.dart';
 import 'log_screen.dart';
 import 'manual_log_screen.dart' show rememberContainer;
 import '../theme/app_colors.dart';
@@ -92,21 +90,13 @@ class ConfirmLogScreen extends StatefulWidget {
     this.tokenStorage,
     this.portionPreferences,
     this.foodService,
-    this.barcodeService,
     this.scanPhoto,
-    this.scanBarcode,
     this.initiallyManuallySelected = false,
   });
-
-  /// "Add More Food → Barcode Scan" lookup — injectable for tests.
-  final BarcodeService? barcodeService;
 
   /// Opens the Scan Food camera and returns the photo (null: closed).
   /// Tests pass a fake; the real one is the same camera screen as the "+".
   final Future<Uint8List?> Function(BuildContext context)? scanPhoto;
-
-  /// Opens the barcode scanner and returns the code (null: closed).
-  final Future<String?> Function(BuildContext context)? scanBarcode;
 
   /// Food-list search for "Add More Food → Log Manually" — injectable
   /// for tests.
@@ -181,7 +171,6 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   /// log with `entryMethod: manual`, its portion editable on its card.
   final List<ManualLogLine> _manualExtras = [];
   bool _isAddingFood = false;
-  String _addingLabel = 'Analyzing...';
 
   late final MealService _mealService = widget.mealService ?? MealService();
   late final TokenStorage _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
@@ -409,12 +398,6 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
               subtitle: 'Search a dish and add it yourself',
               onTap: () => Navigator.pop(context, _AddFoodChoice.manual),
             ),
-            _AddFoodChoiceTile(
-              icon: Icons.qr_code_scanner_rounded,
-              title: 'Barcode Scan',
-              subtitle: 'Scan a packet to add it',
-              onTap: () => Navigator.pop(context, _AddFoodChoice.barcode),
-            ),
             const SizedBox(height: 8),
           ],
         ),
@@ -427,50 +410,18 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
         await _scanMoreFood();
       case _AddFoodChoice.manual:
         await _manualAddFood();
-      case _AddFoodChoice.barcode:
-        await _barcodeAddFood();
     }
   }
 
   static Future<Uint8List?> _openScanFood(BuildContext context) =>
       Navigator.of(context).push<Uint8List>(MaterialPageRoute(builder: (_) => const LogScreen(returnPhoto: true)));
 
-  static Future<String?> _openBarcodeScanner(BuildContext context) =>
-      Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()));
-
-  /// "Barcode Scan": the packet's product from Open Food Facts joins this
-  /// meal like a food picked in Log Manually (grams, editable on its card).
-  Future<void> _barcodeAddFood() async {
-    final code = await (widget.scanBarcode ?? _openBarcodeScanner)(context);
-    if (code == null || !mounted) return;
-    setState(() {
-      _isAddingFood = true;
-      _addingLabel = 'Looking up...';
-    });
-    try {
-      final food = await (widget.barcodeService ?? BarcodeService()).lookup(code);
-      if (!mounted) return;
-      if (food == null) {
-        _showSnack('Product not found. Add it with Log Manually instead.');
-        return;
-      }
-      setState(() => _manualExtras.add(ManualLogLine(food)));
-    } on BarcodeLookupException catch (e) {
-      if (mounted) _showSnack(e.message);
-    } finally {
-      if (mounted) setState(() => _isAddingFood = false);
-    }
-  }
-
   Future<void> _scanMoreFood() async {
     // The same Scan Food camera as the "+" (live preview, flash, gallery).
     final bytes = await (widget.scanPhoto ?? _openScanFood)(context);
     if (bytes == null || !mounted) return; // closed without a photo
 
-    setState(() {
-      _isAddingFood = true;
-      _addingLabel = 'Analyzing...';
-    });
+    setState(() => _isAddingFood = true);
     try {
       final token = await _tokenStorage.readToken();
       if (token == null) {
@@ -996,7 +947,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.add_rounded, size: 20),
-                        label: Text(_isAddingFood ? _addingLabel : 'Add More Food'),
+                        label: Text(_isAddingFood ? 'Analyzing...' : 'Add More Food'),
                       ),
                       if (_extraItems.isNotEmpty || _manualExtras.isNotEmpty) ...[
                         const SizedBox(height: 8),
@@ -1035,7 +986,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
   }
 }
 
-enum _AddFoodChoice { scan, manual, barcode }
+enum _AddFoodChoice { scan, manual }
 
 /// Matches `log_choice_sheet.dart`'s `_ChoiceTile` look — kept as its own
 /// private copy here rather than sharing, since this sheet's copy/options

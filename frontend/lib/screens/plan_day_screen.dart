@@ -12,6 +12,7 @@ import 'workout_timer_screen.dart';
 import '../widgets/plan_exercise_row.dart';
 import '../widgets/swap_exercise_sheet.dart';
 import '../widgets/workout_actions.dart';
+import '../widgets/page_header.dart';
 
 /// One day of the 30-day monthly plan: exactly which exercises to do, how
 /// long (sets x time, minutes) and roughly how many calories for this
@@ -59,12 +60,7 @@ class PlanDayScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.scaffoldBg(context),
-        elevation: 0,
-        foregroundColor: AppColors.textPrimaryOf(context),
-        title: Text('Day ${day.day}'),
-      ),
+      appBar: pageAppBar(context, 'Day ${day.day}'),
       body: SafeArea(
         child: Column(
           children: [

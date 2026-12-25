@@ -252,7 +252,7 @@ void main() {
 
       expect(find.text('Scan Food (Photo)'), findsOneWidget);
       expect(find.text('Log Manually'), findsOneWidget);
-      expect(find.text('Barcode Scan'), findsOneWidget);
+      expect(find.text('Barcode Scan'), findsNothing);
     });
 
     testWidgets('FAB -> "Scan Food" opens the camera flow with no meal type', (tester) async {

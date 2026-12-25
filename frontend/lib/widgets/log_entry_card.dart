@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/log_entry.dart';
 import '../theme/app_colors.dart';
+import 'meal_type_chip.dart' show kMealTypeLabels;
 
 class LogEntryCard extends StatelessWidget {
   const LogEntryCard({super.key, required this.entry});
@@ -87,10 +88,27 @@ class LogEntryCard extends StatelessWidget {
                                   : AppColors.textPrimaryOf(context),
                             ),
                           ),
-                          Text(
-                            entry.dateLabel,
-                            style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context)),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              if (kMealTypeLabels.containsKey(entry.mealType)) ...[
+                                _MealTypePill(mealType: entry.mealType, muted: style.muted),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  [
+                                    if (entry.timeLabel.isNotEmpty) entry.timeLabel,
+                                    entry.dateLabel,
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: AppColors.textMutedOf(context)),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 3),
                           Text(
                             entry.statusText,
                             style: TextStyle(
@@ -125,6 +143,45 @@ class LogEntryCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Small tinted tag: "Lunch" with its icon.
+class _MealTypePill extends StatelessWidget {
+  const _MealTypePill({required this.mealType, required this.muted});
+
+  final String mealType;
+  final bool muted;
+
+  static const _icons = <String, IconData>{
+    'breakfast': Icons.free_breakfast_rounded,
+    'lunch': Icons.lunch_dining_rounded,
+    'dinner': Icons.dinner_dining_rounded,
+    'snack': Icons.cookie_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final color = muted ? AppColors.textMutedOf(context) : AppColors.accentOf(context);
+    return Container(
+      key: Key('log-meal-type-$mealType'),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(_icons[mealType], size: 12, color: color),
+          const SizedBox(width: 3),
+          Text(
+            kMealTypeLabels[mealType]!,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+          ),
+        ],
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../widgets/settings_row.dart';
 import '../widgets/squash_switch.dart';
 import 'reminders_screen.dart';
+import '../widgets/page_header.dart';
 
 const notificationSettingsFailedMessage =
     "Couldn't save your notification settings. Check your internet and try again.";
@@ -86,22 +87,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.accentOf(context)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Notifications',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.accentOf(context)),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
+              const PageHeader(title: 'Notifications'),
               const SizedBox(height: 8),
               Text(
                 'Choose which notifications NutriX shows on this phone. Your choices are saved on your account.',

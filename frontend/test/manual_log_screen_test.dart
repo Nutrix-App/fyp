@@ -418,7 +418,7 @@ void main() {
       expect(chipColor(tester, expected), isNot(AppColors.surface));
     });
 
-    testWidgets('initialFood (a barcode product) opens straight on the cart', (tester) async {
+    testWidgets('initialFood opens straight on the cart', (tester) async {
       const scanned = ManualFood(
         dishName: 'Test Cereal Bar',
         urduName: 'Test Cereal Bar',
@@ -503,7 +503,7 @@ void main() {
       expect(lassi.containsKey('portionSize'), isFalse);
     });
 
-    testWidgets('a barcode product is logged without a foodId', (tester) async {
+    testWidgets('a food without an id is logged without a foodId', (tester) async {
       final bodies = <Map<String, dynamic>>[];
       const scanned = ManualFood(
         dishName: 'Test Cereal Bar',

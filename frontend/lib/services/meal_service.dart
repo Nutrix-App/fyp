@@ -167,7 +167,7 @@ class MealService {
         if (suggestedPortion != null) 'suggestedPortion': suggestedPortion,
         if (confirmedPortion != null) 'confirmedPortion': confirmedPortion,
         // 'photo' (default) or 'manual'; foodId = the manual food's id in
-        // the food list (null for a barcode product).
+        // the food list.
         if (entryMethod != null) 'entryMethod': entryMethod,
         if (foodId != null) 'foodId': foodId,
       },

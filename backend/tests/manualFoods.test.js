@@ -378,7 +378,7 @@ describe('manual meal logs', () => {
     expect(res.body.meal.confirmedPortion).toEqual({ unit: 'glass', amount: 2, grams: 516, size: 'medium' });
   });
 
-  test('a manual barcode food can have no foodId', async () => {
+  test('a manual food can have no foodId', async () => {
     const res = await post({ ...manualBody(null), dishName: 'Some Biscuits' });
     expect(res.status).toBe(201);
     expect(res.body.meal.foodId).toBeNull();

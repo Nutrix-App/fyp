@@ -8,6 +8,7 @@ MealLogEntry _meal({
   required String dishName,
   required double calories,
   required DateTime loggedAt,
+  String mealType = 'lunch',
 }) {
   return MealLogEntry(
     id: '$dishName-${loggedAt.toIso8601String()}',
@@ -18,7 +19,7 @@ MealLogEntry _meal({
     protein: 10,
     carbs: 10,
     fats: 10,
-    mealType: 'lunch',
+    mealType: mealType,
     isManuallyAdjusted: false,
     loggedAt: loggedAt,
   );
@@ -150,6 +151,38 @@ void main() {
 
       expect(overEntry.status, LogStatus.limitExceeded);
       expect(underEntry.status, isNot(LogStatus.limitExceeded));
+    });
+  });
+
+  group('Recent Logs: meal type and time eaten', () {
+    test('pktTimeLabel shows the Pakistan clock time', () {
+      expect(pktTimeLabel(DateTime.utc(2026, 12, 25, 0, 30)), '5:30 AM');
+      expect(pktTimeLabel(DateTime.utc(2026, 12, 25, 7, 0)), '12:00 PM');
+      expect(pktTimeLabel(DateTime.utc(2026, 12, 25, 8, 45)), '1:45 PM');
+      expect(pktTimeLabel(DateTime.utc(2026, 12, 25, 19, 5)), '12:05 AM'); // just after PKT midnight
+    });
+
+    test('each entry carries its meal type and PKT time', () {
+      final today = todayPktDayKey();
+      // 08:45 UTC = 1:45 PM PKT; 15:10 UTC = 8:10 PM PKT.
+      final lunchAt = DateTime.utc(today.year, today.month, today.day, 8, 45);
+      final snackAt = DateTime.utc(today.year, today.month, today.day, 15, 10);
+      final data = buildHistoryData(
+        meals: [
+          _meal(dishName: 'Biryani', calories: 500, loggedAt: lunchAt),
+          _meal(dishName: 'Samosa', calories: 250, loggedAt: snackAt, mealType: 'snack'),
+        ],
+        calorieGoal: 2000,
+        proteinGoalG: 100,
+        carbsGoalG: 250,
+        fatsGoalG: 67,
+      );
+      final biryani = data.recentLogs.firstWhere((e) => e.dishName == 'Biryani');
+      final samosa = data.recentLogs.firstWhere((e) => e.dishName == 'Samosa');
+      expect(biryani.mealType, 'lunch');
+      expect(biryani.timeLabel, '1:45 PM');
+      expect(samosa.mealType, 'snack');
+      expect(samosa.timeLabel, '8:10 PM');
     });
   });
 }

@@ -16,6 +16,7 @@ import 'history_screen.dart';
 import 'plan_day_screen.dart';
 import 'profile_screen.dart';
 import '../widgets/exercise_save_feedback.dart';
+import '../widgets/page_header.dart';
 
 /// The 30-day monthly plan. The app suggests Light / Moderate / Heavy from
 /// the user's weight, height, age and activity level, and the user can pick
@@ -90,12 +91,7 @@ class MonthlyPlanScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.scaffoldBg(context),
-        elevation: 0,
-        foregroundColor: AppColors.textPrimaryOf(context),
-        title: const Text('Monthly Plan'),
-      ),
+      appBar: pageAppBar(context, 'Monthly Plan'),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: const LogChoiceFab(),
       bottomNavigationBar: AppBottomNav(

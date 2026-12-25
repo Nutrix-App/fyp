@@ -17,6 +17,7 @@ import 'history_screen.dart';
 import 'legal_document_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import 'exercise_screen.dart';
+import '../widgets/page_header.dart';
 
 class AccountSecurityScreen extends StatelessWidget {
   const AccountSecurityScreen({
@@ -99,32 +100,17 @@ class AccountSecurityScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimaryOf(context)),
+              PageHeader(
+                title: 'Account & Security',
+                trailing: InkWell(
+                  onTap: () => Navigator.of(context).pop(),
+                  customBorder: const CircleBorder(),
+                  child: InitialsAvatar(
+                    name: profile.name,
+                    size: 40,
+                    photoBytes: context.watch<ProfileProvider>().photoBytes,
                   ),
-                  Expanded(
-                    child: Text(
-                      'Account & Security',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimaryOf(context),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => Navigator.of(context).pop(),
-                    customBorder: const CircleBorder(),
-                    child: InitialsAvatar(
-                      name: profile.name,
-                      size: 40,
-                      photoBytes: context.watch<ProfileProvider>().photoBytes,
-                    ),
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 8),
               Text(

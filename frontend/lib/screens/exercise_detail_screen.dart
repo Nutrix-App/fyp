@@ -9,6 +9,7 @@ import '../widgets/workout_actions.dart';
 import '../data/exercise_motion.dart';
 import '../widgets/exercise_animation.dart';
 import 'workout_timer_screen.dart';
+import '../widgets/page_header.dart';
 
 /// "How to do it" screen (Section 4, part 1) — shown before a workout
 /// starts: instructions, common mistakes, muscles worked, then a "Start
@@ -49,11 +50,7 @@ class ExerciseDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.scaffoldBg(context),
-        elevation: 0,
-        foregroundColor: AppColors.textPrimaryOf(context),
-      ),
+      appBar: pageAppBar(context, ''),
       body: SafeArea(
         child: Column(
           children: [

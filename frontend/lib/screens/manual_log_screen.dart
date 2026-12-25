@@ -10,16 +10,16 @@ import '../services/meal_service.dart';
 import '../services/portion_preferences.dart';
 import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_text_styles.dart';
 import '../utils/meal_slot.dart';
 import '../widgets/added_item_card.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/food_search_panel.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/meal_type_chip.dart';
+import '../widgets/page_header.dart';
 
 /// Manual meal entry — reached from the bottom-nav "+" choice sheet
-/// ("Log Manually"), from a barcode scan, and from the Analyzing screen's
+/// ("Log Manually") and from the Analyzing screen's
 /// error / low-confidence "Log Manually" buttons.
 ///
 /// Two states:
@@ -48,8 +48,7 @@ class ManualLogScreen extends StatefulWidget {
   /// time-of-day suggestion ([suggestedMealSlot]).
   final String? mealType;
 
-  /// A food to pre-add on open (a barcode-scanned product): the screen
-  /// opens on the cart.
+  /// A food to pre-add on open: the screen opens on the cart.
   final ManualFood? initialFood;
 
   /// Injectable for tests.
@@ -180,31 +179,16 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 20, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    color: AppColors.textPrimaryOf(context),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      _showSearch ? 'Log Manually' : 'Confirm Your Meal',
-                      style: AppTextStyles.headingOf(context).copyWith(
-                        color: AppColors.textPrimaryOf(context),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: PageHeader(
+                title: _showSearch ? 'Log Manually' : 'Confirm Your Meal',
+                sideSpace: 64,
+                trailing: _showSearch
+                    ? null
+                    : Text(
+                        '${_cart.length} item${_cart.length == 1 ? '' : 's'}',
+                        style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
                       ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (!_showSearch)
-                    Text(
-                      '${_cart.length} item${_cart.length == 1 ? '' : 's'}',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
-                    ),
-                ],
               ),
             ),
             Expanded(

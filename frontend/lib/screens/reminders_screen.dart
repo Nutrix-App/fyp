@@ -16,6 +16,7 @@ import '../widgets/log_choice_sheet.dart';
 import '../widgets/squash_switch.dart';
 import 'exercise_screen.dart';
 import 'notification_settings_screen.dart';
+import '../widgets/page_header.dart';
 
 const reminderSaveFailedMessage = "Couldn't save your reminder. Check your internet and try again.";
 const notificationsBlockedMessage =
@@ -231,31 +232,13 @@ class _RemindersScreenState extends State<RemindersScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimaryOf(context)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Reminders',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimaryOf(context),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => Navigator.of(context).pop(),
-                    customBorder: const CircleBorder(),
-                    child: InitialsAvatar(
-                      name: profile.name,
-                      photoBytes: provider.photoBytes,
-                    ),
-                  ),
-                ],
+              PageHeader(
+                title: 'Reminders',
+                trailing: InkWell(
+                  onTap: () => Navigator.of(context).pop(),
+                  customBorder: const CircleBorder(),
+                  child: InitialsAvatar(name: profile.name, size: 40, photoBytes: provider.photoBytes),
+                ),
               ),
               const SizedBox(height: 16),
               Row(

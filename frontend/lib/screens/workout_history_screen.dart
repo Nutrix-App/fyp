@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/exercise_provider.dart';
 import '../theme/app_colors.dart';
 import '../utils/pkt_date.dart';
+import '../widgets/page_header.dart';
 
 /// Every finished workout, newest first.
 class WorkoutHistoryScreen extends StatelessWidget {
@@ -14,12 +15,7 @@ class WorkoutHistoryScreen extends StatelessWidget {
     final workouts = context.watch<ExerciseProvider>().workouts.reversed.toList();
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.scaffoldBg(context),
-        elevation: 0,
-        foregroundColor: AppColors.textPrimaryOf(context),
-        title: const Text('Workout History'),
-      ),
+      appBar: pageAppBar(context, 'Workout History'),
       body: SafeArea(
         child: workouts.isEmpty
             ? Center(

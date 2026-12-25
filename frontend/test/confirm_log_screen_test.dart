@@ -9,7 +9,6 @@ import 'package:http/testing.dart';
 import 'package:nutrix/models/analysis_result.dart';
 import 'package:nutrix/screens/confirm_log_screen.dart';
 import 'package:nutrix/screens/log_screen.dart';
-import 'package:nutrix/services/barcode_service.dart';
 import 'package:nutrix/services/scan_camera.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
@@ -945,7 +944,7 @@ void main() {
       expect(find.text('Add more food'), findsOneWidget);
       expect(find.text('Scan Food (Photo)'), findsOneWidget);
       expect(find.text('Log Manually'), findsOneWidget);
-      expect(find.text('Barcode Scan'), findsOneWidget);
+      expect(find.text('Barcode Scan'), findsNothing); // removed from the app
       // The button is just "Add More Food" with its icon, no extra "+".
       expect(find.text('+ Add More Food'), findsNothing);
     });
@@ -1206,12 +1205,10 @@ void main() {
     });
   });
 
-  group('Add More Food: Barcode Scan and the new Scan Food camera', () {
+  group('Add More Food: the new Scan Food camera', () {
     Future<void> pumpWith(
       WidgetTester tester, {
       MealService? mealService,
-      BarcodeService? barcodeService,
-      Future<String?> Function(BuildContext)? scanBarcode,
       Future<Uint8List?> Function(BuildContext)? scanPhoto,
     }) async {
       tester.view.physicalSize = const Size(420, 1600);
@@ -1224,8 +1221,6 @@ void main() {
             mealService: mealService ?? fakeMealService(),
             tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
             foodService: fakeFoodService(),
-            barcodeService: barcodeService,
-            scanBarcode: scanBarcode,
             scanPhoto: scanPhoto,
           ),
         ),
@@ -1239,51 +1234,6 @@ void main() {
       await tester.tap(find.text(option));
       await tester.pumpAndSettle();
     }
-
-    BarcodeService offService(Map<String, dynamic> body) =>
-        BarcodeService(client: MockClient((_) async => http.Response(jsonEncode(body), 200)));
-
-    testWidgets('a scanned packet joins the meal as an editable item', (tester) async {
-      await pumpWith(
-        tester,
-        scanBarcode: (_) async => '4006381333931',
-        barcodeService: offService({
-          'status': 1,
-          'product': {
-            'product_name': 'Test Biscuits',
-            'nutriments': {'energy-kcal_100g': 480, 'proteins_100g': 7, 'carbohydrates_100g': 65, 'fat_100g': 20},
-          },
-        }),
-      );
-
-      await choose(tester, 'Barcode Scan');
-
-      expect(find.text('ADDITIONAL ITEMS'), findsOneWidget);
-      expect(find.byType(AddedItemCard), findsOneWidget);
-      expect(find.text('Test Biscuits'), findsWidgets);
-      expect(find.text('100 g · 480 kcal'), findsOneWidget);
-    });
-
-    testWidgets('a packet Open Food Facts doesn\'t know shows a message and adds nothing', (tester) async {
-      await pumpWith(
-        tester,
-        scanBarcode: (_) async => '5000112637922',
-        barcodeService: offService({'status': 0}),
-      );
-
-      await choose(tester, 'Barcode Scan');
-
-      expect(find.text('Product not found. Add it with Log Manually instead.'), findsOneWidget);
-      expect(find.byType(AddedItemCard), findsNothing);
-    });
-
-    testWidgets('closing the barcode scanner adds nothing', (tester) async {
-      await pumpWith(tester, scanBarcode: (_) async => null);
-
-      await choose(tester, 'Barcode Scan');
-
-      expect(find.text('ADDITIONAL ITEMS'), findsNothing);
-    });
 
     testWidgets('Scan Food opens the new live-camera screen and analyzes its photo', (tester) async {
       createScanCamera = FakeScanCamera.new;

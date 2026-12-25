@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- mobile_scanner (Barcode Scan option) needs camera access. -->
+    <!-- Scan Food (live camera) and the profile photo need camera access. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- NutriBot's mic button: speech to text. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -43,5 +43,13 @@ String pktDayLabel(DateTime dayKey) => _weekdayLabels[dayKey.weekday - 1];
 String pktFullDateLabel(DateTime dayKey) =>
     '${_weekdayNames[dayKey.weekday - 1]}, ${_monthAbbreviations[dayKey.month - 1]} ${dayKey.day}';
 
+/// "1:45 PM" — the PKT clock time of a UTC instant (when a meal was logged).
+String pktTimeLabel(DateTime utcInstant) {
+  final pkt = utcInstant.toUtc().add(_pktOffset);
+  final hour12 = pkt.hour % 12 == 0 ? 12 : pkt.hour % 12;
+  final minute = pkt.minute.toString().padLeft(2, '0');
+  return '$hour12:$minute ${pkt.hour < 12 ? 'AM' : 'PM'}';
+}
+
 /// Today's PKT calendar-day, as a day-key comparable with [pktDayKey].
 DateTime todayPktDayKey() => pktDayKey(DateTime.now().toUtc());

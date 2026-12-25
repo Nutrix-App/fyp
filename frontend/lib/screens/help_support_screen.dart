@@ -9,6 +9,7 @@ import '../widgets/settings_row.dart';
 import '../data/credits.dart';
 import 'legal_document_screen.dart';
 import 'support_message_screen.dart';
+import '../widgets/page_header.dart';
 
 /// Questions people ask most, answered from how the app works today.
 const helpFaq = <(String, String)>[
@@ -21,7 +22,7 @@ const helpFaq = <(String, String)>[
   (
     'My dish was not recognised. What can I do?',
     'If it is not one of the 46 dishes, tap Log Manually and search our list of '
-        'about 2,500 foods in English or Roman Urdu. You can also scan a packet\'s barcode.',
+        'about 2,500 foods in English or Roman Urdu.',
   ),
   (
     'How accurate are the calories?',
@@ -102,22 +103,7 @@ class HelpSupportScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.accentOf(context)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Help & Support',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.accentOf(context)),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
+              const PageHeader(title: 'Help & Support'),
               const SizedBox(height: 16),
               _label(context, 'GET IN TOUCH'),
               const SizedBox(height: 10),

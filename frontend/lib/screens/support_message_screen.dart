@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 import '../widgets/meal_type_chip.dart';
+import '../widgets/page_header.dart';
 
 const supportMessageMinLength = 10;
 const supportMessageMaxLength = 2000;
@@ -98,21 +99,11 @@ class _SupportMessageScreenState extends State<SupportMessageScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: _sending ? null : () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.accentOf(context)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.accentOf(context)),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
+              PageHeader(
+                title: title,
+                onBack: () {
+                  if (!_sending) Navigator.of(context).pop();
+                },
               ),
               const SizedBox(height: 8),
               Text(

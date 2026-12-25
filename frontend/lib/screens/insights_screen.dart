@@ -7,6 +7,7 @@ import '../services/token_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/insight_card.dart';
+import '../widgets/page_header.dart';
 
 /// The full "Nutrition Insights" list. NOT a bottom-nav tab — it's a
 /// standalone route pushed from the Home dashboard's "Insights" section
@@ -51,19 +52,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 20, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    color: AppColors.textPrimaryOf(context),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 4),
-                  const Text('Insights', style: AppTextStyles.logo),
-                ],
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: const PageHeader(title: 'Insights'),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),

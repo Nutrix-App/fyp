@@ -16,6 +16,7 @@ import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import 'exercise_screen.dart';
+import '../widgets/page_header.dart';
 
 class StatsEditScreen extends StatefulWidget {
   const StatsEditScreen({super.key, this.mealService, this.tokenStorage, this.userService});
@@ -357,38 +358,23 @@ class _StatsEditScreenState extends State<StatsEditScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimaryOf(context)),
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'Edit Stats',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    key: const Key('save-stats'),
-                    onPressed: _isSaving ? null : _save,
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-                          )
-                        : const Text(
-                            'Save',
-                            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
-                          ),
-                  ),
-                ],
+              PageHeader(
+                title: 'Edit Stats',
+                sideSpace: 72,
+                trailing: TextButton(
+                  key: const Key('save-stats'),
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                        )
+                      : Text(
+                          'Save',
+                          style: TextStyle(color: AppColors.accentOf(context), fontWeight: FontWeight.w700),
+                        ),
+                ),
               ),
               const SizedBox(height: 8),
               Text(

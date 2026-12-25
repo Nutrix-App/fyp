@@ -145,14 +145,28 @@ void main() {
     expect(find.text('Recent Logs'), findsOneWidget);
 
     expect(find.text('Chicken Biryani'), findsOneWidget);
-    expect(find.text(todayLabel), findsOneWidget);
+    expect(find.text('12:00 PM · $todayLabel'), findsOneWidget);
     expect(find.text('Within target range'), findsOneWidget);
     expect(find.text('800'), findsOneWidget);
 
     expect(find.text('Gulab Jamun'), findsOneWidget);
-    expect(find.text(sixDaysAgoLabel), findsOneWidget);
+    expect(find.text('12:00 PM · $sixDaysAgoLabel'), findsOneWidget);
     expect(find.text('Limit Exceeded'), findsOneWidget);
     expect(find.text('2500'), findsOneWidget);
+  });
+
+  testWidgets('each Recent Log shows its meal (Lunch / Dinner) and the time it was eaten', (tester) async {
+    await pumpTallAndOpen(tester);
+
+    // Chicken Biryani was logged as lunch, Gulab Jamun as dinner, both 12:00 PM PKT.
+    expect(find.byKey(const Key('log-meal-type-lunch')), findsOneWidget);
+    expect(find.byKey(const Key('log-meal-type-dinner')), findsOneWidget);
+    expect(find.text('Lunch'), findsOneWidget);
+    expect(find.text('Dinner'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('log-meal-type-lunch')), matching: find.byIcon(Icons.lunch_dining_rounded)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('filter sheet narrows the list to Limit exceeded', (tester) async {
@@ -258,7 +272,7 @@ void main() {
 
     expect(find.text('Scan Food (Photo)'), findsOneWidget);
     expect(find.text('Log Manually'), findsOneWidget);
-    expect(find.text('Barcode Scan'), findsOneWidget);
+    expect(find.text('Barcode Scan'), findsNothing);
   });
 
   testWidgets('top-bar avatar navigates to the Profile screen', (tester) async {

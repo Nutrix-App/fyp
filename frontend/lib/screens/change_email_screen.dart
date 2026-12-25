@@ -16,6 +16,7 @@ import '../widgets/loading_button_child.dart';
 import 'history_screen.dart';
 import '../widgets/log_choice_sheet.dart';
 import 'exercise_screen.dart';
+import '../widgets/page_header.dart';
 
 class ChangeEmailScreen extends StatefulWidget {
   const ChangeEmailScreen({
@@ -165,26 +166,7 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'Change Email',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 48),
-                  ],
-                ),
+                const PageHeader(title: 'Change Email'),
                 const SizedBox(height: 12),
                 Container(
                   height: 160,

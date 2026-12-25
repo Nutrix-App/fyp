@@ -7,7 +7,7 @@ import 'package:nutrix/screens/legal_document_screen.dart';
 void main() {
   test('both documents are dated and point to the real support email and team', () {
     for (final text in [termsAndConditionsText, privacyPolicyText]) {
-      expect(text, startsWith('Effective date: 23 December 2026 · Last updated: 23 December 2026'));
+      expect(text, startsWith('Effective date: 23 December 2026 · Last updated: 25 December 2026'));
       expect(text, contains(supportEmail));
       for (final member in fypTeam) {
         expect(text, contains(member));
@@ -20,7 +20,7 @@ void main() {
     expect(privacyPolicyText, contains('Meal photos are never stored'));
     expect(privacyPolicyText, contains('bcrypt'));
     expect(privacyPolicyText, contains('Google Gemini'));
-    expect(privacyPolicyText, contains('Open Food Facts'));
+    expect(privacyPolicyText, isNot(contains('barcode'))); // Barcode Scan was removed from the app
     expect(privacyPolicyText, contains('Delete Account'));
   });
 

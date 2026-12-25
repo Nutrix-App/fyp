@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../widgets/exercise_animation.dart';
 import '../widgets/workout_actions.dart';
 import 'exercise_detail_screen.dart';
+import '../widgets/page_header.dart';
 
 /// Every exercise, filtered by body part and goal — to look up how to do
 /// one or to practise it. The plan itself is on the Exercise tab.
@@ -71,21 +72,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _BackButton(onTap: () => Navigator.of(context).maybePop()),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Exercise Library',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                          color: AppColors.textPrimaryOf(context),
+                      const PageHeader(title: 'Exercise Library'),
+                      const SizedBox(height: 6),
+                      Center(
+                        child: Text(
+                          '${allExercises.length} exercises, all at home, no equipment',
+                          style: TextStyle(fontSize: 13.5, color: AppColors.textSecondaryOf(context)),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${allExercises.length} exercises, all at home, no equipment',
-                        style: TextStyle(fontSize: 13.5, color: AppColors.textSecondaryOf(context)),
                       ),
                     ],
                   ),
@@ -174,35 +167,6 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                   ),
                 ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Tooltip(
-      message: 'Back',
-      child: Material(
-        color: dark ? Colors.white.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.8),
-        shape: const CircleBorder(),
-        elevation: dark ? 0 : 1,
-        shadowColor: const Color(0x33102A1E),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.textPrimaryOf(context)),
           ),
         ),
       ),
