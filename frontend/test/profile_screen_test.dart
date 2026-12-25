@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:nutrix/theme/app_colors.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -595,6 +596,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Are you sure you want to sign out?'), findsOneWidget);
+    // The dialog's Sign Out button is red, like Delete Account's.
+    final confirmButton = tester.widget<TextButton>(
+      find.ancestor(of: find.text('Sign Out').last, matching: find.byType(TextButton)),
+    );
+    expect(confirmButton.style!.foregroundColor!.resolve({}), AppColors.error);
     await tester.tap(find.text('Sign Out').last);
     await tester.pumpAndSettle();
 

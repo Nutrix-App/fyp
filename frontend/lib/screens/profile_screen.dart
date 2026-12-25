@@ -329,7 +329,6 @@ class ProfileScreen extends StatelessWidget {
       title: 'Sign Out',
       message: 'Are you sure you want to sign out?',
       confirmLabel: 'Sign Out',
-      destructive: false,
     );
     if (!confirmed || !context.mounted) return;
 
