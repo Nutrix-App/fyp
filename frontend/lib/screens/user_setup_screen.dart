@@ -386,7 +386,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     if (value == null || value.trim().isEmpty) return 'Required';
     final inches = double.tryParse(value.trim());
     if (inches == null) return 'Invalid';
-    if (inches < 0 || inches >= 12) return '0-11.9';
+    if (inches < 0 || inches >= 12) return 'Under 12 inches';
     return _heightRangeError();
   }
 
@@ -420,6 +420,17 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
         return 'Target weight should be between $minLb-$maxLb lb';
       }
       return 'Target weight should be between ${_minWeightKg.round()}-${_maxWeightKg.round()} kg';
+    }
+    // Losing or gaining: the target has to be below / above the weight now.
+    final current = double.tryParse(_weightController.text.trim());
+    if (current != null) {
+      final now = '${_weightController.text.trim()} ${_useImperialWeight ? 'lb' : 'kg'}';
+      if (_goal == 'lose_weight' && weight >= current) {
+        return 'To lose weight, aim below your current weight ($now)';
+      }
+      if (_goal == 'gain_weight' && weight <= current) {
+        return 'To gain weight, aim above your current weight ($now)';
+      }
     }
     return null;
   }
@@ -512,6 +523,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
 
   void _chooseGoal(String goal) {
     setState(() {
+      // Leaving Maintain: its target was the current weight, filled in for
+      // the user; losing or gaining needs a target of their own.
+      if (_goal == 'maintain_weight' && goal != 'maintain_weight') _targetWeightController.clear();
       _goal = goal;
       _showGoalError = false;
       // Maintain weight: the target is simply the current weight.
@@ -520,6 +534,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
   }
 
   Future<void> _onCompleteSetup() async {
+    // Maintain: the target is always the weight given on the Stats step.
+    if (_goal == 'maintain_weight') _targetWeightController.text = _weightController.text.trim();
     final formValid = _goalFormKey.currentState!.validate();
     setState(() => _showGoalError = _goal == null);
     if (!formValid || _goal == null) return;
@@ -850,6 +866,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             )
           else
             Row(
+              // Tops level: an error under one box doesn't move the other.
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: AppTextField(
@@ -1043,6 +1061,15 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
               style: TextStyle(color: AppColors.error, fontSize: 12.5),
             ),
           ],
+          // Maintain: the target is the current weight, so nothing is asked.
+          if (_goal == 'maintain_weight') ...[
+            const SizedBox(height: 16),
+            Text(
+              'Your target is your current weight (${_weightController.text.trim()} ${_useImperialWeight ? 'lb' : 'kg'}).',
+              key: const Key('maintain-target-note'),
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
+            ),
+          ] else ...[
           const SizedBox(height: 24),
           Text(
             'TARGET WEIGHT (${_useImperialWeight ? 'LB' : 'KG'})',
@@ -1060,16 +1087,8 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             controller: _targetWeightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
-            // Maintaining: it is the current weight, nothing to type.
-            readOnly: _goal == 'maintain_weight',
             validator: _validateTargetWeight,
           ),
-          if (_goal == 'maintain_weight') ...[
-            const SizedBox(height: 6),
-            Text(
-              'Same as your current weight, since you want to maintain it.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryOf(context)),
-            ),
           ],
           const SizedBox(height: 20),
           AuthErrorBanner(message: _errorMessage),

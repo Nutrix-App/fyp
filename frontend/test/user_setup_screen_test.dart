@@ -603,26 +603,78 @@ void main() {
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
   });
 
-  testWidgets('Maintain Weight fills the target with the current weight', (tester) async {
+  testWidgets('Maintain Weight asks no target (it is the current weight); Lose/Gain ask for one', (tester) async {
     await pumpTallAndOpen(tester);
     await goToGoalStep(tester); // weight 70
 
     await tester.tap(find.text('Maintain Weight'));
     await tester.pump();
+    expect(find.byKey(const Key('target-weight-field')), findsNothing);
+    expect(find.text('Your target is your current weight (70 kg).'), findsOneWidget);
+
+    // Lose Weight: the field is back, empty (not the current weight).
+    await tester.tap(find.text('Lose Weight'));
+    await tester.pump();
+    expect(find.byKey(const Key('maintain-target-note')), findsNothing);
     final target = tester.widget<TextField>(
       find.descendant(of: find.byKey(const Key('target-weight-field')), matching: find.byType(TextField)),
     );
-    expect(target.controller!.text, '70');
-    expect(target.readOnly, isTrue);
-    expect(find.textContaining('Same as your current weight'), findsOneWidget);
+    expect(target.controller!.text, isEmpty);
+    expect(target.readOnly, isFalse);
+  });
 
-    // Another goal: the field can be typed in again.
+  testWidgets('a wrong inches value turns red without moving the feet box', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+    await tester.tap(find.text('FT/IN'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).at(0), '4');
+    await tester.enterText(find.byType(TextFormField).at(1), '12');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Under 12 inches'), findsOneWidget);
+    final feetTop = tester.getTopLeft(find.byType(TextField).at(0)).dy;
+    final inchesTop = tester.getTopLeft(find.byType(TextField).at(1)).dy;
+    expect(inchesTop, feetTop);
+  });
+
+  testWidgets('a missing weight shows red, and the red goes away as soon as it is typed', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToStatsStep(tester);
+    await tester.enterText(find.byType(TextFormField).at(0), '175');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+    expect(find.text('Weight is required'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(1), '70');
+    await tester.pump();
+    expect(find.text('Weight is required'), findsNothing);
+  });
+
+  testWidgets('the target must be below the current weight to lose, above it to gain', (tester) async {
+    await pumpTallAndOpen(tester);
+    await goToGoalStep(tester); // weight 70
+
     await tester.tap(find.text('Lose Weight'));
     await tester.pump();
-    expect(find.textContaining('Same as your current weight'), findsNothing);
-    await tester.enterText(find.byKey(const Key('target-weight-field')), '62');
+    await tester.enterText(find.byKey(const Key('target-weight-field')), '70');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+    expect(find.text('To lose weight, aim below your current weight (70 kg)'), findsOneWidget);
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+
+    await tester.tap(find.text('Gain Weight'));
     await tester.pump();
-    expect(find.text('62'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('target-weight-field')), '65');
+    await tester.tap(find.text('Complete Setup'));
+    await tester.pumpAndSettle();
+    expect(find.text('To gain weight, aim above your current weight (70 kg)'), findsOneWidget);
+
+    // Fixed while typing: the error goes away at once, without leaving the field.
+    await tester.enterText(find.byKey(const Key('target-weight-field')), '75');
+    await tester.pump();
+    expect(find.textContaining('aim above your current weight'), findsNothing);
   });
 
   group('an unfinished setup is kept', () {

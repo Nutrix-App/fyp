@@ -92,6 +92,47 @@ void main() {
     expect(find.text('Send OTP'), findsOneWidget);
   });
 
+  testWidgets('an email with no account: red error on this screen, no OTP step', (tester) async {
+    const notFound = "This email isn't registered with NutriX. Enter the email you signed up with.";
+    final auth = AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        final email = (jsonDecode(request.body) as Map)['email'];
+        if (email == 'jane@nutrix.com') return http.Response(jsonEncode({'message': 'We sent a code to your email.'}), 200);
+        return http.Response(jsonEncode({'message': notFound}), 404);
+      }),
+    );
+    await pumpTallAndOpen(tester, authService: auth);
+
+    await tester.enterText(find.byType(TextFormField).first, 'nobody@nutrix.com');
+    await tester.tap(find.text('Send OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text(notFound), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget); // still the email step
+    expect(find.byType(TextFormField), findsOneWidget);
+
+    // Typing another email clears the red at once.
+    await tester.enterText(find.byType(TextFormField).first, 'jane@nutrix.com');
+    await tester.pump();
+    expect(find.text(notFound), findsNothing);
+    await tester.tap(find.text('Send OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send OTP'), findsNothing); // moved on to the code step
+  });
+
+  testWidgets('no connection: a banner on the email step, not a moved screen', (tester) async {
+    final auth = AuthService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async => throw http.ClientException('offline')),
+    );
+    await pumpTallAndOpen(tester, authService: auth);
+    await tester.enterText(find.byType(TextFormField).first, 'jane@nutrix.com');
+    await tester.tap(find.text('Send OTP'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not connect'), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget);
+  });
+
   testWidgets('empty email shows validation error', (tester) async {
     await pumpTallAndOpen(tester);
 

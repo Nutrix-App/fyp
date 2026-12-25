@@ -69,12 +69,15 @@ const login = async (req, res) => {
 // @route POST /api/auth/forgot-password
 const forgotPassword = async (req, res) => {
   const { email } = req.body;
-  const genericResponse = { message: 'If that email is registered, an OTP has been sent' };
-
   const user = await User.findOne({ email });
   if (!user) {
-    // Don't reveal whether the email exists.
-    return res.status(200).json(genericResponse);
+    // The team's choice (2026-12-26): tell the user on this screen that the
+    // email isn't registered, instead of moving on to an OTP that never
+    // comes. This does show whether an email has an account; the route's
+    // rate limit (forgotPasswordLimiter) keeps checking many emails slow.
+    return res.status(404).json({
+      message: "This email isn't registered with NutriX. Enter the email you signed up with.",
+    });
   }
 
   const { otp, hashedOTP, expiresAt } = generateOTP();
@@ -88,7 +91,7 @@ const forgotPassword = async (req, res) => {
     html: `<p>Your NutriX password reset OTP is:</p><h2>${otp}</h2><p>This code expires in 10 minutes.</p>`,
   });
 
-  res.status(200).json(genericResponse);
+  res.status(200).json({ message: 'We sent a code to your email.' });
 };
 
 // @route POST /api/auth/reset-password

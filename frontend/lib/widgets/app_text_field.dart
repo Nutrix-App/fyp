@@ -5,7 +5,7 @@ import '../theme/app_colors.dart';
 
 /// Shared styled input: label above a filled, borderless rounded field.
 /// Reused across auth/setup screens so every form looks consistent.
-class AppTextField extends StatelessWidget {
+class AppTextField extends StatefulWidget {
   const AppTextField({
     super.key,
     this.label,
@@ -60,13 +60,30 @@ class AppTextField extends StatelessWidget {
   final AutovalidateMode autovalidateMode;
 
   @override
+  State<AppTextField> createState() => _AppTextFieldState();
+}
+
+class _AppTextFieldState extends State<AppTextField> {
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+
+  // A field already showing an error is checked again on every keystroke,
+  // so the red goes away as soon as the value is right (not only on blur).
+  void _changed(String value) {
+    final field = _fieldKey.currentState;
+    if (field != null && field.hasError) field.validate();
+    widget.onChanged?.call(value);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final label = widget.label;
+    final prefixIcon = widget.prefixIcon;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label != null) ...[
           Text(
-            label!,
+            label,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -76,27 +93,28 @@ class AppTextField extends StatelessWidget {
           const SizedBox(height: 8),
         ],
         TextFormField(
-          controller: controller,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          textInputAction: textInputAction,
-          validator: validator,
-          autovalidateMode: autovalidateMode,
-          onChanged: onChanged,
-          autofocus: autofocus,
-          readOnly: readOnly,
-          onTap: onTap,
+          key: _fieldKey,
+          controller: widget.controller,
+          obscureText: widget.obscureText,
+          keyboardType: widget.keyboardType,
+          inputFormatters: widget.inputFormatters,
+          textInputAction: widget.textInputAction,
+          validator: widget.validator,
+          autovalidateMode: widget.autovalidateMode,
+          onChanged: _changed,
+          autofocus: widget.autofocus,
+          readOnly: widget.readOnly,
+          onTap: widget.onTap,
           style: TextStyle(fontSize: 15, color: AppColors.textPrimaryOf(context)),
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: widget.hint,
             hintStyle: TextStyle(color: AppColors.textMutedOf(context), fontSize: 15),
             filled: true,
             fillColor: Theme.of(context).brightness == Brightness.dark
                 ? AppColors.darkCardElevated
                 : AppColors.surface,
             prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 19, color: AppColors.textMutedOf(context)),
-            suffixIcon: suffixIcon,
+            suffixIcon: widget.suffixIcon,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -104,7 +122,7 @@ class AppTextField extends StatelessWidget {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: bordered ? BorderSide(color: AppColors.borderOf(context)) : BorderSide.none,
+              borderSide: widget.bordered ? BorderSide(color: AppColors.borderOf(context)) : BorderSide.none,
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),

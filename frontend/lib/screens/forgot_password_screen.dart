@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/brand_motion.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/auth_error_banner.dart';
 import '../widgets/loading_button_child.dart';
 
 /// Figma's design shows a "Send Reset Link" flow, but the backend (Phase 1)
@@ -39,6 +40,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
 
+  // An email the server said isn't registered: shown in red under the field
+  // until a different email is typed.
+  String? _notFoundEmail;
+  String? _notFoundMessage;
+  // Any other failure sending the code (no connection, server error).
+  String? _sendError;
+
   late final AuthService _authService = widget.authService ?? AuthService();
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -56,6 +64,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   String? _validateEmail(String? value) {
     if (value == null || value.trim().isEmpty) return 'Email is required';
     if (!_emailRegex.hasMatch(value.trim())) return 'Enter a valid email address';
+    if (_notFoundEmail != null && value.trim() == _notFoundEmail) return _notFoundMessage;
     return null;
   }
 
@@ -78,17 +87,26 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _onSendOtpPressed() async {
+    setState(() => _sendError = null);
     if (!_emailFormKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
+    final email = _emailController.text.trim();
     try {
-      final message = await _authService.forgotPassword(email: _emailController.text.trim());
+      final message = await _authService.forgotPassword(email: email);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       setState(() => _step = _Step.reset);
     } on AuthException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (e.statusCode == 404) {
+        // Not registered: shown in red under the email, on this screen.
+        _notFoundEmail = email;
+        _notFoundMessage = e.message;
+        _emailFormKey.currentState!.validate();
+      } else {
+        setState(() => _sendError = e.message);
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -224,6 +242,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             suffixIcon: Icon(Icons.mail_outline_rounded, color: AppColors.textMutedOf(context), size: 20),
           ),
           const SizedBox(height: 24),
+          AuthErrorBanner(message: _sendError),
           ElevatedButton(
             onPressed: _isLoading ? null : _onSendOtpPressed,
             child: LoadingButtonChild(

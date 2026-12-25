@@ -5754,6 +5754,24 @@ haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
 - Tests: backend **472 pass** (naye 9 routes + 2 unit). Live (Atlas, throwaway account, bina Gemini, 0.3-0.6 s):
   upar ke chaaron misaal theek, account delete.
 
+## Phone Ki Theme, Setup Fields, Target Weight, Forgot Password (2026-12-26)
+
+**Ho gaya.** User ki testing ke 4 masle:
+- **Theme default = phone ki:** `UserProfile.darkTheme` ab `bool?` (null = phone jaisa, `ThemeMode.system`). Profile
+  switch tab tak phone ki halat dikhata hai; user ek dafa chun le to woh yaad (key `nutrix_dark_theme_v2`; purani key
+  `nutrix_dark_theme` hata di jati hai, taake sab phone se shuru hon). Sign-out/delete pe theme nahi badalti.
+- **Setup Stats:** ft/in boxes `crossAxisAlignment.start` (ek ke neeche error aaye to doosra nahi hilta); inches ka
+  error "Under 12 inches". `AppTextField` (poori app): jis field pe error ho woh har keystroke pe dobara check hoti hai,
+  is liye sahi value likhte hi laal hat jata hai (pehle sirf field chhodne pe).
+- **Target weight:** Maintain pe field nahi dikhti, sirf note "Your target is your current weight (70 kg)." (target =
+  current weight). Maintain se Lose/Gain pe target khaali ho jata hai. Lose pe target current se kam, Gain pe zyada hona
+  chahiye ("To lose weight, aim below your current weight (70 kg)").
+- **Forgot Password:** ghair-registered email pe backend **404** "This email isn't registered with NutriX. Enter the
+  email you signed up with." (user ka faisla; is se pata chalta hai ke email ka account hai ya nahi, rate limit
+  `forgotPasswordLimiter` laga hai). App yeh error email ke neeche laal dikhati hai, agli screen pe nahi jati; doosri
+  email likhte hi hat jata hai. Baaki errors (connection) email step pe banner. Kamyabi pe "We sent a code to your email."
+- Tests: Flutter 947, backend 474 (`tests/forgotPassword.routes.test.js`, `test/theme_choice_test.dart`).
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

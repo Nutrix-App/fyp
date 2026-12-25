@@ -68,7 +68,12 @@ class NutriXApp extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
-            themeMode: profileProvider.profile.darkTheme ? ThemeMode.dark : ThemeMode.light,
+            // Follows the phone (light or dark) until the user picks one in Profile.
+            themeMode: switch (profileProvider.profile.darkTheme) {
+              null => ThemeMode.system,
+              true => ThemeMode.dark,
+              false => ThemeMode.light,
+            },
             navigatorKey: appNavigatorKey,
             navigatorObservers: [routeObserver, chatOverlayCloser],
             // The persistent floating NutriBot chat bubble lives above the

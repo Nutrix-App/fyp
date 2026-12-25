@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -5,7 +7,10 @@ import '../models/user_profile.dart';
 import '../services/user_service.dart';
 import '../utils/units.dart';
 
-const String _kDarkThemePrefsKey = 'nutrix_dark_theme';
+// v2 (2026-12-26): the app now follows the phone's theme until the user
+// picks one, so an older saved choice (the old key) is not used.
+const String _kDarkThemePrefsKey = 'nutrix_dark_theme_v2';
+const String _kOldDarkThemePrefsKey = 'nutrix_dark_theme';
 
 /// Holds the Profile & Settings data. Seeded with dummy values for now —
 /// Phase 4 replaces the source with real API calls (GET/PUT /api/users/me
@@ -50,6 +55,7 @@ class ProfileProvider extends ChangeNotifier {
   Future<void> loadPersistedTheme() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      unawaited(prefs.remove(_kOldDarkThemePrefsKey));
       final stored = prefs.getBool(_kDarkThemePrefsKey);
       if (stored != null && stored != _profile.darkTheme) {
         _profile = _profile.copyWith(darkTheme: stored);
@@ -57,7 +63,7 @@ class ProfileProvider extends ChangeNotifier {
       }
     } catch (_) {
       // shared_preferences unavailable (e.g. some test environments) —
-      // fall back silently to the in-memory default (light).
+      // fall back silently to the in-memory default (the phone's theme).
     }
   }
 
@@ -152,7 +158,8 @@ class ProfileProvider extends ChangeNotifier {
   /// stale (deleted) account's data can't linger in memory if the same
   /// app instance goes on to sign up/log in as someone else.
   void reset() {
-    _profile = UserProfile.dummy();
+    // The theme belongs to the phone, not the account: it stays.
+    _profile = UserProfile.dummy().copyWith(darkTheme: _profile.darkTheme);
     _photoBytes = null;
     _photoFetched = false;
     notifyListeners();

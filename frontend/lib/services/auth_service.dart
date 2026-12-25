@@ -100,7 +100,7 @@ class AuthService {
   /// forgotPassword.
   Future<String> forgotPassword({required String email}) async {
     final json = await _post('/api/auth/forgot-password', {'email': email});
-    return json['message'] as String? ?? 'If that email is registered, an OTP has been sent';
+    return json['message'] as String? ?? 'We sent a code to your email.';
   }
 
   Future<String> resetPassword({

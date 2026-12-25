@@ -16,7 +16,7 @@ class UserProfile {
     this.customCalorieGoalKcal,
     this.heightUnit = HeightUnit.cm,
     this.weightUnit = WeightUnit.kg,
-    required this.darkTheme,
+    this.darkTheme,
   });
 
   final String name;
@@ -44,7 +44,8 @@ class UserProfile {
   final HeightUnit heightUnit;
   final WeightUnit weightUnit;
 
-  final bool darkTheme;
+  /// The user's own theme choice; null = follow the phone (light or dark).
+  final bool? darkTheme;
 
   UserProfile copyWith({
     String? name,
@@ -101,7 +102,6 @@ class UserProfile {
       goal: 'maintain_weight',
       useCustomCalorieGoal: false,
       customCalorieGoalKcal: null,
-      darkTheme: false,
     );
   }
 }

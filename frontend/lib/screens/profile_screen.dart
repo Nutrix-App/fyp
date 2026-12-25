@@ -553,7 +553,8 @@ class ProfileScreen extends StatelessWidget {
                       trailing: Builder(
                         builder: (switchContext) => SquashSwitch(
                           key: const Key('theme-switch'),
-                          value: profile.darkTheme,
+                          // Not chosen yet: shows what the phone uses.
+                          value: profile.darkTheme ?? Theme.of(context).brightness == Brightness.dark,
                           onChanged: (value) => switchThemeWithInk(
                             switchContext,
                             from: globalCenterOf(switchContext),
