@@ -429,7 +429,7 @@ const classifyConfirmResponse = (message) => {
 /// chatController instead of the normal classify/gather/generate pipeline
 /// whenever the conversation has a `pendingConfirmation`. Never calls
 /// Gemini (see section comment).
-const CHANGE_WORDS = /\b(lekin|magar|but|instead|bajaye|change|badal)\b/i;
+const CHANGE_WORDS = /\b(lekin|magar|but|instead|bajaye|bajae|jagah|jaga|replace|change|badal|balke|balki)\b/i;
 const asksForChange = (message, pending) => {
   const text = String(message || '').toLowerCase();
   if (/\d/.test(text) || CHANGE_WORDS.test(text)) return true;
@@ -460,9 +460,35 @@ const confirmChoices = (kind, lang) => {
 const mealChoices = (pending) =>
   confirmChoices(pending.mealType ? 'meal' : 'mealType', pending.language);
 
+// "Haan aur ek chai bhi": more food, not just a yes.
+const MORE_WORDS = /\b(aur|bhi|and|also|plus|saath|sath|with)\b/i;
+
 const handleMealConfirmation = async ({ user, pending, message }) => {
   const decision = classifyConfirmResponse(message);
   const lang = detectReplyLanguage(message, pending.language || 'roman');
+
+  // "paratha ki jagah puri", "simple paratha, dal paratha nahi": one food on
+  // offer is swapped in code, the others and the amounts stay. If the
+  // message also says to add it, it is saved; else the new offer is shown.
+  const swap = await mealLogChat.swapInOffer(pending, message);
+  if (swap && swap.failed) return { change: true };
+  if (swap) {
+    const next = swap.pending;
+    if (next.mealType && tellsToAdd(message)) {
+      await mealLogChat.saveMeal(user._id, next);
+      return { reply: mealLogChat.savedMessage(next, lang), clearPending: true, mealsLogged: true };
+    }
+    return { reply: mealLogChat.listMeal(next, lang), clearPending: false, pending: next };
+  }
+  // A food that isn't on offer ("haan aur ek chai bhi"): read it as a new
+  // request (the classifier sees the offer in the chat), never as a plain
+  // yes or no.
+  if (
+    (decision === 'unclear' || MORE_WORDS.test(String(message || ''))) &&
+    (await mealLogChat.newFoodNamed(pending, message))
+  ) {
+    return { change: true };
+  }
 
   // Waiting for the meal: naming one (a button, or typed) saves it, since
   // the foods and calories were already shown with the question.
@@ -556,7 +582,7 @@ Return ONLY JSON, no prose, matching:
   "reply": string|null  // ONLY when intent is "app_help", or "general-chitchat" with needsMealData false: your full reply to the user, written by the REPLY RULES below. null for every other intent
   "updateValue": number|string|null  // only for profile_update, already normalized to the app's canonical unit — weight/targetWeight in kg, height in cm, age as whole years, activityLevel as one of ["sedentary","light","moderate","active"], goal as one of ["lose_weight","maintain_weight","gain_weight"]
 }
-Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70). The user asking which exercise/workout to do (today or next) => "workout_today". The user asking to add/log food they ate => "log_meal". If they are answering your question about a missing amount, it is still "log_meal": include every item from the recent turns with the amounts now known.`;
+Guidance: greetings/thanks/small-talk => "general-chitchat". "how did today go", "this week" => "progress-summary". "how many times did I eat X", "my highest calorie meal" => "history-query". "weekends vs weekdays", "am I improving" => "pattern-insight". "calories in X" => "lookup". "X or Y, which is better" => "comparison". "healthier version of X" => "swap". "what can I eat in N calories" => "budget-suggestion". Questions about how the NutriX APP ITSELF works (photo scanning, portion question, manual logging, Insights, History, what a feature does) => "app_help". The user asking to change their OWN profile stat (weight/height/age/target weight/activity level/goal) => "profile_update", with updateField + updateValue set (convert units yourself — e.g. "1.75m" -> height 175, "154 lbs" -> weight ~70). The user asking which exercise/workout to do (today or next) => "workout_today". The user asking to add/log food they ate => "log_meal". If they are answering your question about a missing amount, it is still "log_meal": include every item from the recent turns with the amounts now known. If they correct a food you offered ("paratha ki jagah puri", "simple paratha, dal paratha nahi", "puri instead of paratha"), it is still "log_meal": return the whole corrected list, keep the other foods and their amounts, and use the user's own words for the new food ("simple paratha", "puri").`;
 
 // Set after REPLY_SYSTEM below: the classifier also writes the reply for
 // chit-chat and app questions, so those need one Gemini call, not two.
@@ -572,7 +598,7 @@ const APP_FEATURES_KNOWLEDGE = `NUTRIX APP FEATURES (reference knowledge — use
 - Home Dashboard: today's calories vs goal (a ring + remaining/over indicator), carbs/protein/fats progress bars, per-meal-type cards (Breakfast/Lunch/Dinner/Snack), a Weekly Consistency strip (7-day heat-map of how many days were within the calorie goal + a day streak), and a preview of Nutrition Insights.
 - History: a weekly calorie chart against the goal, a Nutrient Insight card (flags a macro that's been consistently low), and a Recent Logs list per meal (dish, date, calories, whether it was within range or over the limit).
 - Nutrition Insights: rule-based (no AI) suggestion cards computed from real logged meals vs. the user's goals — e.g. calories over/under, protein too low, sparse logging. Shown as a Home-dashboard section and a full standalone list.
-- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes; if the user didn't say which meal, it asks, with a button for Breakfast, Lunch, Dinner and Snack; if the user corrects it and says to add it, e.g. "nahi, snack mein add kar do", it saves straight away; breads are counted, e.g. "2 roti" or "1 bari naan", and if the user says only "roti" it asks which one — gandum, makki, missi, soya or paushtik — with a button for each; drinks are counted by cup or glass, e.g. "1 glass lassi", "2 cup chai" or "250 ml juice"; plain "chai" means doodh wali chai, "doodh" plain milk and "paani" water, and for "juice", "lassi", "coffee", "cold drink" or "shake" it asks which one with a button for each), explain app features, and (with the user's explicit confirmation) update their profile stats. The chat has a mic button: the user can speak (English or Urdu, the EN/UR switch) and the words appear in the message box to send. Tapping another screen in the bottom bar closes the chat.
+- NutriBot (this chatbot): a floating chat bubble available from any main screen, backed by Google Gemini with real access to the user's own logged meals (never guesses/invents data) — can summarize progress, answer "how many times did I eat X", look up and compare foods from the same 2,488-food list Manual Log uses (per 100 g), add a meal when asked (e.g. "add 2 gulab jamun to lunch" or "200 grams daal for dinner" — it shows the food, grams and calories and saves only after the user says yes; if the user didn't say which meal, it asks, with a button for Breakfast, Lunch, Dinner and Snack; if the user corrects it and says to add it, e.g. "nahi, snack mein add kar do", it saves straight away; the user can also swap one food on offer, e.g. "paratha ki jagah puri" or "simple paratha, dal paratha nahi", and the other foods stay; plain "paratha" means a plain paratha and "puri" a plain poori; breads are counted, e.g. "2 roti" or "1 bari naan", and if the user says only "roti" it asks which one — gandum, makki, missi, soya or paushtik — with a button for each; drinks are counted by cup or glass, e.g. "1 glass lassi", "2 cup chai" or "250 ml juice"; plain "chai" means doodh wali chai, "doodh" plain milk and "paani" water, and for "juice", "lassi", "coffee", "cold drink" or "shake" it asks which one with a button for each), explain app features, and (with the user's explicit confirmation) update their profile stats. The chat has a mic button: the user can speak (English or Urdu, the EN/UR switch) and the words appear in the message box to send. Tapping another screen in the bottom bar closes the chat.
 - Exercise tab (no equipment): one 30-day plan (Light/Moderate/Heavy, suggested from activity level, BMI and age; the user can change it). "Today's Workout" at the top has Start; each exercise has instructions, common mistakes and muscles worked, each has a short animated demonstration in a male or female figure, side or front view (made by the NutriX team, CC BY 4.0, credited under Help & Support -> Credits), and can be swapped for a similar one; a guided timer runs the workout, with music and a recorded coach (male or female voice, matching the figure the user picked for the exercise animations) who speaks in time with each set: "let's go" at the start, cheering and "halfway there" in the middle, a 5-4-3-2-1 countdown, and "and rest, great job" at the end. The music button on the timer turns the music and coach off. After a plan workout the user says Too easy / Just right / Too hard and the next days get more or fewer exercises. A streak, workout history (minutes and estimated calories) and the 30-day progress are shown; finished workouts are saved on the account. "Exercise Library" lists all exercises by body part and goal for practice. A daily Workout reminder can be turned on in Reminders (Notifications has its own switch for it). NutriBot can tell the user which exercises are on today's plan.
 - Profile: a profile photo (camera badge: take, choose or remove it; saved on the account), a Birthday row (date of birth — Setup asks for it instead of a typed age, and the age then updates by itself every year; on the birthday Home shows a birthday card and the phone gets a birthday wish notification at 9 AM), personal stats (age/height/weight/activity level/goal), BMI, calorie-goal (auto-calculated or a custom override, set in Edit Stats and saved on the account), Units (height in cm or feet/inches, weight in kg or lb — first picked in Setup, changeable later; the report uses them too), theme, Export Report (a PDF of the user's profile, BMI, goals and every meal with calories/macros for the last 7 days, 30 days or 12 months — saved straight into the phone's files (Android: Downloads; iPhone: Files > On My iPhone > NutriX; web: the browser's Downloads) or emailed to the account's email; if the meal history is shorter than the period, the report is still made from the meals there are and says so at the top), meal reminders (saved on the account; each one turned on rings as a daily phone notification at its time — new accounts get breakfast/lunch/snack/dinner reminders, all off), Notifications (a master switch plus Meal reminders, Workout reminders and Birthday wish switches, saved on the account; turning one off only pauses — each reminder keeps its own on/off and time and comes back when switched on again), Help & Support (common questions, Report a problem and Contact us forms that send the message to the NutriX team at nutrixapp.fyp@gmail.com — the reply comes to the account's email — plus the app version), account settings.`;
 

@@ -5732,6 +5732,28 @@ hain (ODbL). `ManualLogScreen.initialFood` rakha (tests use karte hain). CAMERA 
 profile photo). FatSecret ki key `backend/.env` mein pari hai, app use nahi karti. Upar wala "Barcode Calories —
 Faisla Baaki" section ab sirf history hai.
 
+## NutriBot — Paratha / Puri + Offer Mein Khana Badalna (2026-12-26)
+
+**Ho gaya, abhi commit nahi hua.** User ki testing: "omelette ke saath ek paratha" Dal Paratha ban jata tha,
+"simple paratha, dal paratha nahi" phir bhi Dal Paratha, "paratha ki jagah puri add kar do" pe "kuch add nahi kiya",
+"puri" Bhel Puri. Wajah: search mein barabar rank pe chhota naam jeetta tha, aur offer ke baad har jawab sirf
+haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
+- `utils/whichFood.js`: sirf "paratha" (sada/simple/plain/normal ke saath bhi, Urdu script bhi) = **Plain
+  parantha/paratha**, "puri/poori" = **Poori** (366 kcal, Halwa Puri ki puri jaisi). Qism batayi ho (dal/aloo
+  paratha, bhel/halwa puri) to pehle jaisa search.
+- `data/breadPieces.json`: **Poori** ab puri group mein (USDA 18/36/54 g), pieces se ginti; Manual Log mein bhi.
+  Baaki bhari hui pooriyan (aloo, besan...) grams pe hi hain (un ka piece wazan nahi mila).
+- `mealLogChat.swapInOffer` (Gemini ke baghair): offer ke baad "X ki jagah Y", "Y instead of X", "replace X
+  with Y", "X ko Y se badal do", "Y, X nahi" / "X nahi, Y", ya sirf "sada paratha" (offer mein ek hi paratha ho)
+  -> sirf woh khana badalta hai, baaki khane aur miqdar wahi (2 paratha -> 2 puri; naya number ho to woh).
+  Message mein add/kar do/haan ho aur meal pata ho to seedha save, warna naya offer (meal na ho to meal ke
+  buttons). Samajh na aaye -> naya request (Gemini). Controller naya offer `pendingMeal` mein rakhta hai.
+- "haan aur 2 gulab jamun bhi" (ya koi jawab jo offer se bahar ka khana naam le): naya request, dono save;
+  pehle sirf paratha save hota tha. CHANGE_WORDS mein jagah/bajae/replace/balke.
+- Fast path ab "X ke saath Y" / "X with Y" ko do khane parhta hai. Classifier ko correction ki guidance.
+- Tests: backend **472 pass** (naye 9 routes + 2 unit). Live (Atlas, throwaway account, bina Gemini, 0.3-0.6 s):
+  upar ke chaaron misaal theek, account delete.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

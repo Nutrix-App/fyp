@@ -242,7 +242,8 @@ const parseMealMessage = (message) => {
   const body = text.replace(VERB_TAIL, ' ').replace(MEAL_PHRASE, ' ').replace(/\s+/g, ' ').trim();
 
   const parts = body
-    .split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b|\bor\b)\s*/)
+    // "omelette ke saath ek paratha" is two foods, like "aur".
+    .split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b|\bor\b|\bwith\b|(?:\b(?:ke|ki|ky|kay)\s+)?\b(?:saath|sath)\b)\s*/)
     .map((p) => p.trim())
     .filter(Boolean);
   if (!parts.length || parts.length > 6) return null;

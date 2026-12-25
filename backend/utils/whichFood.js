@@ -13,6 +13,15 @@ const DEFAULT_WORDS = [
   ['coke', /^(coke|coca cola|coca-cola|cocacola|کوک)$/i],
 ];
 
+// A plain paratha / puri ("paratha", "sada paratha", "simple puri"): the
+// plain one, not the first match in the list (that was "Dal paratha" and
+// "Bhel puri"). A kind they name ("aloo paratha") is searched as usual.
+const PLAIN_WORD = '(?:(?:sada|saada|sadah|simple|plain|normal|سادہ|سادا)\\s+)?';
+const BREAD_DEFAULTS = [
+  ['Plain parantha/paratha', new RegExp(`^${PLAIN_WORD}(?:paratha|parathas|parathay|parathe|parantha|paranthas|pratha|prantha|پراٹھا|پراٹھے)$`, 'i')],
+  ['Poori', new RegExp(`^${PLAIN_WORD}(?:puri|puris|poori|pooris|puriyan|pooriyan|پوری|پوریاں)$`, 'i')],
+];
+
 const WHICH_WORDS = [
   ['juice', /^(juices?|jus|joos|fresh juice|fruit juice|جوس)$/i],
   ['lassi', /^(lassi|lasi|لسی)$/i],
@@ -57,6 +66,8 @@ const clean = (name) => String(name || '').trim().replace(/\s+/g, ' ');
 const defaultFor = (name) => {
   const hit = DEFAULT_WORDS.find(([, re]) => re.test(clean(name)));
   if (hit) return generic.defaults[hit[0]];
+  const breadHit = BREAD_DEFAULTS.find(([, re]) => re.test(clean(name)));
+  if (breadHit) return breadHit[0];
   if (/roti|روٹی/i.test(name)) {
     const roti = bread.pickRoti(name);
     if (roti) return roti.dishName;

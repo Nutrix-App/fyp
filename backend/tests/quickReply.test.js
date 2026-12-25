@@ -219,3 +219,15 @@ test('the today reply says how far over the goal it is', () => {
       "(protein 80 g, carbs 250 g, fats 70 g). That's about 300 kcal over your 1,800 kcal goal."
   );
 });
+
+test('"X ke saath Y" and "X with Y" are two foods', () => {
+  expect(quickIntent('ek omelette ke saath 2 puri add karo')).toEqual({
+    kind: 'meal',
+    items: [
+      { name: 'omelette', quantity: 1, unit: null },
+      { name: 'puri', quantity: 2, unit: null },
+    ],
+    mealType: null,
+  });
+  expect(quickIntent('add 1 omelette with 1 paratha for breakfast').items.map((i) => i.name)).toEqual(['omelette', 'paratha']);
+});

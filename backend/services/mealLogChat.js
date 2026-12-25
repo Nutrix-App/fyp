@@ -446,7 +446,172 @@ const chooseRoti = (choice, dishName) =>
     prepared: true,
   });
 
+// --- Changing one food in an offer -----------------------------------------
+// "paratha ki jagah puri add kar do", "simple paratha, dal paratha nahi",
+// "puri instead of paratha": the food on offer is swapped in code (no Gemini),
+// keeping the other foods and the amount. See swapInOffer.
+
+// Spellings that mean the same food, so "puri" finds the offered "Poori".
+const sameSpelling = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[()/,-]/g, ' ')
+    .replace(/poori/g, 'puri')
+    .replace(/\b(parantha|prantha|pratha|parathe|parathay)\b/g, 'paratha')
+    .replace(/\b(omlet|omelet|omelete|amlet|omlette)\b/g, 'omelette')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Words around the food in a correction, not part of its name.
+const SWAP_FILLER = new Set(
+  (
+    'add kar karo kardo kr kro do dein den dena karna karni karein hai hain ha tha thi the chahiye chahye chaiye ' +
+    'bhai yaar yar please plz pls mujhe mera meri mere maine main ne bas sirf just only wala wali wale it to my me ' +
+    'mein aur bhi haan han yes ok okay theek thik sahi ab isay ise usay use log save lagao laga rakh rakho likh likho ' +
+    'nahi nahin no not na lekin magar but balke balki instead of the a an please put make want i need is was ' +
+    'breakfast nashta lunch dinner raat snack snacks khana'
+  ).split(' ')
+);
+// Plain-food words: "simple paratha" still shares "paratha" with "dal paratha".
+const PLAIN_WORDS = new Set(['simple', 'sada', 'saada', 'plain', 'normal']);
+const NEGATIVE = /\b(nahi|nahin|not|no|na)\b/;
+
+const romanNumber = (word) => {
+  if (/^\d+(\.\d+)?$/.test(word)) return Number(word);
+  const hit = NUMBER_WORDS.find(([, words]) => words.some((w) => new RegExp(`^${w}$`, 'i').test(word)));
+  return hit ? hit[0] : null;
+};
+
+/// "2 puri add kar do" -> { name: 'puri', quantity: 2 }; null with no food words.
+const foodPhrase = (text) => {
+  const words = sameSpelling(text).split(' ').filter(Boolean);
+  let quantity = null;
+  const kept = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
+    // A number before the food ("do" counts only when a word follows it).
+    const value = w === 'do' && i + 1 < words.length && !SWAP_FILLER.has(words[i + 1]) ? 2 : romanNumber(w);
+    if (value !== null && w !== 'a' && w !== 'an' && quantity === null && !kept.length) {
+      quantity = value;
+      continue;
+    }
+    if (!SWAP_FILLER.has(w) && !/^\d/.test(w)) kept.push(w);
+  }
+  if (!kept.length) return null;
+  return { name: kept.join(' '), quantity };
+};
+
+const itemText = (item) => sameSpelling(`${item.label} ${item.dishName}`);
+const coreWords = (name) => singular(name).split(' ').filter((w) => !PLAIN_WORDS.has(w));
+
+/// The offered item [name] points at ("dal paratha" -> Dal Paratha), else -1.
+const offeredIndex = (items, name) => {
+  const words = coreWords(name);
+  if (!words.length) return -1;
+  return items.findIndex((item) => {
+    const text = ` ${singular(itemText(item))} `;
+    return words.every((w) => text.includes(` ${w} `) || text.includes(` ${w}`));
+  });
+};
+
+/// What a reply asks to change: { from, to } (from may be null), else null.
+const swapWords = (message) => {
+  const text = sameSpelling(message);
+  let m = text.match(/^(.+?)\s+(?:ki|ke|ka|kay)\s+(?:jagah|jaga|jgah|jageh|bajaye|bajae|bajay|bajaey|bjaye)\s+(.+)$/);
+  if (m) return { from: m[1], to: m[2] };
+  m = text.match(/^(?:replace|change)\s+(.+?)\s+(?:with|to)\s+(.+)$/);
+  if (m) return { from: m[1], to: m[2] };
+  m = text.match(/^(.+?)\s+instead\s+of\s+(.+)$/);
+  if (m) return { from: m[2], to: m[1] };
+  m = text.match(/^(.+?)\s+(?:ko)\s+(.+?)\s+(?:se|say)\s+(?:badal|badlo|badla|change|replace)/);
+  if (m) return { from: m[1], to: m[2] };
+  // "simple paratha, dal paratha nahi" / "dal paratha nahi, simple paratha":
+  // the part before "nahi" is the food to drop, the rest the one to use.
+  if (!NEGATIVE.test(text)) return null;
+  const froms = [];
+  const tos = [];
+  for (const clause of String(message || '').split(/[,.;!?\n،۔]+/)) {
+    const c = sameSpelling(clause);
+    const neg = c.match(/^(.*?)\b(?:nahi|nahin|not|no|na)\b(.*)$/);
+    if (neg) {
+      if (foodPhrase(neg[1])) froms.push(neg[1]);
+      if (foodPhrase(neg[2])) tos.push(neg[2]);
+    } else if (foodPhrase(c)) {
+      tos.push(c);
+    }
+  }
+  if (!tos.length) return null;
+  return { from: froms.length ? froms[froms.length - 1] : null, to: tos[tos.length - 1] };
+};
+
+/// A reply that swaps one offered food for another. null when the reply
+/// isn't that; { failed: true } when it is, but the food or amount isn't
+/// clear (the caller reads it as a new request); else { pending } (the
+/// offer with the food swapped, and the meal if one was named).
+const swapInOffer = async (pending, message) => {
+  const words = swapWords(message);
+  if (!words) return null;
+  const to = foodPhrase(words.to);
+  if (!to) return null;
+  const items = pending.items || [];
+  let index;
+  if (words.from) {
+    const from = foodPhrase(words.from);
+    index = from ? offeredIndex(items, from.name) : -1;
+  } else {
+    // No food named to drop: the offered one of the same kind
+    // ("sada paratha" for "Dal Paratha").
+    const kin = coreWords(to.name);
+    const hits = items
+      .map((item, i) => ({ i, text: ` ${singular(itemText(item))} ` }))
+      .filter(({ text }) => kin.some((w) => text.includes(` ${w} `)));
+    index = hits.length === 1 ? hits[0].i : -1;
+  }
+  if (index < 0) return { failed: true };
+  const old = items[index];
+  const found = await findFood(to.name);
+  if (!found) return { failed: true };
+  // The same food again ("paratha theek hai") is not a change.
+  if (found.dishName === old.dishName && to.quantity === null) return null;
+
+  // The amount: the one said now, else the old one (2 paratha -> 2 puri).
+  const tries = [];
+  const size = sizeSaid(words.to) || old.size || null;
+  if (to.quantity !== null) tries.push({ quantity: to.quantity, unit: null, size });
+  if (old.ml) tries.push({ quantity: old.ml, unit: 'ml', size: null });
+  if (old.unit) tries.push({ quantity: old.amount, unit: old.unit, size });
+  if (old.amount) tries.push({ quantity: old.amount, unit: null, size });
+  if (!old.unit && !old.ml) tries.push({ quantity: old.grams, unit: 'g', size: null });
+  for (const t of tries) {
+    // eslint-disable-next-line no-await-in-loop
+    const result = await resolveItem({ dishName: found.dishName, ...t });
+    if (result.item) {
+      const named = mealTypesSaid(message);
+      return {
+        pending: {
+          ...pending,
+          mealType: named.length === 1 ? named[0] : pending.mealType,
+          items: items.map((item, i) => (i === index ? result.item : item)),
+        },
+      };
+    }
+  }
+  return { failed: true };
+};
+
+/// The food a reply names that isn't on offer yet ("haan aur ek chai bhi"),
+/// else null.
+const newFoodNamed = async (pending, message) => {
+  const phrase = foodPhrase(String(message || '').replace(/[,.;!?\n،۔]+/g, ' '));
+  if (!phrase) return null;
+  const found = await findFood(phrase.name);
+  if (!found) return null;
+  return (pending.items || []).some((item) => item.dishName === found.dishName) ? null : found;
+};
+
 module.exports = {
+  swapInOffer,
+  newFoodNamed,
   proposeMeal,
   chooseRoti,
   whichRotiQuestion,

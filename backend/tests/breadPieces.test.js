@@ -44,3 +44,11 @@ test('a size is used only when one is said', () => {
   expect(sizeSaid('1 chhoti naan')).toBe('small');
   expect(sizeSaid('2 roti')).toBeNull();
 });
+
+test('plain paratha and puri: "paratha" / "puri" mean the plain ones, and Poori is counted like a puri', () => {
+  const { defaultFor } = require('../utils/whichFood');
+  for (const n of ['paratha', 'parathe', 'sada paratha', 'Simple Paratha', 'پراٹھا']) expect(defaultFor(n)).toBe('Plain parantha/paratha');
+  for (const n of ['puri', 'poori', 'puris', 'plain puri', 'پوری']) expect(defaultFor(n)).toBe('Poori');
+  for (const n of ['dal paratha', 'aloo paratha', 'bhel puri', 'halwa puri']) expect(defaultFor(n)).toBeNull();
+  expect(piecesFor({ dishName: 'Poori' })).toMatchObject({ group: 'puri', small: 18, medium: 36, large: 54 });
+});

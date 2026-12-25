@@ -467,3 +467,108 @@ describe('drinks: by cup or glass (250 ml), small / medium / large, or ml', () =
     expect(await MealLog.countDocuments()).toBe(0);
   });
 });
+
+describe('paratha and puri: the plain one, and changing a food on offer', () => {
+  beforeEach(async () =>
+    ManualFood.create([
+      food('Plain parantha/paratha', 'Plain Paratha', { calories: 298.3 }),
+      food('Dal parantha/paratha', 'Dal Paratha', { calories: 250 }),
+      food('Poori', 'Poori', { calories: 366 }),
+      food('Bhel puri', 'Bhel Puri'),
+      food('Plain omelette/omlet', 'Omelette', { nutrixKey: 'omelette' }),
+    ])
+  );
+
+  const logged = async () => (await MealLog.find().sort({ dishName: 1 }).lean()).map((l) => l.dishName);
+
+  test('"omelette ke saath ek paratha" offers the plain paratha, read without Gemini', async () => {
+    const res = await say('breakfast mein ek omelette ke saath ek paratha add kar do');
+    expect(res.body.reply).toContain('Omelette');
+    expect(res.body.reply).toContain('Plain Paratha (79 g)');
+    expect(res.body.reply).not.toContain('Dal Paratha');
+    expect(geminiClient.generateJson).not.toHaveBeenCalled();
+  });
+
+  test('"2 puri" is 2 plain poori (36 g each), not bhel puri', async () => {
+    const res = await say('breakfast mein 2 puri add karo');
+    expect(res.body.reply).toContain('Poori (72 g)');
+    expect(res.body.reply).not.toContain('Bhel');
+  });
+
+  test('"simple paratha, dal paratha nahi" swaps it and keeps the omelette, then "haan" saves', async () => {
+    const offer = await say('breakfast mein ek omelette aur ek dal paratha add karo');
+    expect(offer.body.reply).toContain('Dal Paratha');
+    const fixed = await say('simple paratha, dal paratha nahi', offer.body.conversationId);
+    expect(fixed.body.reply).toMatch(/^Breakfast mein yeh add kar doon\?/);
+    expect(fixed.body.reply).toContain('Plain Paratha (79 g)');
+    expect(fixed.body.reply).toContain('Omelette');
+    expect(fixed.body.reply).not.toContain('Dal Paratha');
+    expect(fixed.body.confirm).toEqual({ yes: 'Haan, add karo', no: 'Nahi' });
+    expect(await MealLog.countDocuments()).toBe(0);
+
+    await say('haan', offer.body.conversationId);
+    expect(await logged()).toEqual(['Plain omelette/omlet', 'Plain parantha/paratha']);
+    expect(geminiClient.generateJson).not.toHaveBeenCalled();
+  });
+
+  test('the user\'s own words: "paratha add karna hai, simple paratha, dal paratha nahi" saves the plain one', async () => {
+    const offer = await say('breakfast mein ek omelette aur ek dal paratha add karo');
+    const done = await say('bhai paratha add karna hai, simple paratha, dal paratha nahi', offer.body.conversationId);
+    expect(done.body.mealsLogged).toBe(true);
+    expect(done.body.reply).toMatch(/^Ho gaya! /);
+    expect(await logged()).toEqual(['Plain omelette/omlet', 'Plain parantha/paratha']);
+  });
+
+  test('"paratha ki jagah puri add kar do" saves omelette + 1 poori, not "kuch add nahi kiya"', async () => {
+    const offer = await say('breakfast mein ek omelette aur ek paratha add karo');
+    const done = await say('paratha ki jagah puri add kar do', offer.body.conversationId);
+    expect(done.body.reply).not.toContain('kuch add nahi kiya');
+    expect(done.body.mealsLogged).toBe(true);
+    expect(await logged()).toEqual(['Plain omelette/omlet', 'Poori']);
+    const poori = await MealLog.findOne({ dishName: 'Poori' }).lean();
+    expect(poori).toMatchObject({ estimatedGrams: 36, confirmedPortion: { unit: 'piece', amount: 1 } });
+  });
+
+  test('"paratha ki jagah 2 puri" (no add word) shows the new offer first', async () => {
+    const offer = await say('breakfast mein ek omelette aur ek paratha add karo');
+    const fixed = await say('nahi, paratha ki jagah 2 puri', offer.body.conversationId);
+    expect(fixed.body.reply).toContain('Poori (72 g)');
+    expect(fixed.body.reply).not.toContain('Paratha');
+    expect(await MealLog.countDocuments()).toBe(0);
+  });
+
+  test('a swap with no meal named yet still asks which meal', async () => {
+    const offer = await say('ek omelette aur ek paratha add karo');
+    expect(offer.body.confirm.options).toBeDefined();
+    const fixed = await say('paratha ki jagah puri', offer.body.conversationId);
+    expect(fixed.body.reply).toMatch(/^Yeh kis meal mein add karoon\?/);
+    expect(fixed.body.reply).toContain('Poori');
+    const done = await say('Breakfast', offer.body.conversationId);
+    expect(done.body.mealsLogged).toBe(true);
+    expect(await logged()).toEqual(['Plain omelette/omlet', 'Poori']);
+  });
+
+  test('"puri instead of paratha" works in English too', async () => {
+    const offer = await say('add 1 omelette and 1 paratha to breakfast');
+    const fixed = await say('puri instead of paratha', offer.body.conversationId);
+    expect(fixed.body.reply).toContain('Poori');
+    expect(fixed.body.reply).not.toContain('Paratha');
+  });
+
+  test('"haan aur 2 gulab jamun bhi" adds the gulab jamun too, not just the paratha', async () => {
+    const offer = await say('breakfast mein ek paratha add karo');
+    understands(
+      [
+        { name: 'paratha', quantity: 1, unit: null },
+        { name: 'gulab jamun', quantity: 2, unit: null },
+      ],
+      'breakfast'
+    );
+    const next = await say('haan aur 2 gulab jamun bhi', offer.body.conversationId);
+    expect(next.body.reply).toContain('Gulab Jamun');
+    expect(next.body.reply).toContain('Plain Paratha');
+    // "haan" said yes, so both are saved at once.
+    expect(next.body.mealsLogged).toBe(true);
+    expect(await MealLog.countDocuments()).toBe(2);
+  });
+});

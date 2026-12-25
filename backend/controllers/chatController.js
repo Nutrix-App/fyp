@@ -112,14 +112,16 @@ const postChat = async (req, res) => {
     const reply = plainReply(outcome.reply);
     convo.messages.push({ sender: 'user', text: message });
     convo.messages.push({ sender: 'bot', text: reply });
-    convo.pendingMeal = outcome.clearPending ? null : pending;
+    // A swapped food ("paratha ki jagah puri") comes back as a new offer.
+    const offer = outcome.pending || pending;
+    convo.pendingMeal = outcome.clearPending ? null : offer;
     convo.markModified('pendingMeal');
     await convo.save();
     return res.status(200).json({
       reply,
       conversationId: convo._id,
       mealsLogged: Boolean(outcome.mealsLogged),
-      confirm: outcome.clearPending ? null : mealChoices(pending),
+      confirm: outcome.clearPending ? null : mealChoices(offer),
     });
     }
     // A changed request: the old offer is gone, carry on as a new message.
