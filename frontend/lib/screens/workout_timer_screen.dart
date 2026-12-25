@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../data/exercise_data.dart';
 import '../data/exercise_motion.dart';
 import '../providers/workout_session_provider.dart';
+import '../services/keep_screen_on.dart';
 import '../services/workout_audio.dart';
 import '../theme/app_colors.dart';
 import '../utils/monthly_plan.dart';
@@ -107,6 +108,8 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
   @override
   void initState() {
     super.initState();
+    // A workout runs for minutes with no tapping: keep the screen on.
+    keepScreenOn(true);
     _session.addListener(_onSessionChanged);
     // The coach speaks on the timer's own seconds: each line is played when
     // the session says so, so it always matches the countdown on screen.
@@ -120,6 +123,7 @@ class _WorkoutTimerScreenState extends State<WorkoutTimerScreen> {
 
   @override
   void dispose() {
+    keepScreenOn(false);
     _timer?.cancel();
     _session.onCue = null;
     _music.stop();

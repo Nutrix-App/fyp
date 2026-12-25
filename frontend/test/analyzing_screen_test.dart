@@ -9,6 +9,7 @@ import 'package:nutrix/screens/log_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
 
+import 'support/fake_scan_camera.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_token_storage.dart';
 
@@ -404,7 +405,7 @@ void main() {
     final navKey = GlobalKey<NavigatorState>();
 
     Future<void> pumpFromCamera(WidgetTester tester, MealService mealService) async {
-      await tester.pumpWidget(MaterialApp(navigatorKey: navKey, home: const LogScreen()));
+      await tester.pumpWidget(MaterialApp(navigatorKey: navKey, home: LogScreen(camera: FakeScanCamera())));
       await tester.pumpAndSettle();
       navKey.currentState!.push(
         MaterialPageRoute(
@@ -432,7 +433,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Back on LogScreen — scan-frame UI, capture button, NOT a picker dialog.
-      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(find.text('Scan Food'), findsOneWidget);
       expect(find.text('Center the dish inside the frame'), findsOneWidget);
       // The Analyzing route is gone from the stack.
       expect(find.byType(AnalyzingScreen), findsNothing);
@@ -446,7 +447,7 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(find.text('Scan Food'), findsOneWidget);
       expect(find.byType(AnalyzingScreen), findsNothing);
     });
   });

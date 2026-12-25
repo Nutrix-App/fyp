@@ -31,8 +31,9 @@ class BarcodeService {
 
   final http.Client _client;
 
-  // v2: entries are ManualFood-shaped (v1 held the old dummy-food shape).
-  static const _cacheKeyPrefix = 'barcode_cache_v2_';
+  // v3: v2 could hold 0-kcal entries for products whose calories Open Food
+  // Facts doesn't list; those are never cached now, so start fresh.
+  static const _cacheKeyPrefix = 'barcode_cache_v3_';
 
   /// Returns the matched [ManualFood], or `null` if the barcode isn't a
   /// known/food product (Open Food Facts `status == 0`, no product name,
@@ -82,7 +83,7 @@ class BarcodeService {
 
     final food = _scanned(
       name: name,
-      calories: numberOr0(nutrientsMap['energy-kcal_100g']),
+      calories: caloriesPer100g(nutrientsMap) ?? 0,
       carbs: numberOr0(nutrientsMap['carbohydrates_100g']),
       protein: numberOr0(nutrientsMap['proteins_100g']),
       fats: numberOr0(nutrientsMap['fat_100g']),
@@ -128,6 +129,24 @@ class BarcodeService {
     } catch (_) {
       // Caching is a nice-to-have — a write failure shouldn't surface.
     }
+  }
+
+  /// kcal per 100 g from Open Food Facts' nutriments, or null when the
+  /// product lists no energy at all. Some products give it only in kJ
+  /// (1 kcal = 4.184 kJ).
+  static double? caloriesPer100g(Map<String, dynamic> nutriments) {
+    double? number(String key) {
+      final v = nutriments[key];
+      if (v is num) return v.toDouble();
+      if (v is String) return double.tryParse(v);
+      return null;
+    }
+
+    final kcal = number('energy-kcal_100g');
+    if (kcal != null) return kcal;
+    final kj = number('energy-kj_100g') ?? number('energy_100g');
+    if (kj != null) return double.parse((kj / 4.184).toStringAsFixed(1));
+    return null;
   }
 
   static ManualFood _scanned({

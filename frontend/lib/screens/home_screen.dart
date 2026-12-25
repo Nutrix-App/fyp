@@ -11,6 +11,7 @@ import '../providers/insights_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/reminders_provider.dart';
 import '../services/auth_service.dart' show AuthException;
+import '../services/notification_actions.dart';
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
 import '../services/user_service.dart';
@@ -62,7 +63,27 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   void initState() {
     super.initState();
     mealsChanged.addListener(_loadDashboard);
+    pendingNotificationIntent.addListener(_onNotificationIntent);
     _loadDashboard();
+    // A notification tap that came before Home was on screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onNotificationIntent());
+  }
+
+  /// The workout reminder was tapped: open the Exercise tab (its "Start
+  /// workout" button also starts today's workout).
+  void _onNotificationIntent() {
+    final intent = pendingNotificationIntent.value;
+    if (intent == null || !mounted) return;
+    pendingNotificationIntent.value = null;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _push(
+      context,
+      ExerciseScreen(
+        mealService: _mealService,
+        tokenStorage: _tokenStorage,
+        autoStart: intent == NotificationIntent.startWorkout,
+      ),
+    );
   }
 
   @override
@@ -78,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   void dispose() {
     routeObserver.unsubscribe(this);
     mealsChanged.removeListener(_loadDashboard);
+    pendingNotificationIntent.removeListener(_onNotificationIntent);
     super.dispose();
   }
 

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,6 +33,7 @@ void main() {
     UserService? userService,
     FakeTokenStorage? tokenStorage,
     ProfilePhotoPicker? photoPicker,
+    ProfilePhotoAdjuster? photoAdjuster,
     DateOfBirthPicker? dateOfBirthPicker,
     RemindersProvider? reminders,
   }) => MultiProvider(
@@ -47,6 +50,8 @@ void main() {
         userService: userService,
         tokenStorage: tokenStorage,
         photoPicker: photoPicker,
+        // Pass the photo straight through unless a test checks this step.
+        photoAdjuster: photoAdjuster ?? (_, bytes) async => bytes,
         dateOfBirthPicker: dateOfBirthPicker,
       ),
     ),
@@ -57,6 +62,7 @@ void main() {
     UserService? userService,
     FakeTokenStorage? tokenStorage,
     ProfilePhotoPicker? photoPicker,
+    ProfilePhotoAdjuster? photoAdjuster,
     DateOfBirthPicker? dateOfBirthPicker,
     RemindersProvider? reminders,
   }) async {
@@ -69,6 +75,7 @@ void main() {
         userService: userService,
         tokenStorage: tokenStorage,
         photoPicker: photoPicker,
+        photoAdjuster: photoAdjuster,
         dateOfBirthPicker: dateOfBirthPicker,
         reminders: reminders,
       ),
@@ -335,6 +342,71 @@ void main() {
       expect(photos.lastUploadContentType, startsWith('multipart/form-data'));
       expect(String.fromCharCodes(photos.bytes!), contains(String.fromCharCodes(picked)));
       expect(profileOf(tester).photoBytes, picked);
+    });
+
+    testWidgets('the picked photo goes through "Adjust photo", and the framed one is saved', (tester) async {
+      final photos = FakePhotoStore();
+      final framed = Uint8List.fromList([...tinyPng]);
+      Uint8List? adjusted;
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        photoPicker: (_) async => picked,
+        photoAdjuster: (_, bytes) async {
+          adjusted = bytes;
+          return framed;
+        },
+      );
+
+      await choose(tester, 'Choose from Gallery');
+
+      expect(adjusted, picked);
+      expect(photos.uploads, 1);
+      expect(identical(profileOf(tester).photoBytes, framed), isTrue);
+    });
+
+    testWidgets('cancelling "Adjust photo" saves nothing', (tester) async {
+      final photos = FakePhotoStore();
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        photoPicker: (_) async => picked,
+        photoAdjuster: (_, __) async => null,
+      );
+
+      await choose(tester, 'Take Photo');
+
+      expect(photos.uploads, 0);
+      expect(profileOf(tester).photoBytes, isNull);
+    });
+
+    testWidgets('"Adjust Photo" shows only with a photo, and re-frames the current one', (tester) async {
+      final photos = FakePhotoStore();
+      Uint8List? adjusted;
+      await pumpTall(
+        tester,
+        userService: fakeUserService(photos: photos),
+        tokenStorage: FakeTokenStorage()..savedToken = 't',
+        photoAdjuster: (_, bytes) async {
+          adjusted = bytes;
+          return bytes;
+        },
+      );
+
+      await tester.tap(find.byKey(const Key('profile-photo-badge')));
+      await tester.pumpAndSettle();
+      expect(find.text('Adjust Photo'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      profileOf(tester).setProfilePhoto(picked);
+      await tester.pump();
+      await choose(tester, 'Adjust Photo');
+
+      expect(adjusted, picked);
+      expect(photos.uploads, 1);
     });
 
     testWidgets('upload fails: the old avatar stays and a message is shown', (tester) async {

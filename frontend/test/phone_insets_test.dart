@@ -98,6 +98,37 @@ void main() {
     expect(input.bottom, greaterThan(_size.height - _bottom - 76 - 24 - 80));
   });
 
+  testWidgets('NutriBot chat: the message box stays above the keyboard', (tester) async {
+    usePhone(tester);
+    const keyboard = 300.0;
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard * 3);
+    final chat = ChatProvider(
+      service: fakeChatService(),
+      tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ChatProvider>.value(
+        value: chat,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              resizeToAvoidBottomInset: false,
+              body: Center(
+                child: TextButton(onPressed: () => showChatSheet(context), child: const Text('Open chat')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open chat'));
+    await tester.pumpAndSettle();
+
+    final input = tester.getRect(find.byType(TextField));
+    expect(input.bottom, lessThanOrEqualTo(_size.height - keyboard));
+    expect(tester.getRect(find.byKey(const Key('chatSheetTitle'))).top, greaterThan(_top));
+  });
+
   testWidgets('Confirm & Log: back button below the notch, last button above the gesture bar', (tester) async {
     usePhone(tester);
     await tester.pumpWidget(

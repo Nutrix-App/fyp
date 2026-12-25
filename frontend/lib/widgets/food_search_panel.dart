@@ -13,7 +13,7 @@ import '../theme/app_text_styles.dart';
 import 'expanding_search_field.dart';
 
 /// Manual Log's food picker (2,488 foods, English or Roman Urdu names), used
-/// by Manual Log and by Confirm & Log's "+ Add More Food -> Log Manually".
+/// by Manual Log and by Confirm & Log's "Add More Food -> Log Manually".
 ///
 /// With an empty search box it shows the browse view: Recent foods, a grid of
 /// categories ("Browse by category") and a "Photo dishes" card. Tapping a

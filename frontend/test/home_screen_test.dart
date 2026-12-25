@@ -13,10 +13,12 @@ import 'package:nutrix/providers/reminders_provider.dart';
 import 'package:nutrix/providers/history_provider.dart';
 import 'package:nutrix/providers/insights_provider.dart';
 import 'package:nutrix/providers/profile_provider.dart';
+import 'package:nutrix/screens/exercise_screen.dart';
 import 'package:nutrix/screens/home_screen.dart';
 import 'package:nutrix/screens/log_screen.dart';
 import 'package:nutrix/screens/manual_log_screen.dart';
 import 'package:nutrix/services/meal_service.dart';
+import 'package:nutrix/services/notification_actions.dart';
 import 'package:nutrix/services/user_service.dart';
 import 'package:nutrix/utils/pkt_date.dart';
 import 'package:nutrix/widgets/initials_avatar.dart';
@@ -24,6 +26,7 @@ import 'package:nutrix/widgets/meal_card.dart';
 import 'package:nutrix/widgets/weekly_consistency_card.dart';
 
 import 'support/fake_insights_service.dart';
+import 'support/fake_scan_camera.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_reminder_service.dart';
 import 'support/fake_token_storage.dart';
@@ -60,6 +63,8 @@ String _todayLabel() {
 }
 
 void main() {
+  // The Scan Food screen opens a camera; use a fake one here.
+  setUp(() => createScanCamera = FakeScanCamera.new);
   // Default mock GET /api/users/me response: real name (so the wiring is
   // genuinely exercised), but null setup-stats — the calorie-goal-calc
   // guard then skips overwriting DashboardProvider.calorieGoal, leaving it
@@ -258,7 +263,7 @@ void main() {
       await tester.tap(find.text('Scan Food (Photo)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(find.text('Scan Food'), findsOneWidget);
       expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, isNull);
     });
 
@@ -282,7 +287,7 @@ void main() {
       await tester.tap(find.text('Scan Food (Photo)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Nutrition Scan'), findsOneWidget);
+      expect(find.text('Scan Food'), findsOneWidget);
       expect(tester.widget<LogScreen>(find.byType(LogScreen)).mealType, 'dinner');
     });
 
@@ -760,6 +765,38 @@ void main() {
 
       expect(callCount, 2);
       expect(find.text('Not logged yet'), findsNWidgets(3)); // Snack now logged
+    });
+  });
+
+  group('workout reminder taps', () {
+    tearDown(() => pendingNotificationIntent.value = null);
+
+    testWidgets('"Start workout" opens the Exercise tab and starts the workout', (tester) async {
+      await pumpTall(tester);
+      pendingNotificationIntent.value = NotificationIntent.startWorkout;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final screen = tester.widget<ExerciseScreen>(find.byType(ExerciseScreen));
+      expect(screen.autoStart, isTrue);
+      expect(pendingNotificationIntent.value, isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('tapping the reminder itself opens the Exercise tab without starting', (tester) async {
+      await pumpTall(tester);
+      pendingNotificationIntent.value = NotificationIntent.openExercise;
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ExerciseScreen>(find.byType(ExerciseScreen)).autoStart, isFalse);
+    });
+
+    testWidgets('a tap that came before Home was on screen is handled once Home shows', (tester) async {
+      pendingNotificationIntent.value = NotificationIntent.openExercise;
+      await pumpTall(tester);
+
+      expect(find.byType(ExerciseScreen), findsOneWidget);
+      expect(pendingNotificationIntent.value, isNull);
     });
   });
 }

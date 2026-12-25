@@ -242,4 +242,29 @@ void main() {
       expect(count(), (normal - 1).clamp(3, 8));
     });
   });
+
+  testWidgets('autoStart (the reminder\'s "Start workout") opens today\'s workout by itself', (tester) async {
+    tester.view.physicalSize = const Size(400, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ids = today().day.exercises.map((e) => e.id).toList();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HistoryProvider()),
+          ChangeNotifierProvider.value(value: profile),
+          ChangeNotifierProvider.value(value: exercises),
+          ChangeNotifierProvider(create: (_) => RemindersProvider()),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const ExerciseScreen(autoStart: true)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final timer = tester.widget<WorkoutTimerScreen>(find.byType(WorkoutTimerScreen));
+    expect(timer.queue.map((e) => e.id), ids);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -81,15 +81,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('the ink shape grows from the tap point and ends covering the whole screen', () {
-    const size = Size(390, 844);
-    const from = Offset(340, 500);
-    final start = inkPath(from, size, 0.2);
-    expect(start.contains(from), isTrue);
-    expect(start.contains(Offset.zero), isFalse);
-    final end = inkPath(from, size, 1);
-    for (final corner in const [Offset(1, 1), Offset(389, 1), Offset(1, 843), Offset(389, 843)]) {
-      expect(end.contains(corner), isTrue, reason: '$corner');
-    }
+  test('the theme change is a quick fade, not a long animation', () {
+    expect(ThemeInkHost.duration, lessThanOrEqualTo(const Duration(milliseconds: 400)));
   });
 }

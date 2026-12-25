@@ -8,6 +8,9 @@ import 'package:http/testing.dart';
 
 import 'package:nutrix/models/analysis_result.dart';
 import 'package:nutrix/screens/confirm_log_screen.dart';
+import 'package:nutrix/screens/log_screen.dart';
+import 'package:nutrix/services/barcode_service.dart';
+import 'package:nutrix/services/scan_camera.dart';
 import 'package:nutrix/services/meal_service.dart';
 import 'package:nutrix/theme/app_colors.dart';
 import 'package:nutrix/widgets/added_item_card.dart';
@@ -18,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_food_service.dart';
 import 'support/fake_meal_service.dart';
 import 'support/fake_portion_preferences.dart';
+import 'support/fake_scan_camera.dart';
 import 'support/fake_token_storage.dart';
 
 // Minimal valid 1x1 PNG so Image.memory can actually decode it in tests.
@@ -926,9 +930,9 @@ void main() {
     });
   });
 
-  group('"+ Add More Food" — additional items logged alongside the primary dish', () {
+  group('"Add More Food" — additional items logged alongside the primary dish', () {
     Future<void> tapAddMoreFood(WidgetTester tester) async {
-      await tester.tap(find.text('+ Add More Food'));
+      await tester.tap(find.text('Add More Food'));
       await tester.pumpAndSettle();
     }
 
@@ -941,6 +945,9 @@ void main() {
       expect(find.text('Add more food'), findsOneWidget);
       expect(find.text('Scan Food (Photo)'), findsOneWidget);
       expect(find.text('Log Manually'), findsOneWidget);
+      expect(find.text('Barcode Scan'), findsOneWidget);
+      // The button is just "Add More Food" with its icon, no extra "+".
+      expect(find.text('+ Add More Food'), findsNothing);
     });
 
     Finder sheetSearchField() =>
@@ -1196,6 +1203,117 @@ void main() {
 
       expect(find.text('Open'), findsOneWidget);
       expect(bodies.map((b) => b['dishName']), ['Biryani', 'Biryani', 'Samosa']);
+    });
+  });
+
+  group('Add More Food: Barcode Scan and the new Scan Food camera', () {
+    Future<void> pumpWith(
+      WidgetTester tester, {
+      MealService? mealService,
+      BarcodeService? barcodeService,
+      Future<String?> Function(BuildContext)? scanBarcode,
+      Future<Uint8List?> Function(BuildContext)? scanPhoto,
+    }) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfirmLogScreen(
+            mealService: mealService ?? fakeMealService(),
+            tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+            foodService: fakeFoodService(),
+            barcodeService: barcodeService,
+            scanBarcode: scanBarcode,
+            scanPhoto: scanPhoto,
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> choose(WidgetTester tester, String option) async {
+      await tester.tap(find.text('Add More Food'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+    }
+
+    BarcodeService offService(Map<String, dynamic> body) =>
+        BarcodeService(client: MockClient((_) async => http.Response(jsonEncode(body), 200)));
+
+    testWidgets('a scanned packet joins the meal as an editable item', (tester) async {
+      await pumpWith(
+        tester,
+        scanBarcode: (_) async => '4006381333931',
+        barcodeService: offService({
+          'status': 1,
+          'product': {
+            'product_name': 'Test Biscuits',
+            'nutriments': {'energy-kcal_100g': 480, 'proteins_100g': 7, 'carbohydrates_100g': 65, 'fat_100g': 20},
+          },
+        }),
+      );
+
+      await choose(tester, 'Barcode Scan');
+
+      expect(find.text('ADDITIONAL ITEMS'), findsOneWidget);
+      expect(find.byType(AddedItemCard), findsOneWidget);
+      expect(find.text('Test Biscuits'), findsWidgets);
+      expect(find.text('100 g · 480 kcal'), findsOneWidget);
+    });
+
+    testWidgets('a packet Open Food Facts doesn\'t know shows a message and adds nothing', (tester) async {
+      await pumpWith(
+        tester,
+        scanBarcode: (_) async => '5000112637922',
+        barcodeService: offService({'status': 0}),
+      );
+
+      await choose(tester, 'Barcode Scan');
+
+      expect(find.text('Product not found. Add it with Log Manually instead.'), findsOneWidget);
+      expect(find.byType(AddedItemCard), findsNothing);
+    });
+
+    testWidgets('closing the barcode scanner adds nothing', (tester) async {
+      await pumpWith(tester, scanBarcode: (_) async => null);
+
+      await choose(tester, 'Barcode Scan');
+
+      expect(find.text('ADDITIONAL ITEMS'), findsNothing);
+    });
+
+    testWidgets('Scan Food opens the new live-camera screen and analyzes its photo', (tester) async {
+      createScanCamera = FakeScanCamera.new;
+      addTearDown(() => createScanCamera = PluginScanCamera.new);
+      await pumpWith(tester, mealService: analyzeMealService());
+
+      await choose(tester, 'Scan Food (Photo)');
+
+      // The same Scan Food screen as the "+" button, set to hand the photo back.
+      final scan = tester.widget<LogScreen>(find.byType(LogScreen));
+      expect(scan.returnPhoto, isTrue);
+      expect(find.byKey(const Key('scan-preview')), findsOneWidget);
+      expect(find.byKey(const Key('scan-flash')), findsOneWidget);
+      expect(find.byKey(const Key('scan-gallery')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('scan-shutter')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LogScreen), findsNothing); // back on Confirm & Log
+      expect(find.text('ADDITIONAL ITEMS'), findsOneWidget);
+      expect(find.text('Aloo Mutter'), findsWidgets);
+    });
+
+    testWidgets('a photo handed back by Scan Food is analyzed and added', (tester) async {
+      await pumpWith(tester, mealService: analyzeMealService(), scanPhoto: (_) async => _fakeImageBytes);
+
+      await choose(tester, 'Scan Food (Photo)');
+
+      expect(find.text('ADDITIONAL ITEMS'), findsOneWidget);
+      expect(find.text('Aloo Mutter'), findsWidgets);
     });
   });
 }

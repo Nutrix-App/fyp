@@ -30,6 +30,19 @@ String coachClipAsset(MotionFigure figure, CoachCue cue) {
   return 'audio/coach/${coachVoiceFolder(figure)}/$name.mp3';
 }
 
+/// The music takes the phone's audio focus, so another app's music pauses
+/// when a workout starts.
+final AudioContext workoutMusicContext = AudioContextConfig(focus: AudioContextConfigFocus.gain).build();
+
+/// The coach's lines play over the music without asking for the audio focus.
+/// On Android a player that asks for focus makes our own music player stop
+/// for good, so with the default focus the music went quiet at the coach's
+/// first line and never came back (only the music inside the voice clips was
+/// left).
+final AudioContext coachVoiceContext = AudioContextConfig(
+  focus: AudioContextConfigFocus.mixWithOthers,
+).build();
+
 /// What plays during a workout: music, and the coach's lines on cue.
 abstract class WorkoutMusic {
   Future<void> start();
@@ -69,6 +82,7 @@ class RecordedWorkoutCoach implements WorkoutMusic {
     _stopped = false;
     try {
       final bed = _bed ??= AudioPlayer();
+      await bed.setAudioContext(workoutMusicContext);
       await bed.setReleaseMode(ReleaseMode.loop);
       await bed.play(AssetSource(workoutBedAsset), volume: musicVolume);
     } catch (_) {
@@ -80,6 +94,7 @@ class RecordedWorkoutCoach implements WorkoutMusic {
       try {
         final player = AudioPlayer();
         _voices[cue] = player;
+        await player.setAudioContext(coachVoiceContext);
         await player.setReleaseMode(ReleaseMode.stop);
         await player.setVolume(voiceVolume);
         _subs.add(player.onPlayerComplete.listen((_) => _voiceEnded(player)));

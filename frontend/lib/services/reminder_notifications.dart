@@ -5,6 +5,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/meal_reminder.dart';
+import 'notification_actions.dart';
 import '../utils/birthday.dart';
 
 /// Shows the daily meal reminders as phone notifications. An interface so
@@ -49,15 +50,20 @@ class LocalReminderNotifications implements ReminderNotifications {
   Future<void>? _init;
 
   static const _channelId = 'meal_reminders';
-  static const _details = NotificationDetails(
+  static NotificationDetails _mealDetails(String body) => NotificationDetails(
     android: AndroidNotificationDetails(
       _channelId,
       'Meal reminders',
       channelDescription: 'Daily reminders to log your meals',
       importance: Importance.high,
       priority: Priority.high,
+      icon: notificationSmallIcon,
+      color: notificationColor,
+      largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+      category: AndroidNotificationCategory.reminder,
+      styleInformation: BigTextStyleInformation(body),
     ),
-    iOS: DarwinNotificationDetails(),
+    iOS: const DarwinNotificationDetails(),
   );
   static const _birthdayDetails = NotificationDetails(
     android: AndroidNotificationDetails(
@@ -66,6 +72,9 @@ class LocalReminderNotifications implements ReminderNotifications {
       channelDescription: 'A wish from NutriX on your birthday',
       importance: Importance.high,
       priority: Priority.high,
+      icon: notificationSmallIcon,
+      color: notificationColor,
+      largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
     ),
     iOS: DarwinNotificationDetails(),
   );
@@ -85,16 +94,27 @@ class LocalReminderNotifications implements ReminderNotifications {
       tz.setLocalLocation(tz.getLocation('Asia/Karachi'));
     }
     await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings(notificationSmallIcon),
         // Permission is asked only when the user turns a reminder on.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
           requestSoundPermission: false,
+          notificationCategories: [workoutDarwinCategory],
         ),
       ),
+      onDidReceiveNotificationResponse: handleNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse: handleBackgroundNotificationResponse,
     );
+    // A tap on a notification (or its Start workout button) opened the app.
+    try {
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      final response = launch?.notificationResponse;
+      if ((launch?.didNotificationLaunchApp ?? false) && response != null) {
+        handleNotificationResponse(response);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -117,17 +137,18 @@ class LocalReminderNotifications implements ReminderNotifications {
     for (var id = 0; id < maxReminderNotifications; id++) {
       await _plugin.cancel(id: id);
     }
+    await _plugin.cancel(id: workoutSnoozeNotificationId);
     final enabled = reminders.where((r) => r.enabled).take(maxReminderNotifications).toList();
     for (var i = 0; i < enabled.length; i++) {
       final r = enabled[i];
+      final mealBody = 'Log your ${r.name.toLowerCase()} in NutriX to stay on track.';
       await _plugin.zonedSchedule(
         id: i,
-        title: r.isWorkout ? 'Time for your workout' : 'Time for ${r.name.toLowerCase()}',
-        body: r.isWorkout
-            ? "Open NutriX and do today's workout."
-            : 'Log your ${r.name.toLowerCase()} in NutriX to stay on track.',
+        title: r.isWorkout ? workoutReminderTitle : 'Time for ${r.name.toLowerCase()}',
+        body: r.isWorkout ? workoutReminderBody : mealBody,
         scheduledDate: _nextInstanceOf(r.hour, r.minute),
-        notificationDetails: _details,
+        notificationDetails: r.isWorkout ? workoutNotificationDetails() : _mealDetails(mealBody),
+        payload: r.isWorkout ? workoutPayload : null,
         // Inexact: no special "exact alarm" permission needed; Android may
         // deliver it a few minutes late to save battery.
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -164,6 +185,9 @@ class LocalReminderNotifications implements ReminderNotifications {
       channelDescription: 'A reminder when your NutriX profile is not finished',
       importance: Importance.high,
       priority: Priority.high,
+      icon: notificationSmallIcon,
+      color: notificationColor,
+      largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
     ),
     iOS: DarwinNotificationDetails(),
   );

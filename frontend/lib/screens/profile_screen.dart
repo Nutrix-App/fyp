@@ -15,6 +15,7 @@ import '../providers/history_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/reminders_provider.dart';
 import '../services/recent_foods.dart';
+import 'photo_adjust_screen.dart';
 import '../services/auth_service.dart' show AuthException;
 import '../services/meal_service.dart';
 import '../services/token_storage.dart';
@@ -56,6 +57,7 @@ class ProfileScreen extends StatelessWidget {
     this.tokenStorage,
     this.mealService,
     this.photoPicker,
+    this.photoAdjuster,
     this.dateOfBirthPicker,
   });
 
@@ -71,6 +73,10 @@ class ProfileScreen extends StatelessWidget {
   /// Picks a photo from the camera/gallery; tests pass a fake because
   /// image_picker needs a platform channel.
   final ProfilePhotoPicker? photoPicker;
+
+  /// "Adjust photo" step after picking — injectable because the real screen
+  /// needs the image codec, which widget tests only run inside runAsync.
+  final ProfilePhotoAdjuster? photoAdjuster;
 
   /// Date-of-birth picker for the Birthday row; tests pass a fake.
   final DateOfBirthPicker? dateOfBirthPicker;
@@ -97,6 +103,12 @@ class ProfileScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(Icons.crop_rounded),
+                title: const Text('Adjust Photo'),
+                onTap: () => Navigator.of(sheetContext).pop(_PhotoAction.adjust),
+              ),
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take Photo'),
@@ -120,7 +132,10 @@ class ProfileScreen extends StatelessWidget {
     if (choice == null || !context.mounted) return;
 
     Uint8List? bytes;
-    if (choice != _PhotoAction.remove) {
+    if (choice == _PhotoAction.adjust) {
+      bytes = context.read<ProfileProvider>().photoBytes;
+      if (bytes == null) return;
+    } else if (choice != _PhotoAction.remove) {
       try {
         bytes = await (photoPicker ?? pickResizedPhoto)(
           choice == _PhotoAction.camera ? ImageSource.camera : ImageSource.gallery,
@@ -130,6 +145,11 @@ class ProfileScreen extends StatelessWidget {
         return;
       }
       if (bytes == null || !context.mounted) return; // user cancelled
+    }
+    if (bytes != null) {
+      // Let the user choose which part shows in the circle (move + zoom).
+      bytes = await (photoAdjuster ?? adjustProfilePhoto)(context, bytes);
+      if (bytes == null || !context.mounted) return; // cancelled
     }
 
     showDialog<void>(
@@ -852,13 +872,16 @@ class _StatBox extends StatelessWidget {
   }
 }
 
-enum _PhotoAction { camera, gallery, remove }
+enum _PhotoAction { adjust, camera, gallery, remove }
 
 typedef ProfilePhotoPicker = Future<Uint8List?> Function(ImageSource source);
 
-/// Opens the camera/gallery and returns the photo shrunk to at most 512px
-/// (JPEG ~80%), small enough to save in MongoDB. Null if cancelled.
+typedef ProfilePhotoAdjuster = Future<Uint8List?> Function(BuildContext context, Uint8List bytes);
+
+/// Opens the camera/gallery and returns the photo shrunk to at most 1280px
+/// (JPEG ~85%) — big enough to zoom in on in "Adjust photo", which then
+/// saves a 512px square. Null if cancelled.
 Future<Uint8List?> pickResizedPhoto(ImageSource source) async {
-  final file = await ImagePicker().pickImage(source: source, maxWidth: 512, maxHeight: 512, imageQuality: 80);
+  final file = await ImagePicker().pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 85);
   return file?.readAsBytes();
 }

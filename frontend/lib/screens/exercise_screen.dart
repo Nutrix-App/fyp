@@ -11,6 +11,7 @@ import '../theme/app_text_styles.dart';
 import '../utils/monthly_plan.dart';
 import '../utils/today_workout.dart';
 import '../widgets/app_bottom_nav.dart';
+import '../widgets/brand_motion.dart';
 import '../widgets/exercise_save_feedback.dart';
 import '../widgets/initials_avatar.dart';
 import '../widgets/log_choice_sheet.dart';
@@ -29,7 +30,11 @@ import 'workout_timer_screen.dart';
 /// The Exercise tab: one thing to do — today's workout from the 30-day
 /// plan — then the progress, then the library for practice.
 class ExerciseScreen extends StatelessWidget {
-  const ExerciseScreen({super.key, this.mealService, this.tokenStorage});
+  const ExerciseScreen({super.key, this.mealService, this.tokenStorage, this.autoStart = false});
+
+  /// Start today's workout as soon as the saved progress has loaded (the
+  /// workout reminder's "Start workout" button).
+  final bool autoStart;
 
   /// Forwarded to History/Profile, same DI-chain reasoning as the other
   /// tab screens.
@@ -94,10 +99,12 @@ class ExerciseScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
           children: [
+            if (autoStart)
+              _AutoStart(ready: exercises.isReady && !exercises.isLoading, onStart: today.complete ? null : start),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Flexible(child: Text('Exercise', style: AppTextStyles.logo, overflow: TextOverflow.ellipsis)),
+                const Flexible(child: NutrixWordmark()),
                 const SizedBox(width: 8),
                 InkWell(
                   onTap: () => _push(
@@ -449,5 +456,35 @@ class _LoadErrorBanner extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Runs [onStart] once, after the first frame where [ready] is true. Null
+/// [onStart] (the month is finished): nothing to start.
+class _AutoStart extends StatefulWidget {
+  const _AutoStart({required this.ready, required this.onStart});
+
+  final bool ready;
+  final VoidCallback? onStart;
+
+  @override
+  State<_AutoStart> createState() => _AutoStartState();
+}
+
+class _AutoStartState extends State<_AutoStart> {
+  bool _done = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_done && widget.ready) {
+      _done = true;
+      final start = widget.onStart;
+      if (start != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) start();
+        });
+      }
+    }
+    return const SizedBox.shrink();
   }
 }

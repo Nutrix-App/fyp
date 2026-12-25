@@ -54,7 +54,7 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
 | Weight Estimation | **"Photo suggests, user confirms"** — whole-image mask coverage vs dish ke apne cut-offs → small/medium/large → dish ke portion-sawal ka suggested jawab (pieces / katori-ya-plate / chamach), user Confirm & Log pe ek tap mein confirm karta hai. Plate-ellipse ab portion decide nahi karta (sirf report ke liye `plate_detected`/`food_ratio`). |
 | Auth | JWT + bcrypt |
 | Image hosting | Cloudinary (TBD — confirm in Phase 1) |
-| Camera/Image Capture | `image_picker` package — single-shot capture/gallery-pick, cross-platform incl. web. NOT the `camera` package (no live preview needed, see rejected-approaches note) |
+| Camera/Image Capture | **`camera` package (2026-12-25 se)** — Scan Food screen pe live preview, asli torch, flip; Gallery ke liye `image_picker`. (Pehle `camera` jaan-boojh kar nahi tha; user ne live camera + gallery wala design approve kiya, dekho "Scan Food — Live Camera + Gallery".) |
 | Exercise-timer coach | `audioplayers` — music loop + recorded coach clips (male/female) timer ke second pe, dekho "Workout Coach — Timer Ke Saath Sync". (`flutter_tts` 2026-12-24 ko hata diya.) |
 
 ## Explicitly REJECTED Approaches (Don't Suggest These Again)
@@ -67,6 +67,8 @@ Dekho "Rule-Based Nutrition Insights" + "Insights: Home-Section + Standalone Rou
   `analyzing_screen.dart` (simulated 2.5s delay) → `confirm_log_screen.dart` (captured photo asli hoti hai,
   analysis data abhi bhi dummy). Camera access `image_picker` package se hai (single-shot capture/pick,
   `camera` package ka live-preview jaanbojh kar avoid kiya — hamari pipeline ko uski zaroorat nahi).
+  **UPDATE (2026-12-25):** ab Scan Food pe `camera` package ka live preview hai (sirf preview, koi live AI
+  overlay nahi — yeh rejection ab bhi qaim hai). Dekho "Scan Food — Live Camera + Gallery".
 - ❌ Plate-ellipse area-ratio se portion — plate detector 97% photos pe "plate found" bolta hai (close-ups
   bhi, jahan plate dikhti hi nahi), isliye ellipse portion ke liye trust nahi (2026-12-12).
 - ❌ "Rule B" (weak mask + low confidence → reject) — har tested value (0.05/0.07/0.10) pe real dish
@@ -221,7 +223,7 @@ Total Nutrients Estimated: XXX kcal [edit]
 
 ## Open Items (Still Need Deciding)
 
-- [ ] **Phase 5 — Real Food Database → apply Swedish Food Agency portion
+- [x] **Phase 5 — Real Food Database → apply Swedish Food Agency portion
       formula.** `ml_service/config/reference_data.py` ki portion-tiers ab
       formalized hain — `medium` = authoritative standard serving, `small =
       round(medium * 0.5)`, `large = round(medium * 1.5)` (Swedish Food
@@ -238,7 +240,9 @@ Total Nutrients Estimated: XXX kcal [edit]
       ke liye wahi CSV portion sawal — 0.6/1.6 tiers ab kahin nahi. Dekho
       "Manual Log — Real Food List" section.
       **UPDATE (2026-12-13):** NutriBot bhi isi list pe hai — teeno ab ek hi data.
-- [ ] Macros (protein/carbs/fat) reference values — abhi sirf calories/100g researched hai, yeh Phase 2 mein add karni hain
+- [x] Macros (protein/carbs/fat) reference values — **ho gaya (2026-12-12)**: 46 photo dishes ki carbs/protein/fat
+      `NutriX_Dish_Data_Final.csv` se (har dish ka source), Manual Log ki 2,488 foods xlsx se. 3 dishes proxy
+      values pe hain (aloo keema, chicken white karahi, mutanjan) — report mein disclose.
 - [x] Image hosting — **DECISION (2026-12-14): Cloudinary nahi**, profile photo MongoDB mein (`ProfilePhoto` collection)
 - [x] Profile & Settings screens abhi bhi zyadatar Provider-backed dummy
       data pe hain, lekin Theme toggle ab **functional hai** (2026-08-22,
@@ -257,10 +261,10 @@ Total Nutrients Estimated: XXX kcal [edit]
       hai). Pehle "coming soon" visual-only tha, ab nahi. Dono screens same
       cm/inch aur kg/lb conversion constants use karte hain, alag-alag UI pattern ke
       sath (Setup Stats: always-visible text fields; Edit Stats: tap-to-edit dialog).
-- [ ] Figma ke Profile-related screens mein email inconsistent tha (`Profile & Settings.png`
+- [x] Figma ke Profile-related screens mein email inconsistent tha (`Profile & Settings.png`
       mein "scheeza.wellness@email.com", `Account and Secuirity.png`/`Change Email.png` mein
       "alex.design@example.com") — dummy data mein pehla wala consistently use kiya hai
-      sab jagah.
+      sab jagah. **Ab bematlab (2026-12-25):** Profile ab account ki asli email backend se dikhata hai.
 - [x] User Setup progress bar (`setup_progress_header.dart`) — **DECISION CHANGE, v2**
       (2026-08-19). Do iterations hui: pehle step-number-based tha (Step 1/2/3 of 3 =
       33/67/100%, "yeh normal hai" confirm kiya gaya tha ek pichle pass mein). Phir
@@ -4026,8 +4030,8 @@ Backend **201/201 pass**.
       in-scope `other` false-positive ~14% (4/28). Retrain-set mein aur
       pulao negatives + in-scope variety chahiye. Gulab jamun ki real
       test-image bhi repo mein nahi hai.
-- [ ] **Macros reference values** — `reference_data.py` mein macros ka
-      research/source-verification baaki (purana Open Item).
+- [x] **Macros reference values** — ho gaya (2026-12-12): `reference_data.py` CSV se banta hai, har
+      dish ke macros + source; 3 proxy dishes (aloo keema, chicken white karahi, mutanjan) report mein.
 - [~] **Google Sign-In on Chrome/web** — 2026-12-14 se web pe Google ka apna
       button (ID token deta hai), code + tests ho gaye; Chrome mein asli login
       user ne check karna hai (Cloud Console origin `http://localhost:8080`).
@@ -4090,7 +4094,7 @@ Backend **201/201 pass**.
       rate-limit ke liye) — Flutter isi Node-proxied path se photo bhejta
       hai ab, dekho "Node → ml_service Proxy" section above. Purana direct
       Flutter→ml_service path (`AnalyzeService`) dormant hai.
-- [~] Frontend-backend integration — Signup/Login/Google-Sign-In/Forgot-
+- [x] Frontend-backend integration (**poora, 2026-12-25:** reminders, profile photo, exercise progress bhi ab backend pe; 2FA/biometrics hata diye) — Signup/Login/Google-Sign-In/Forgot-
       Password/Reset-Password/User-Setup/Home-Dashboard-load/Session-
       Persistence(Splash-routing)/Sign-Out/Account-Deletion/Meal-Logging
       (POST-GET-PATCH-DELETE /api/meals + Home Dashboard consumption
@@ -5287,6 +5291,9 @@ khane ki doodles (bachon jaisi), dot-grid + rings (khaali), patte + "Biryani" ch
 
 ## Dark Mode Ink Transition (2026-12-24)
 
+> **UPDATE (2026-12-25):** user ko lehrata daira artificial aur dheema laga. Ab sirf **300 ms ka
+> cross-fade** (purani screen ki tasveer easeOut se fade), koi daira/blur nahi (`_FadePainter`).
+
 **Ho gaya, abhi commit nahi hua.** Profile ka Theme switch (`Key('theme-switch')`) ab
 `switchThemeWithInk()` (`lib/widgets/theme_ink_transition.dart`) se: `ThemeInkHost` (MaterialApp builder
 mein sab se bahar, `themeInkHostKey`) screen ki tasveer leta hai (`RepaintBoundary.toImage`), theme badalta
@@ -5402,7 +5409,10 @@ repo root, ~33s, music + coach ki awaz) aur kaha pehle wali music/awaz hata do.
   music band, "great job" poora bajta hai. Music button sab band karta hai (cues bhi). Ready ka pehla "three" pehli dafa
   clips load hone se pehle aata hai to chhoot sakta hai.
 - Tests: `workout_audio_test.dart` (schedules, poora beginner workout second-by-second, Done Set/Skip Rest, clips
-  maujood, screen cue/finish). Offline mix se check: "let's go" 3 s, set end 28 s pe "and rest".
+  maujood, screen cue/finish).
+- **Android fix (2026-12-25):** phone pe music sirf coach ke bolne pe chalta tha — har audioplayers player audio
+  focus (GAIN) maangta hai, coach clip ne focus liya to music player ko LOSS mila aur woh pause ho gaya. Ab music
+  `workoutMusicContext` (focus gain) aur coach clips `coachVoiceContext` (mixWithOthers = focus none). Offline mix se check: "let's go" 3 s, set end 28 s pe "and rest".
 
 ## NutriBot — Meal Ka Sawal (4 Buttons) + Lambi Voice Message (2026-12-25)
 
@@ -5589,6 +5599,107 @@ Sirf `lib/widgets/chat_sheet.dart` (history view) badla, backend nahi.
 - Phone pe 2 column; chaudi window pe ~200px tiles ke hisaab se 2-6 column.
 - `ExerciseListTile` abhi bhi swap sheet mein use hota hai (nahi chheda).
 - Tests: naya `test/exercise_library_screen_test.dart` (7, 320/390/1200px light+dark). Flutter **910 pass**.
+
+## NutriBot Chat — Keyboard Ke Upar (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** Keyboard khulne pe chat ka typing box keyboard ke neeche chhup jata tha
+(overlay sirf bottom nav ki jagah chhodta tha). Ab `_ChatOverlay` keyboard khula ho to `viewInsets.bottom`
+chhodta hai (warna nav + safe area), card ke andar `removeViewInsets`. Test: `phone_insets_test.dart`
+"message box stays above the keyboard".
+
+## Scan Food — Live Camera + Gallery (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User: camera sirf beech wala button dabane pe khulta tha aur flash ka button
+kuch nahi karta tha (sirf icon badalta tha). Design canvas (https://claude.ai/artifact/DhFdpz32ZyEN5KSdMfM1ce)
+approve hua.
+- `camera` 0.12 package. `lib/services/scan_camera.dart`: `ScanCamera` interface + `PluginScanCamera` (back camera
+  pehle, `ResolutionPreset.high`, audio nahi, flash `off` jab tak torch na lagaya jaye, preview `FittedBox.cover`)
+  aur `ScanCameraProblem` (permissionDenied / noCamera / failed).
+- `log_screen.dart` rewrite, title ab **"Scan Food"**: screen khulte hi live preview + hara scan frame (scan line 24
+  chakkar, reduce motion pe ruki), upar X + Flash (asli torch, peela button, "Flash on" toast; flash na ho to
+  "Flash isn't available on this camera."), neeche Gallery (`image_picker` gallery) / shutter / Flip. Analyzing ya
+  gallery khulne pe camera band (torch bhi), wapis aane ("Retry") pe dobara chalu; app background mein jaye to band.
+  Ijazat na ho / camera na ho: card + "Try again" + "Gallery". Gallery button pe aakhri photo ki tasveer nahi (us
+  ke liye photos parhne ki alag ijazat chahiye), icon hai.
+- Tests: `log_screen_test.dart` (11, `support/fake_scan_camera.dart`); jo tests doosri screens se yahan pohnchte
+  hain woh `createScanCamera = FakeScanCamera.new` lagate hain (asli plugin test ki fake ghari mein jawab nahi deta).
+- Asli phone pe abhi check karna hai.
+
+## App Icon — Team Ka Logo (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** Launcher icon pehle Flutter ka default tha. User ne root ka `logo.jpeg` (332x268,
+N-patta + plate + kanta + "NutriX") diya. Phone ke chhote icon mein text parha nahi jata, is liye icon sirf nishaan
+hai, safed background pe: `assets/icon/app_icon.png` (1024), `app_icon_foreground.png` (Android adaptive, safe
+zone), original `assets/icon/logo_original.jpeg`. `flutter_launcher_icons` (dev dependency, config pubspec mein)
+se Android (adaptive + legacy), iOS, web icons bane: `dart run flutter_launcher_icons`. Generator ne
+`project.pbxproj` mein `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = AppIcon` likh diya tha
+(ghalat) — woh wapis kar diya. Source chhota hai, isliye bare icon thore narm hain; asli bari file mile to dobara
+banao.
+
+## Workout Reminder — Behtar Notification (Start Workout + Snooze, 2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User: workout reminder sirf saada notification tha. Faisla: alarm nahi, behtar
+notification.
+- `lib/services/notification_actions.dart`: workout reminder ka apna channel `workout_reminders`, BigText ("Today's
+  NutriX workout is ready..."), buttons **Start workout** (app khulti hai) aur **Snooze 10 min** (background mein,
+  `@pragma('vm:entry-point') handleBackgroundNotificationResponse` ~10 min baad id 1002 pe dobara lagata hai,
+  inexact). iOS: `DarwinNotificationCategory` 'workout' (sirf config, test nahi).
+- Sab notifications (meal, birthday, setup): chhota safed NutriX icon `@drawable/ic_stat_nutrix` (logo.jpeg se,
+  5 densities; `res/raw/keep.xml` release build mein bachata hai), brand green rang, saath bara rangeen logo.
+- Tap: `pendingNotificationIntent` (ValueNotifier) → Home sunta hai (cold start pe `getNotificationAppLaunchDetails`
+  se bhi). Reminder pe tap = Exercise tab; "Start workout" = Exercise tab + `ExerciseScreen(autoStart: true)` jo
+  progress load hote hi aaj ka workout timer kholta hai. Login na ho to kuch nahi hota.
+- Tests: `services/notification_actions_test.dart` (3), Home "workout reminder taps" (3), Exercise autoStart (1).
+- Asli phone pe abhi check karna hai (reminder 1-2 minute aage set karo; inexact hai, kuch minute late aa sakta hai).
+
+## Barcode Scanner Fixes, Exercise Header, Screen On, Add More Food (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.**
+- **Barcode jaldi/ghalat parhta tha:** ab sirf product barcodes (EAN-13, EAN-8, UPC-A, UPC-E), sirf beech
+  ke frame (280x170, `scanWindow`) mein, GS1 check digit sahi ho (`utils/barcode_confirm.dart`
+  `isValidProductBarcode`), aur **wahi code 3 dafa** (1.2 s ke andar) aaye tab hi qubool
+  (`BarcodeConfirmer`). Frame ka rang + progress bar + "Hold steady..." / "Got it", halki vibration.
+- **Calories 0 aati thin:** Open Food Facts mein kuch products ki calories hi nahi (misaal Lay's French
+  Cheese 8964002345656, sirf added sugars). Ab `energy-kcal_100g` na ho to kJ (`energy-kj_100g` /
+  `energy_100g`) / 4.184 (`BarcodeService.caloriesPer100g`). Dono na hon to abhi bhi 0 kcal add hota hai
+  — **user ka faisla baaki** (packet ke label se khud values likhna, ya Log Manually). Cache key ab
+  `barcode_cache_v3_` (v2 mein 0-kcal entries thin).
+- **Exercise tab ka header** "Exercise" ki jagah `NutrixWordmark()`.
+- **Screen band nahi hoti** (`wakelock_plus`, `services/keep_screen_on.dart`): workout timer, Scan Food aur
+  barcode scanner khule hon to. Poori app mein nahi (battery).
+- **Confirm & Log "Add More Food":** button pe extra "+" text hata (sirf icon). Sheet mein teesra option
+  **Barcode Scan** ("Scan a packet to add it") — product grams wale item ki tarah add, na mile to "Product
+  not found. Add it with Log Manually instead.". **Scan Food** ab naya live-camera screen kholta hai
+  (`LogScreen(returnPhoto: true)` photo wapis deta hai, Analyzing nahi kholta). Tests: confirm_log +5.
+
+## Profile Photo — Adjust (Move + Zoom) (2026-12-25)
+
+**Ho gaya, abhi commit nahi hua.** User: photo ka kaunsa hissa gol mein dikhe, upar/neeche karne ka option.
+- `lib/screens/photo_adjust_screen.dart` (naya): photo chunne ke baad kaala "Adjust photo" screen. Poori
+  photo dikhti hai, gol frame ke bahar ka hissa dhundla; ungli se drag (upar/neeche/side), do ungliyon se
+  pinch ya slider se zoom (1x-4x), double tap 2x/wapis. Photo kabhi itni nahi khisakti ke khaali kona aaye.
+  "Use Photo" frame wala hissa **512x512 PNG** banata hai (pehle image_picker 512 JPEG deta tha; ab picker
+  1280 px / 85% laata hai taake zoom pe photo dhundli na ho). Cancel = kuch save nahi.
+- Profile ke camera badge ki sheet mein photo ho to **"Adjust Photo"** bhi (maujooda photo dobara frame;
+  woh pehle hi 512 hai, is liye sirf zoom-in ho sakta hai). Phir wahi upload (`PUT /api/users/me/photo`).
+- `ProfileScreen.photoAdjuster` tests ke liye. Tests: `photo_adjust_screen_test.dart` (8, asli PNG pixel
+  check), profile +3. Asli phone pe abhi nahi dekha.
+
+## Barcode Calories — Faisla Baaki (Side Pe, 2026-12-25)
+
+User ne barcode ka kaam abhi **side pe** rakha. Jo pata chala:
+- Pakistani packets (Lay's waghera) pe nutrition table **per 100 g** hota hai, lekin user ko packet pe **net weight
+  nahi mila**. Foodpanda pe bhi Rs 30 Lay's ka wazan nahi. Exact calories ke liye wazan chahiye; tajweez: team
+  aam packets ek dafa **tol** kar barcode ke saath save kare, phir user se "Kitne packet?".
+- Tajweezi flow (abhi bana nahi): calories na hon to form (table se per 100 g, optional packet wazan), save us
+  barcode ke saath (sab users ke liye — user ka faisla baaki), log pe "Kitne packet?" ya grams.
+- **FatSecret:** key `backend/.env` mein (`FATSECRET_CLIENT_ID/SECRET`), IP `137.59.230.102` whitelist hua.
+  Basic key pe barcode nahi chalta ("Missing scope: barcode"); **Premier Free apply kiya, approval ka intezar**.
+  Basic naam-search chalta hai: Lay's French Cheese, Nestle Nesvita mile; Kurkure, Olpers, Shan, Peek Freans nahi.
+  Endpoint: `GET https://platform.fatsecret.com/rest/food/barcode/find-by-id/v3?barcode=<GTIN-13>&format=json`,
+  token `POST https://oauth.fatsecret.com/connect/token` (client_credentials, Basic auth). Ghar ka IP badle to
+  FatSecret mein naya daalna hoga (asar mein 24 ghante tak).
+- Open Food Facts mein team khud Pakistani products add kare — tajweez, abhi shuru nahi.
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

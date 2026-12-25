@@ -104,7 +104,11 @@ class _ChatOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final bottomReserved = _bottomNavClearance + media.padding.bottom;
+    // When the keyboard is open it covers the bottom nav too, so the card
+    // stops just above the keyboard instead (and the message box stays in
+    // sight while typing).
+    final keyboard = media.viewInsets.bottom;
+    final bottomReserved = keyboard > 0 ? keyboard : _bottomNavClearance + media.padding.bottom;
 
     // Opens with a short fade, and the card rises into place (no motion
     // when the phone asks for less of it).
@@ -143,7 +147,10 @@ class _ChatOverlay extends StatelessWidget {
               ),
               // The card already sits clear of the status bar and the
               // gesture bar, so its insides need no extra safe-area space.
-              child: MediaQuery.removePadding(
+              child: MediaQuery.removeViewInsets(
+                context: context,
+                removeBottom: true,
+                child: MediaQuery.removePadding(
                 context: context,
                 removeTop: true,
                 removeBottom: true,
@@ -165,6 +172,7 @@ class _ChatOverlay extends StatelessWidget {
                     child: _ChatSheet(onClose: onClose, voiceInput: voiceInput),
                   ),
                 ),
+              ),
               ),
             ),
           ),

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -74,27 +75,37 @@ void main() {
   group('coach voice and music', () {
     tearDown(() => pickedMotionFigure.value = null);
 
-    test('the male figure gets the male coach, the female figure the female coach; every line and the music exist', () {
-      expect(coachClipAsset(MotionFigure.male, CoachCue.go), 'audio/coach/male/go.mp3');
-      expect(coachClipAsset(MotionFigure.female, CoachCue.lastStretch), 'audio/coach/female/last_stretch.mp3');
-      for (final f in MotionFigure.values) {
-        for (final cue in CoachCue.values) {
-          expect(File('assets/${coachClipAsset(f, cue)}').existsSync(), isTrue, reason: '$f $cue');
+    test(
+      'the male figure gets the male coach, the female figure the female coach; every line and the music exist',
+      () {
+        expect(coachClipAsset(MotionFigure.male, CoachCue.go), 'audio/coach/male/go.mp3');
+        expect(
+          coachClipAsset(MotionFigure.female, CoachCue.lastStretch),
+          'audio/coach/female/last_stretch.mp3',
+        );
+        for (final f in MotionFigure.values) {
+          for (final cue in CoachCue.values) {
+            expect(File('assets/${coachClipAsset(f, cue)}').existsSync(), isTrue, reason: '$f $cue');
+          }
         }
-      }
-      expect(File('assets/$workoutBedAsset').existsSync(), isTrue);
-    });
+        expect(File('assets/$workoutBedAsset').existsSync(), isTrue);
+      },
+    );
 
-    testWidgets('the figure picked on a how-to screen wins over the profile, until sign-out clears it', (tester) async {
+    testWidgets('the figure picked on a how-to screen wins over the profile, until sign-out clears it', (
+      tester,
+    ) async {
       late BuildContext ctx;
       final profile = ProfileProvider(); // the dummy profile is female
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
           value: profile,
-          child: Builder(builder: (c) {
-            ctx = c;
-            return const SizedBox();
-          }),
+          child: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox();
+            },
+          ),
         ),
       );
       expect(motionFigureOf(ctx, listen: false), MotionFigure.female);
@@ -144,10 +155,22 @@ void main() {
       }
       // Ready (3 s), then a 25 s set, a 30 s rest, ...: the first set and rest.
       expect(heard.take(16).toList(), [
-        '0 three', '1 two', '2 one', '3 go',
-        '11 rhythm', '16 halfway', '20 lastStretch',
-        '23 five', '24 four', '25 three', '26 two', '27 one', '28 rest',
-        '53 five', '54 four', '55 three',
+        '0 three',
+        '1 two',
+        '2 one',
+        '3 go',
+        '11 rhythm',
+        '16 halfway',
+        '20 lastStretch',
+        '23 five',
+        '24 four',
+        '25 three',
+        '26 two',
+        '27 one',
+        '28 rest',
+        '53 five',
+        '54 four',
+        '55 three',
       ]);
       expect(heard.where((h) => h.endsWith(' go')).length, 3); // one per set
       expect(heard.last, endsWith(' rest')); // "And rest. Great job." at the end
@@ -235,17 +258,27 @@ void main() {
       expect(music.cues.length, before);
     });
 
-    testWidgets('the music ends when the workout is done (the last line plays out), and all stops when the screen closes', (tester) async {
-      await open(tester);
-      while (session.phase != WorkoutPhase.complete) {
-        session.tick();
-      }
-      await tester.pump();
-      expect(music.calls.last, 'finish');
-      expect(music.cues.last, CoachCue.rest);
+    testWidgets(
+      'the music ends when the workout is done (the last line plays out), and all stops when the screen closes',
+      (tester) async {
+        await open(tester);
+        while (session.phase != WorkoutPhase.complete) {
+          session.tick();
+        }
+        await tester.pump();
+        expect(music.calls.last, 'finish');
+        expect(music.cues.last, CoachCue.rest);
 
-      await tester.pumpWidget(const SizedBox());
-      expect(music.calls.last, 'dispose');
-    });
+        await tester.pumpWidget(const SizedBox());
+        expect(music.calls.last, 'dispose');
+      },
+    );
+  });
+
+  test('the coach never takes the audio focus from the music (Android)', () {
+    // A player that asks for focus makes Android stop our music player for good.
+    expect(coachVoiceContext.android.audioFocus, AndroidAudioFocus.none);
+    expect(workoutMusicContext.android.audioFocus, AndroidAudioFocus.gain);
+    expect(coachVoiceContext.android.usageType, AndroidUsageType.media);
   });
 }

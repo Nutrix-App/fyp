@@ -109,4 +109,19 @@ void main() {
       throwsA(isA<BarcodeLookupException>()),
     );
   });
+
+  group('caloriesPer100g', () {
+    test('uses kcal when Open Food Facts has it', () {
+      expect(BarcodeService.caloriesPer100g({'energy-kcal_100g': 536, 'energy_100g': 2243}), 536);
+    });
+
+    test('falls back to kJ, turned into kcal', () {
+      expect(BarcodeService.caloriesPer100g({'energy-kj_100g': 2243}), closeTo(536.1, 0.05));
+      expect(BarcodeService.caloriesPer100g({'energy_100g': '418.4'}), 100);
+    });
+
+    test('null when the product lists no energy at all', () {
+      expect(BarcodeService.caloriesPer100g({'added-sugars_100g': 0}), isNull);
+    });
+  });
 }
