@@ -582,9 +582,23 @@ class _ChatSheetState extends State<_ChatSheet> {
               : ListView.builder(
                   controller: _scrollController,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  itemCount: chat.messages.length + (chat.isSending ? 1 : 0),
+                  itemCount: chat.messages.length + (chat.isSending || chat.stopped ? 1 : 0),
                   itemBuilder: (context, i) {
-                    if (i == chat.messages.length) return const _ThinkingRow();
+                    if (i == chat.messages.length) {
+                      if (chat.isSending) return const _ThinkingRow();
+                      return Padding(
+                        key: const Key('chat-stopped'),
+                        padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
+                        child: Text(
+                          'You stopped this reply.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontStyle: FontStyle.italic,
+                            color: AppColors.textMutedOf(context),
+                          ),
+                        ),
+                      );
+                    }
                     final message = chat.messages[i];
                     // Answer buttons only under the newest reply that waits for one.
                     final answerable =
@@ -720,10 +734,12 @@ class _ChatSheetState extends State<_ChatSheet> {
                     ),
                     Semantics(
                       button: true,
-                      label: chat.isSending ? 'Waiting for the reply' : 'Send',
+                      label: chat.isSending ? 'Stop the reply' : 'Send',
                       child: InkWell(
                         key: const Key('chat-send'),
-                        onTap: chat.isSending ? null : () => _send(_inputController.text),
+                        onTap: chat.isSending
+                            ? () => context.read<ChatProvider>().stopSending()
+                            : () => _send(_inputController.text),
                         customBorder: const CircleBorder(),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),

@@ -110,6 +110,45 @@ void main() {
     expect(find.text('Theek hai!'), findsOneWidget);
   });
 
+  testWidgets('the stop button stops waiting, keeps the message and hides the late reply', (
+    tester,
+  ) async {
+    final provider = await openSheet(
+      tester,
+      reply: 'Late reply',
+      sendDelay: const Duration(seconds: 5),
+    );
+
+    await tester.enterText(find.byType(TextField), 'lambi baat');
+    await tester.tap(find.byKey(const Key('chat-send')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Thinking…'), findsOneWidget);
+    expect(provider.isSending, isTrue);
+
+    // While waiting the same button is the stop button.
+    expect(find.bySemanticsLabel('Stop the reply'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chat-send')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(provider.isSending, isFalse);
+    expect(find.text('Thinking…'), findsNothing);
+    expect(find.text('You stopped this reply.'), findsOneWidget);
+    expect(find.text('lambi baat'), findsOneWidget);
+    // The message box can be used again straight away.
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+
+    // The server's reply comes later and is not shown.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Late reply'), findsNothing);
+    expect(find.text('You stopped this reply.'), findsOneWidget);
+    // The thread still got its id, so the next message goes to the same chat
+    // (the fake also delays the history refresh that follows).
+    expect(provider.conversationId, isNotNull);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('"New Chat" resets to a fresh greeting', (tester) async {
     await openSheet(tester, reply: 'reply one');
 

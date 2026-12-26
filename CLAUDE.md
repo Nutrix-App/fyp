@@ -5843,6 +5843,21 @@ haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
   badalti thi aur logo + card dobara bante (fade-in dobara, focus gum); Safari mein har field pe keyboard toggle hota
   hai. Ab `_logoAndCardKey` (GlobalKey) se dono layouts mein wahi rehte hain. Test: `auth_screens_fit_test.dart`
   "does not restart the form". Web aur APK dono dobara site pe daale; Login mein aisa switch nahi hai.
+- **Licenses (26 Dec):** Help & Support → Credits ke neeche "Open-source licenses" row (Flutter `showLicensePage`,
+  packages ke MIT/BSD/Apache notices). Apne code pe koi open-source license nahi (user ka faisla: all rights reserved).
+  Root ki `NutriX_QR.png` mita di (QR = `https://nutrix-app.github.io/app/`), `logo.jpeg` pehle se
+  `frontend/assets/icon/logo_original.jpeg` hai (root copy hata di).
+
+## NutriBot Stop Button (2026-12-26)
+
+**Ho gaya, abhi commit nahi hua.** Jawab ke intezar mein send button ka chhota square pehle sirf nishaan tha
+(`onTap` null). Ab woh **stop** hai: `ChatProvider.stopSending()` intezar khatam karta hai, user ka message rehta
+hai, neeche "You stopped this reply.", aur turant naya message bheja ja sakta hai. `_sendRun` counter: baad mein
+aane wala jawab nahi dikhta, aur naye message ka intezar khatam nahi karta. Server phir bhi woh message poora kar
+sakta hai: agar pehla message tha to us ki conversation id rakh li jati hai (agla message usi thread mein), aur
+agar us ne meal save kiya to Home/History refresh. New Chat / purani chat kholna / sign-out bhi purana jawab
+nahi dikhate (pehle New Chat ke baad purana jawab naye chat mein aa jata tha). Tests: provider +6, sheet +1;
+Flutter 959.
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

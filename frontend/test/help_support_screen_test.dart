@@ -185,4 +185,14 @@ void main() {
     expect(find.textContaining('CC BY 4.0'), findsWidgets);
     expect(find.textContaining('MakeHuman'), findsOneWidget);
   });
+
+  testWidgets('Open-source licenses opens the licence list for NutriX', (tester) async {
+    await pumpHelp(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('licenses-row')), 200);
+    await tester.tap(find.byKey(const Key('licenses-row')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LicensePage), findsOneWidget);
+    expect(find.text('NutriX'), findsWidgets);
+    expect(find.textContaining('NutriX team'), findsOneWidget);
+  });
 }

@@ -46,6 +46,15 @@ class ChatProvider extends ChangeNotifier {
   bool _isSending = false;
   String? _sendError;
 
+  /// Goes up on every send, stop, new chat, opened chat and reset. A reply
+  /// that comes back after it changed belongs to a send that was stopped or
+  /// left behind, so it is not shown.
+  int _sendRun = 0;
+
+  /// True after the user stopped the last reply (shows "You stopped this
+  /// reply."), cleared by the next send or chat change.
+  bool _stopped = false;
+
   // --- history list ---
   List<ChatConversationSummary> _history = const [];
   bool _isLoadingHistory = false;
@@ -59,6 +68,7 @@ class ChatProvider extends ChangeNotifier {
   String? get conversationId => _conversationId;
   bool get isSending => _isSending;
   String? get sendError => _sendError;
+  bool get stopped => _stopped;
 
   List<ChatConversationSummary> get history => _history;
   bool get isLoadingHistory => _isLoadingHistory;
@@ -91,6 +101,22 @@ class ChatProvider extends ChangeNotifier {
     _conversationId = null;
     _sendError = null;
     _isSending = false;
+    _stopped = false;
+    _sendRun++;
+    notifyListeners();
+  }
+
+  /// Stops waiting for the reply to the last message (the stop button).
+  /// The user's message stays and they can type again at once. The server
+  /// may still finish that message: a late reply is not shown, but if it
+  /// started a new conversation that id is kept (so the next message goes
+  /// to the same thread), and if it saved a meal, Home and History refresh.
+  void stopSending() {
+    if (!_isSending) return;
+    _sendRun++;
+    _isSending = false;
+    _sendError = null;
+    _stopped = true;
     notifyListeners();
   }
 
@@ -101,6 +127,9 @@ class ChatProvider extends ChangeNotifier {
     _messages.add(ChatMessageModel(role: ChatRole.user, text: text, timestamp: DateTime.now()));
     _isSending = true;
     _sendError = null;
+    _stopped = false;
+    final run = ++_sendRun;
+    final startedIn = _conversationId;
     notifyListeners();
 
     try {
@@ -110,9 +139,18 @@ class ChatProvider extends ChangeNotifier {
       final result = await _service.sendMessage(
         token: token,
         message: text,
-        conversationId: _conversationId,
+        conversationId: startedIn,
         workout: _workoutContext?.call(),
       );
+      if (run != _sendRun) {
+        // Stopped (or the chat changed) while waiting.
+        if (result.mealsLogged) mealsChanged.value++;
+        if (_stopped && _conversationId == null && startedIn == null) {
+          _conversationId = result.conversationId;
+          unawaited(loadHistory(silent: true));
+        }
+        return;
+      }
       _conversationId = result.conversationId;
       if (result.mealsLogged) mealsChanged.value++;
       _messages.add(
@@ -126,10 +164,12 @@ class ChatProvider extends ChangeNotifier {
       // Keep the history list fresh so a brand-new thread shows up there.
       unawaited(loadHistory(silent: true));
     } on AuthException catch (e) {
-      _sendError = e.message;
+      if (run == _sendRun) _sendError = e.message;
     } finally {
-      _isSending = false;
-      notifyListeners();
+      if (run == _sendRun) {
+        _isSending = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -165,6 +205,9 @@ class ChatProvider extends ChangeNotifier {
   Future<void> openConversation(String id) async {
     _isLoadingConversation = true;
     _sendError = null;
+    _isSending = false;
+    _stopped = false;
+    _sendRun++;
     notifyListeners();
     try {
       final token = await _tokenStorage.readToken();
@@ -192,6 +235,8 @@ class ChatProvider extends ChangeNotifier {
     _history = const [];
     _isSending = false;
     _sendError = null;
+    _stopped = false;
+    _sendRun++;
     _historyError = null;
     closeOverlay();
     _overlayOpen = false;

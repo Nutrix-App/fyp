@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -135,6 +136,143 @@ void main() {
       expect(provider.messages.last.text, 'recovered');
       // The user turn shouldn't be duplicated.
       expect(provider.messages.where((m) => m.text == 'please work'), hasLength(1));
+    });
+  });
+
+  group('stopSending (the stop button)', () {
+    // A service that holds each reply until the test lets it go, and lists
+    // the conversationId each message was sent with.
+    ({ChatService service, List<Completer<void>> holds, List<String?> sentIds}) heldService({
+      bool mealsLogged = false,
+    }) {
+      final holds = <Completer<void>>[];
+      final sentIds = <String?>[];
+      var counter = 0;
+      final service = ChatService(
+        baseUrl: 'http://localhost:5000',
+        client: MockClient((request) async {
+          if (request.method != 'POST') {
+            return http.Response(jsonEncode({'conversations': []}), 200);
+          }
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          counter += 1;
+          final n = counter;
+          sentIds.add(body['conversationId'] as String?);
+          final hold = Completer<void>();
+          holds.add(hold);
+          await hold.future;
+          return http.Response(
+            jsonEncode({
+              'reply': 'reply to ${body['message']}',
+              'conversationId': body['conversationId'] ?? 'conv-$n',
+              'mealsLogged': mealsLogged,
+            }),
+            200,
+          );
+        }),
+      );
+      return (service: service, holds: holds, sentIds: sentIds);
+    }
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('stops waiting at once, keeps the message, and hides the late reply', () async {
+      final held = heldService();
+      final provider = ChatProvider(service: held.service, tokenStorage: FakeTokenStorage()..savedToken = 't');
+
+      final future = provider.sendMessage('lambi baat');
+      await settle();
+      expect(provider.isSending, isTrue);
+
+      provider.stopSending();
+      expect(provider.isSending, isFalse);
+      expect(provider.stopped, isTrue);
+      expect(provider.messages.last.text, 'lambi baat');
+
+      held.holds.single.complete();
+      await future;
+
+      expect(provider.messages.where((m) => m.text == 'reply to lambi baat'), isEmpty);
+      expect(provider.isSending, isFalse);
+      expect(provider.sendError, isNull);
+    });
+
+    test('a new message can be sent right after stopping, and gets its own reply', () async {
+      final held = heldService();
+      final provider = ChatProvider(service: held.service, tokenStorage: FakeTokenStorage()..savedToken = 't');
+
+      final first = provider.sendMessage('pehla');
+      await settle();
+      provider.stopSending();
+
+      final second = provider.sendMessage('doosra');
+      await settle();
+      expect(provider.isSending, isTrue);
+      expect(provider.stopped, isFalse);
+
+      // The stopped reply arriving now must not end the new wait.
+      held.holds[0].complete();
+      await first;
+      expect(provider.isSending, isTrue);
+
+      held.holds[1].complete();
+      await second;
+      expect(provider.isSending, isFalse);
+      expect(provider.messages.last.text, 'reply to doosra');
+      expect(provider.messages.where((m) => m.text == 'reply to pehla'), isEmpty);
+    });
+
+    test('a stopped first message still gives the chat its id, so the next goes to the same thread', () async {
+      final held = heldService();
+      final provider = ChatProvider(service: held.service, tokenStorage: FakeTokenStorage()..savedToken = 't');
+
+      final first = provider.sendMessage('pehla');
+      await settle();
+      provider.stopSending();
+      held.holds[0].complete();
+      await first;
+      expect(provider.conversationId, 'conv-1');
+
+      final second = provider.sendMessage('doosra');
+      await settle();
+      expect(held.sentIds[1], 'conv-1');
+      held.holds[1].complete();
+      await second;
+    });
+
+    test('if the stopped message saved a meal, Home and History still refresh', () async {
+      final held = heldService(mealsLogged: true);
+      final provider = ChatProvider(service: held.service, tokenStorage: FakeTokenStorage()..savedToken = 't');
+      final before = mealsChanged.value;
+
+      final future = provider.sendMessage('haan');
+      await settle();
+      provider.stopSending();
+      held.holds.single.complete();
+      await future;
+
+      expect(mealsChanged.value, before + 1);
+    });
+
+    test('a reply that arrives after New Chat does not land in the new chat', () async {
+      final held = heldService();
+      final provider = ChatProvider(service: held.service, tokenStorage: FakeTokenStorage()..savedToken = 't');
+
+      final future = provider.sendMessage('purani baat');
+      await settle();
+      provider.startNewChat();
+      held.holds.single.complete();
+      await future;
+
+      expect(provider.messages, hasLength(1)); // just the greeting
+      expect(provider.conversationId, isNull);
+      expect(provider.isSending, isFalse);
+    });
+
+    test('does nothing when no reply is awaited', () {
+      final provider = makeProvider();
+      provider.stopSending();
+      expect(provider.stopped, isFalse);
     });
   });
 

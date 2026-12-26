@@ -197,6 +197,23 @@ class HelpSupportScreen extends StatelessWidget {
                     ),
                   ),
                   Divider(height: 1, color: AppColors.borderOf(context)),
+                  // The packages the app is built from (MIT, BSD, Apache...)
+                  // ask that their licence notices go with the app. Flutter
+                  // collects them all; this shows them.
+                  SettingsRow(
+                    key: const Key('licenses-row'),
+                    icon: Icons.description_outlined,
+                    title: 'Open-source licenses',
+                    subtitle: 'Software NutriX is built with',
+                    trailing: const SettingsChevron(),
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'NutriX',
+                      applicationVersion: appVersionName,
+                      applicationLegalese: '© 2026 NutriX team · $fypGroup',
+                    ),
+                  ),
+                  Divider(height: 1, color: AppColors.borderOf(context)),
                   const SettingsRow(
                     icon: Icons.school_outlined,
                     title: 'Final Year Project',
