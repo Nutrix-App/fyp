@@ -270,7 +270,7 @@ If you have any questions about these Terms, please contact us through Profile >
 ''';
 
 const String privacyPolicyText = '''
-Effective date: 23 December 2026 · Last updated: 25 December 2026
+Effective date: 23 December 2026 · Last updated: 26 December 2026
 
 > **At a glance.** We collect only what NutriX needs to work. We do not sell your data and we show no ads. Meal photos are analysed and then discarded, never stored. You can export your data and delete your account at any time.
 
@@ -309,6 +309,7 @@ We do not sell your personal information, and the App contains no advertising.
 
 ## 4. How We Share Information
 We share information only with the service providers the App needs in order to work:
+- **Microsoft Azure** runs the NutriX servers: your requests and data pass through it, and meal photos are analysed there and then discarded.
 - **MongoDB Atlas** hosts the NutriX database: your account, profile, meals, conversations, exercise progress, reminders and profile photo.
 - **Google Sign-In**, only if you choose to sign in with Google: your Google name, email and account identifier.
 - **Google Gemini** writes NutriBot responses: your message, the recent conversation and the account data needed to answer (such as meal summaries).

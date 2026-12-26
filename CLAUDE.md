@@ -5812,6 +5812,34 @@ haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
   daals pe katori nahi, sirf grams (wahan nahi badla). APP_FEATURES_KNOWLEDGE mein bhi.
 - Tests: Flutter 950, backend 487, ml_service 126.
 
+## Azure Deploy (2026-12-26)
+
+**Live.** Azure for Students (UCP account, Dec 2026 se, $100 / 12 mahine; credit khatam = apps band, card charge nahi).
+- Resource group `nutrix-rg` (metadata East US). Plan `nutrix-plan-indiasouthcentral-B1` (Linux B1, India South Central,
+  ~$16/mahina). Policy sirf 5 regions deti hai; UAE North aur Poland Central mein App Service quota 0, India South
+  Central / Malaysia West / Austria East mein B1 ban jata hai (portal ka quota request "Unsuccessful" tha, CLI se bana).
+- Apps: `nutrix-api-s26cs044.azurewebsites.net` (NODE:24-lts, `npm start`) aur `nutrix-ml-s26cs044.azurewebsites.net`
+  (PYTHON:3.11, `python -m uvicorn main:app --host 0.0.0.0 --port 8000`), dono Always On, https-only.
+- Settings: backend `.env` ki values (FatSecret/PORT nahi) + `NODE_ENV=production`, `TRUST_PROXY=1`, naya `JWT_SECRET`,
+  `ML_SERVICE_URL` (ml app), `ML_SERVICE_KEY` (dono apps mein same, naya). `SCM_DO_BUILD_DURING_DEPLOYMENT=true`.
+- Deploy: `az webapp deploy --type zip` (basic auth band, Entra sign-in chalta hai). ML zip: sirf 2 models
+  (47-class + unet_v2) + `requirements.txt` CPU torch (`--extra-index-url https://download.pytorch.org/whl/cpu`,
+  `torch==2.13.0+cpu`, `torchvision==0.28.0+cpu`, pytest nahi). Backend zip: git-tracked files, tests/scripts nahi.
+  Build ~10 min; CLI 504 de sakta hai lekin build chalta rehta hai. Pehli dafa ML build khatam hone se pehle start hui
+  aur gir gayi -> restart theek. ML start ~55 s. Container logs filesystem pe on.
+- Atlas Network Access mein 0.0.0.0/0 pehle se (baad mein Azure ranges 172.198.1/2/224/93.0/24 tak tang kar sakte hain).
+- Live e2e (2026-12-26): 16/16 PASS (photo gulab jamun 99.2%, pehli call 13 s). ML `/analyze` bina key 401.
+- **Google:** release key ka naya Android OAuth client "NutriX release" (SHA-1 DE:A0:...:50; purana debug client
+  waisa hi), app **In production** (Branding: homepage/privacy/terms GitHub Pages links, logo nahi), Web client ke JS
+  origins mein `https://nutrix-app.github.io`.
+- **QR site** (`Nutrix-App/app` repo, GitHub Pages, `https://nutrix-app.github.io/app/`): `index.html` download page
+  (design canvas https://claude.ai/artifact/KULit85JLTVYVmCeBsrAoy, user ne approve kiya), `NutriX.apk` (arm64 release,
+  ~96 MB, phone pe test hui), `web/` (Flutter web, `--base-href /app/web/`, iPhone ke liye Safari mein; email login,
+  photo scan, Google login user ne check kiye), `privacy.html` / `terms.html` (app ke text se). Release build:
+  `flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://nutrix-api-s26cs044.azurewebsites.net`;
+  web: `MSYS_NO_PATHCONV=1 flutter build web --release --base-href /app/web/ --dart-define=API_BASE_URL=...`.
+- Privacy Policy mein Microsoft Azure ki line (26 Dec 2026).
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report
