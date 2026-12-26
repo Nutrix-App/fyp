@@ -47,6 +47,12 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  // The logo and card keep this key in both layouts (fitted and scrolling), so
+  // when the keyboard opens or closes they move to the other layout instead of
+  // being built again. Rebuilt, they replayed the fade-in and lost focus, which
+  // on iPhone Safari looked like the page refreshing after every field.
+  final _logoAndCardKey = GlobalKey();
+
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -245,6 +251,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Widget _logoAndCard(BuildContext context) {
     return Column(
+      key: _logoAndCardKey,
       mainAxisSize: MainAxisSize.min,
       children: [
         const AuthRise(child: AuthLogo()),

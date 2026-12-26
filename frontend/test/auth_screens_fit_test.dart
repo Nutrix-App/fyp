@@ -150,4 +150,30 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('Signup: opening and closing the keyboard does not restart the form', (tester) async {
+    await pump(tester, signup(), const Size(390, 844));
+    final field = find.byType(EditableText).first;
+    await tester.tap(field);
+    await tester.enterText(field, 'Ayesha Khan');
+    await tester.pump();
+    final cardElement = tester.element(find.byKey(const Key('auth-card')));
+    final focusedBefore = tester.widget<EditableText>(field).focusNode.hasFocus;
+
+    // Keyboard opens (Safari shrinks the page), then closes again.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pump();
+
+    // The same card, not a new one fading in again.
+    expect(tester.element(find.byKey(const Key('auth-card'))), same(cardElement));
+    expect(tester.widget<EditableText>(find.byType(EditableText).first).controller.text, 'Ayesha Khan');
+    expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, focusedBefore);
+    // Nothing is half-transparent mid fade-in.
+    final opacities = tester.widgetList<Opacity>(find.ancestor(of: find.byKey(const Key('auth-card')), matching: find.byType(Opacity)));
+    expect(opacities.every((o) => o.opacity == 1.0), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }
