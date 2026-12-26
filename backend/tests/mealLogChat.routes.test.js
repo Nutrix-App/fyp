@@ -49,10 +49,10 @@ const understands = (items, mealType = 'lunch') => {
 
 test('offers the meal first and saves it only after "haan"', async () => {
   understands([
-    { name: 'daal', quantity: 200, unit: 'g' },
+    { name: 'lentil soup', quantity: 200, unit: 'g' },
     { name: 'gulab jamun', quantity: 2, unit: null },
   ]);
-  const offer = await say('lunch mein 200g daal aur 2 gulab jamun add karo');
+  const offer = await say('lunch mein 200g lentil soup aur 2 gulab jamun add karo');
 
   expect(offer.body.reply).toMatch(/^Lunch mein yeh add kar doon\?/);
   expect(offer.body.reply).toContain('• 200 g Daal (200 g), 200 kcal');
@@ -76,24 +76,24 @@ test('offers the meal first and saves it only after "haan"', async () => {
 });
 
 test('tapping the "Haan, add karo" button saves the meal', async () => {
-  understands([{ name: 'daal', quantity: 150, unit: 'g' }]);
-  const offer = await say('lunch mein 150g daal add karo');
+  understands([{ name: 'lentil soup', quantity: 150, unit: 'g' }]);
+  const offer = await say('lunch mein 150g lentil soup add karo');
   const done = await say(offer.body.confirm.yes, offer.body.conversationId);
   expect(done.body.mealsLogged).toBe(true);
   expect(await MealLog.countDocuments()).toBe(1);
 });
 
 test('tapping "Nahi" saves nothing', async () => {
-  understands([{ name: 'daal', quantity: 150, unit: 'g' }]);
-  const offer = await say('lunch mein 150g daal add karo');
+  understands([{ name: 'lentil soup', quantity: 150, unit: 'g' }]);
+  const offer = await say('lunch mein 150g lentil soup add karo');
   const done = await say(offer.body.confirm.no, offer.body.conversationId);
   expect(done.body.reply).toBe('Theek hai, kuch add nahi kiya.');
   expect(await MealLog.countDocuments()).toBe(0);
 });
 
 test('"nahi" saves nothing, and an unclear reply asks again', async () => {
-  understands([{ name: 'daal', quantity: 100, unit: 'g' }]);
-  const offer = await say('add 100 grams daal');
+  understands([{ name: 'lentil soup', quantity: 100, unit: 'g' }]);
+  const offer = await say('add 100 grams lentil soup');
   const again = await say('hmm', offer.body.conversationId);
   expect(again.body.reply).toContain('Daal');
   // No meal was named, so it asks which one, with a button for each meal.
@@ -570,5 +570,62 @@ describe('paratha and puri: the plain one, and changing a food on offer', () => 
     // "haan" said yes, so both are saved at once.
     expect(next.body.mealsLogged).toBe(true);
     expect(await MealLog.countDocuments()).toBe(2);
+  });
+});
+
+describe('daal: "which daal?" with a button for each, by katori (240 g)', () => {
+  beforeEach(async () =>
+    ManualFood.create([
+      food('Whole masoor (Masoor ki dal)', 'Masoor Ki Dal', { calories: 54.05 }),
+      food('Washed moong dal (Dhuli moong ki dal)', 'Dhuli Moong Ki Dal', { calories: 50 }),
+      food('Split bengal gram dal (Channa dal)', 'Chana Dal', { calories: 99.67 }),
+      food('Daal Mash', 'Daal Mash', { nutrixKey: 'daal_mash' }),
+      food('Mixed dal', 'Mix Dal', { calories: 61.93 }),
+      food('Savory Seasoned Lentils', 'Daal', { calories: 114 }),
+      food('Chapati/Roti', 'Roti', { calories: 202.31 }),
+    ])
+  );
+
+  test('"1 katori daal" asks which daal, then offers 240 g of it', async () => {
+    const ask = await say('dinner mein 1 katori daal add karo');
+    expect(ask.body.reply).toBe('Kaun si daal thi?');
+    expect(ask.body.confirm.options).toEqual(['Masoor ki daal', 'Moong ki daal', 'Chana daal', 'Daal mash', 'Mix daal']);
+    const offer = await say('Moong ki daal', ask.body.conversationId);
+    expect(offer.body.reply).toContain('Dhuli Moong Ki Dal (240 g), 120 kcal');
+    expect(offer.body.reply).not.toContain('Savory');
+    await say('haan', ask.body.conversationId);
+    const [log] = await MealLog.find().lean();
+    expect(log).toMatchObject({
+      dishName: 'Washed moong dal (Dhuli moong ki dal)',
+      estimatedGrams: 240,
+      portionType: 'katori',
+      confirmedPortion: { unit: 'katori', amount: 1, grams: 240 },
+    });
+  });
+
+  test('typing the kind works too ("chane ki"), and daal mash uses its own katori', async () => {
+    let ask = await say('lunch mein aadhi katori daal add karo');
+    let offer = await say('chane ki', ask.body.conversationId);
+    expect(offer.body.reply).toContain('Chana Dal (120 g)');
+    await say('nahi', ask.body.conversationId);
+
+    ask = await say('lunch mein 1 katori daal add karo');
+    offer = await say('Daal mash', ask.body.conversationId);
+    expect(offer.body.reply).toContain('Daal Mash (240 g), 653 kcal');
+  });
+
+  test('no amount: asks which daal is it and how much, by katori', async () => {
+    const res = await say('dinner mein daal add karo');
+    expect(res.body.reply).toContain('Daal kitni thi? Jaise 1 katori, aadhi katori, ya grams mein.');
+  });
+
+  test('"2 roti aur 1 katori daal" asks which roti, then which daal, then offers both', async () => {
+    const ask = await say('dinner mein 2 roti aur 1 katori daal add karo');
+    expect(ask.body.reply).toBe('Kaun si roti thi?');
+    const next = await say('Gandum ki roti', ask.body.conversationId);
+    expect(next.body.reply).toBe('Kaun si daal thi?');
+    const offer = await say('Masoor ki daal', ask.body.conversationId);
+    expect(offer.body.reply).toContain('2 medium Roti');
+    expect(offer.body.reply).toContain('Masoor Ki Dal (240 g)');
   });
 });

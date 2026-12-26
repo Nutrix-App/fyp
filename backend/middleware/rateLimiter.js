@@ -50,4 +50,42 @@ const supportLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { loginLimiter, forgotPasswordLimiter, analyzeLimiter, reportEmailLimiter, supportLimiter };
+// 10 new accounts per hour per IP — stops scripted mass sign-ups.
+const signupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: { message: 'Too many accounts created from this network. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// 20 per 15 minutes per IP — Google sign-in checks each token with Google.
+const googleSigninLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { message: 'Too many sign-in attempts. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// 30 messages per 15 minutes per account — NutriBot answers use the Gemini
+// API, whose free tier is small; one account can't use it all up at once.
+const chatLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => req.user._id.toString(),
+  message: { message: "You've sent a lot of messages to NutriBot. Please wait a few minutes and try again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = {
+  loginLimiter,
+  forgotPasswordLimiter,
+  analyzeLimiter,
+  reportEmailLimiter,
+  supportLimiter,
+  signupLimiter,
+  googleSigninLimiter,
+  chatLimiter,
+};

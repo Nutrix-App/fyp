@@ -451,3 +451,16 @@ describe("POST /api/chat — today's workout", () => {
     expect(res.body.reply).toContain('Open the Exercise tab');
   });
 });
+
+describe('NutriBot rate limit', () => {
+  test('31st message in 15 minutes from one account gets 429', async () => {
+    const { token } = await createUser('limit@nutrix.com');
+    let last;
+    for (let i = 0; i < 31; i += 1) {
+      // A greeting is answered by the fast path, so Gemini is never called.
+      last = await request(app).post('/api/chat').set('Authorization', `Bearer ${token}`).send({ message: 'salam' });
+    }
+    expect(last.status).toBe(429);
+    expect(last.body.message).toMatch(/lot of messages/);
+  });
+});

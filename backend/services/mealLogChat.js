@@ -189,10 +189,12 @@ const resolveItem = async ({ name, dishName, quantity, unit, size }) => {
   const dish = food.nutrixKey ? dishes[food.nutrixKey] : null;
   const pieces = dish ? null : piecesFor(food);
   const drink = dish || pieces ? null : servingsFor(food);
+  // A daal from the "which daal?" list: by katori (240 g) or grams.
+  const katori = dish || pieces || drink ? null : whichFood.katoriFor(food);
   // A drink: its own container first ("glass" for lassi), but a cup or a
   // glass is the same 250 ml, so either is fine.
   const containers = drink ? (drink.container === 'cup' ? ['cup', 'glass'] : ['glass', 'cup']) : [];
-  const choices = pieces ? ['piece', 'g'] : drink ? [...containers, 'ml', 'g'] : unitChoices(dish);
+  const choices = pieces ? ['piece', 'g'] : drink ? [...containers, 'ml', 'g'] : katori ? ['katori', 'g'] : unitChoices(dish);
   // "2 gulab jamun" / "2 roti" / "2 chai" have no unit: pieces, or cups/glasses.
   const counted = pieces || (dish && dish.portionType === 'pieces');
   const used = unit || (counted && quantity ? 'piece' : drink && quantity ? drink.container : null);
@@ -235,7 +237,9 @@ const resolveItem = async ({ name, dishName, quantity, unit, size }) => {
     if (amount > MAX_AMOUNT) return amountNeeded();
     const each = breadSize
       ? pieces[breadSize]
-      : used === 'plate'
+      : katori
+        ? katori
+        : used === 'plate'
         ? dish.unitsG.katori * plateInKatori
         : dish.unitsG[used];
     grams = amount * each;
@@ -254,9 +258,9 @@ const resolveItem = async ({ name, dishName, quantity, unit, size }) => {
       protein: round1(per.protein * factor),
       carbs: round1(per.carbs * factor),
       fats: round1(per.fats * factor),
-      portionType: breadSize ? 'pieces' : drinkSize ? 'drink' : dish && used !== 'g' ? dish.portionType : null,
-      unit: (dish || breadSize || drinkSize) && used !== 'g' ? used : null,
-      amount: (dish || breadSize || drinkSize) && used !== 'g' ? quantity || 1 : null,
+      portionType: breadSize ? 'pieces' : drinkSize ? 'drink' : katori && used !== 'g' ? 'katori' : dish && used !== 'g' ? dish.portionType : null,
+      unit: (dish || breadSize || drinkSize || katori) && used !== 'g' ? used : null,
+      amount: (dish || breadSize || drinkSize || katori) && used !== 'g' ? quantity || 1 : null,
       size: breadSize || drinkSize,
       ml,
     },
@@ -327,6 +331,11 @@ const problemLine = (p, lang) => {
     return en
       ? `• How much ${p.name}? For example 1 plate, half a plate, 1 katori, or in grams.`
       : `• ${p.name} kitna tha? Jaise 1 plate, aadhi plate, 1 katori, ya grams mein.`;
+  }
+  if (p.choices.includes('katori')) {
+    return en
+      ? `• How much ${p.name}? For example 1 katori, half a katori, or in grams.`
+      : `• ${p.name} kitni thi? Jaise 1 katori, aadhi katori, ya grams mein.`;
   }
   if (p.container) {
     const c = p.container;

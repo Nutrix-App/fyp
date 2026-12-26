@@ -5,6 +5,7 @@
 // Options and defaults: data/breadPieces.json and data/drinkServings.json.
 const bread = require('./breadPieces');
 const { generic } = require('../data/drinkServings.json');
+const daal = require('../data/daalServings.json');
 
 const DEFAULT_WORDS = [
   ['chai', /^(chai|chae|chaye|chaai|chay|tea|چائے|چاۓ|چاے)$/i],
@@ -28,6 +29,7 @@ const WHICH_WORDS = [
   ['cold_drink', /^(cold drinks?|cold-drinks?|soft drinks?|fizzy drinks?|کولڈ ڈرنک)$/i],
   ['coffee', /^(coffee|cofee|kafi|کافی)$/i],
   ['shake', /^(shakes?|milk ?shakes?|شیک)$/i],
+  ['daal', /^(daal|dal|dhal|daalein|daalain|dalen|lentils?|دال|دالیں)$/i],
 ];
 
 // Words in a reply that pick one option ("makki wali", "namkeen").
@@ -56,6 +58,11 @@ const PICK_WORDS = {
   'Mango Shake (milkshake)': MANGO,
   'Banana Shake (milkshake)': /banana|kela|kele|کیل/i,
   'Chocolate Shake (milkshake)': /chocolate|choco|چاکلیٹ/i,
+  'Whole masoor (Masoor ki dal)': /masoo?r|masur|مسور/i,
+  'Washed moong dal (Dhuli moong ki dal)': /moong|mung|مونگ/i,
+  'Split bengal gram dal (Channa dal)': /chann?a|chane|chanay|چنا|چنے/i,
+  'Daal Mash': /\bmaa?sh\b|urad|ماش/i,
+  'Mixed dal': /\bmix(ed)?\b|مکس/i,
 };
 
 const clean = (name) => String(name || '').trim().replace(/\s+/g, ' ');
@@ -83,10 +90,15 @@ const whichGroupFor = (name) => {
 };
 
 /// [{ dishName, label }] for the buttons.
-const optionsFor = (group) => (group === 'roti' ? bread.whichRotiOptions() : generic.which[group].options);
+const optionsFor = (group) => {
+  if (group === 'roti') return bread.whichRotiOptions();
+  if (group === 'daal') return daal.options;
+  return generic.which[group].options;
+};
 
 const questionFor = (group, lang) => {
   if (group === 'roti') return lang === 'en' ? 'Which roti was it?' : 'Kaun si roti thi?';
+  if (group === 'daal') return daal.question[lang === 'en' ? 'en' : 'roman'];
   return generic.which[group].question[lang === 'en' ? 'en' : 'roman'];
 };
 
@@ -103,6 +115,10 @@ const pickOption = (group, message) => {
 
 /// Every question the chat can ask here (keeps a meal request open).
 const allQuestions = () =>
-  ['roti', ...Object.keys(generic.which)].flatMap((g) => [questionFor(g, 'roman'), questionFor(g, 'en')]);
+  ['roti', 'daal', ...Object.keys(generic.which)].flatMap((g) => [questionFor(g, 'roman'), questionFor(g, 'en')]);
 
-module.exports = { defaultFor, whichGroupFor, optionsFor, questionFor, pickOption, allQuestions };
+/// A katori's grams for a daal from the "which daal?" list (not a photo dish), else null.
+const katoriFor = (food) =>
+  food && daal.options.some((o) => o.dishName === food.dishName) && !food.nutrixKey ? daal.katoriG : null;
+
+module.exports = { katoriFor, defaultFor, whichGroupFor, optionsFor, questionFor, pickOption, allQuestions };

@@ -31,9 +31,12 @@ const forwardToMlService = async ({ buffer, mimetype, filename }) => {
 
   let response;
   try {
+    // ml_service only answers the backend: the shared key (see ml_service/main.py).
+    const key = process.env.ML_SERVICE_KEY;
     response = await fetch(`${baseUrl}/analyze`, {
       method: 'POST',
       body: form,
+      headers: key ? { 'X-ML-Service-Key': key } : undefined,
       signal: AbortSignal.timeout(ANALYZE_TIMEOUT_MS),
     });
   } catch (err) {

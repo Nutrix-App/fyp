@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'config/api_config.dart';
 import 'navigation/chat_overlay_closer.dart';
 import 'navigation/route_names.dart';
 import 'providers/chat_provider.dart';
@@ -22,6 +23,8 @@ import 'widgets/safe_insets_floor.dart';
 import 'widgets/theme_ink_transition.dart';
 
 void main() {
+  // A release APK without an https server address stops here (see ApiConfig).
+  ApiConfig.checkReleaseUrl();
   runApp(const NutriXApp());
 }
 

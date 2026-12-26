@@ -7,6 +7,7 @@ const {
 } = require('../controllers/chatController');
 const validateRequest = require('../middleware/validateRequest');
 const protect = require('../middleware/authMiddleware');
+const { chatLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ router.get('/conversations/:id', protect, getConversation);
 router.post(
   '/',
   protect,
+  chatLimiter,
   [
     body('message').trim().notEmpty().withMessage('message is required').isLength({ max: 2000 }),
     body('conversationId').optional().isString(),

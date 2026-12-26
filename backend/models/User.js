@@ -53,6 +53,8 @@ const userSchema = new mongoose.Schema(
     // Forgot-password (email OTP)
     resetPasswordOTP: { type: String, default: null }, // hashed OTP
     resetPasswordOTPExpires: { type: Date, default: null },
+    // Wrong codes tried for the current OTP; at MAX_OTP_ATTEMPTS the code is dropped.
+    resetPasswordAttempts: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

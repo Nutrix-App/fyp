@@ -5772,6 +5772,46 @@ haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
   email likhte hi hat jata hai. Baaki errors (connection) email step pe banner. Kamyabi pe "We sent a code to your email."
 - Tests: Flutter 947, backend 474 (`tests/forgotPassword.routes.test.js`, `test/theme_choice_test.dart`).
 
+## Deploy Se Pehle Security Fixes (2026-12-26)
+
+**Ho gaya, abhi commit nahi hua.** Testing report (26 Dec) ke masle:
+- **ml_service sirf backend ke liye** (`ml_service/main.py`): CORS hata diya. `ML_SERVICE_KEY` set ho to `/analyze`
+  `X-ML-Service-Key` header maangta hai (`hmac.compare_digest`); set na ho to sirf localhost (is liye bina key deploy
+  hua server sab ko mana karta hai). Upload 10 MB tak (413). Backend `mlServiceClient.js` key bhejta hai.
+  **Azure pe dono jagah wahi `ML_SERVICE_KEY` set karni hai.** Tests: `tests/test_main_access.py` (5).
+- **App ka server address build setting:** `ApiConfig.baseUrl = String.fromEnvironment('API_BASE_URL',
+  defaultValue: 'http://192.168.1.104:5000')`. Release build bina `https://` ke start pe ruk jati hai
+  (`ApiConfig.checkReleaseUrl`, main.dart); LAN pe release test ke liye `--dart-define=ALLOW_HTTP=true`.
+  Release command: `flutter build apk --release --dart-define=API_BASE_URL=https://<azure-app>.azurewebsites.net`.
+- **Release signing key:** `C:/Users/PC/nutrix-keys/nutrix-upload.jks` (+ `key.properties` copy wahin), repo ke bahar;
+  `frontend/android/key.properties` gitignored. **Yeh key aur password kabhi gum na hon** (Play Store updates isi se).
+  SHA-1 `DE:A0:33:98:18:37:9A:65:A3:6C:76:7B:FA:79:BF:34:02:67:4D:50` Google Cloud Console ke Android OAuth client mein
+  daalna hai (warna release mein Google Sign-In nahi chalega). `build.gradle.kts` key ho to us se sign karta hai,
+  warna debug key. Release APK 127 MB (zyada tar exercise animations); `--split-per-abi` se chhoti hogi.
+- **Rate limits:** signup 10/ghanta/IP, Google sign-in 20/15 min/IP, NutriBot chat 30/15 min per account.
+  Signup: naam 60 tak, password 8-72.
+- **Reset code:** 5 ghalat codes pe code khatam ("Too many wrong codes. Please request a new code.")
+  (`User.resetPasswordAttempts`), IP se alag.
+- **Backend:** `helmet` (crossOriginResourcePolicy cross-origin), `X-Powered-By` band; ghalat JSON 400, bari request
+  413, ghair route 404, baaki 500 — sab JSON, stack trace sirf server log mein. `TRUST_PROXY` env (Azure pe `1`) pe
+  `trust proxy`, aur X-Forwarded-For se port hataya jata hai. Tests: `appSecurity.test.js`, `otpAttempts.routes.test.js`,
+  `mlServiceClient.test.js`, chat limit.
+- **Android:** `android:allowBackup="false"`.
+- **Azure env (backend):** `NODE_ENV=production`, `TRUST_PROXY=1`, `ML_SERVICE_KEY`, `ML_SERVICE_URL`, `MONGO_URI`,
+  `JWT_SECRET`, `JWT_EXPIRES_IN`, `GEMINI_API_KEY`, `SMTP_*`, `GOOGLE_WEB_CLIENT_ID`. ml_service: `ML_SERVICE_KEY`.
+- **Baaki:** Pillow advisory GHSA-rr9w-vmjp-9cg9 (ImageMath, hum use nahi karte, fix version nahi aaya; Dependabot #149).
+  (NutriBot daal theek ho gayi, neeche dekho.)
+- **QR code (poster):** `https://nutrix-app.github.io/app/` = Nutrix-App/app repo ka GitHub Pages (public), abhi "Coming
+  soon", `APP_URL` jagah maujood. Deploy ke baad release APK GitHub Release pe + page pe download button.
+- **NutriBot daal (user ne haan kaha):** pehle sirf "daal" -> "Savory Seasoned Lentils", "dal" -> "Dalma". Ab sirf
+  daal/dal/dhal/lentils/دال pe "Kaun si daal thi?" + buttons (Masoor, Moong, Chana, Daal mash, Mix), roti wala hi
+  `pendingChoice` (`whichFood.js` group `daal`; likh kar "chane ki" bhi). Foods: Whole masoor, Washed moong dal,
+  Channa dal, Daal Mash (photo dish), Mixed dal. Miqdar katori ya grams: **1 katori = 240 g** (USDA FNDDS "Dal",
+  1 cup = 240 g, jaisa CSV ki daal_mash), `backend/data/daalServings.json`, `whichFood.katoriFor()`; miqdar na ho to
+  "kitni thi? Jaise 1 katori, aadhi katori, ya grams mein". Saved: portionType katori, unit katori. Manual Log mein in
+  daals pe katori nahi, sirf grams (wahan nahi badla). APP_FEATURES_KNOWLEDGE mein bhi.
+- Tests: Flutter 950, backend 487, ml_service 126.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

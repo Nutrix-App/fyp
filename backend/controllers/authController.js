@@ -83,6 +83,7 @@ const forgotPassword = async (req, res) => {
   const { otp, hashedOTP, expiresAt } = generateOTP();
   user.resetPasswordOTP = hashedOTP;
   user.resetPasswordOTPExpires = expiresAt;
+  user.resetPasswordAttempts = 0;
   await user.save();
 
   await sendEmail({
@@ -93,6 +94,8 @@ const forgotPassword = async (req, res) => {
 
   res.status(200).json({ message: 'We sent a code to your email.' });
 };
+
+const MAX_OTP_ATTEMPTS = 5;
 
 // @route POST /api/auth/reset-password
 const resetPassword = async (req, res) => {
@@ -108,12 +111,24 @@ const resetPassword = async (req, res) => {
   }
 
   if (hashOTP(otp) !== user.resetPasswordOTP) {
+    // A 6-digit code can't be guessed in 5 tries: after that it is dropped
+    // and a new one has to be requested (whatever IP the tries come from).
+    user.resetPasswordAttempts = (user.resetPasswordAttempts || 0) + 1;
+    if (user.resetPasswordAttempts >= MAX_OTP_ATTEMPTS) {
+      user.resetPasswordOTP = null;
+      user.resetPasswordOTPExpires = null;
+      user.resetPasswordAttempts = 0;
+      await user.save();
+      return res.status(400).json({ message: 'Too many wrong codes. Please request a new code.' });
+    }
+    await user.save();
     return res.status(400).json({ message: 'Invalid or expired OTP' });
   }
 
   user.password = await bcrypt.hash(newPassword, SALT_ROUNDS);
   user.resetPasswordOTP = null;
   user.resetPasswordOTPExpires = null;
+  user.resetPasswordAttempts = 0;
   await user.save();
 
   res.status(200).json({ message: 'Password reset successful' });

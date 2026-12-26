@@ -1,0 +1,13 @@
+{
+  "about": "Plain 'daal' names no one daal, so NutriBot asks which one, with a button for each. A katori of any daal is 240 g: the same USDA FNDDS 'Dal' cup weight that NutriX_Dish_Data_Final.csv uses for Daal Mash (1 katori = 1 cup = 240 g). Daal Mash itself is a photo dish and uses the CSV's own katori.",
+  "katoriG": 240,
+  "katoriSource": "USDA FNDDS 'Dal': 1 cup = 240 g (as in NutriX_Dish_Data_Final.csv, daal_mash)",
+  "question": { "roman": "Kaun si daal thi?", "en": "Which daal was it?" },
+  "options": [
+    { "dishName": "Whole masoor (Masoor ki dal)", "label": "Masoor ki daal" },
+    { "dishName": "Washed moong dal (Dhuli moong ki dal)", "label": "Moong ki daal" },
+    { "dishName": "Split bengal gram dal (Channa dal)", "label": "Chana daal" },
+    { "dishName": "Daal Mash", "label": "Daal mash" },
+    { "dishName": "Mixed dal", "label": "Mix daal" }
+  ]
+}
