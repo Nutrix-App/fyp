@@ -5839,6 +5839,10 @@ haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
   `flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://nutrix-api-s26cs044.azurewebsites.net`;
   web: `MSYS_NO_PATHCONV=1 flutter build web --release --base-href /app/web/ --dart-define=API_BASE_URL=...`.
 - Privacy Policy mein Microsoft Azure ki line (26 Dec 2026).
+- **iPhone Safari pe Signup "refresh" (fix, 26 Dec):** keyboard khulne/band hone pe Signup fitted <-> scrolling layout
+  badalti thi aur logo + card dobara bante (fade-in dobara, focus gum); Safari mein har field pe keyboard toggle hota
+  hai. Ab `_logoAndCardKey` (GlobalKey) se dono layouts mein wahi rehte hain. Test: `auth_screens_fit_test.dart`
+  "does not restart the form". Web aur APK dono dobara site pe daale; Login mein aisa switch nahi hai.
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
