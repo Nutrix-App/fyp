@@ -4022,7 +4022,7 @@ Backend **201/201 pass**.
       waghera) abhi bhi light-only `AppColors.textMuted` use karte hain;
       Exercise ki naye screens ka bhi dark-mode audit karna hai.
 - [~] **Heuristic thresholds** — 2026-12-12 ko gate 0.03 + Rule A 0.95
-      2,594 photos pe measure hue, aur fixed 0.15/0.30 ki jagah per-dish
+      2,558 photos pe measure hue, aur fixed 0.15/0.30 ki jagah per-dish
       coverage cut-offs (~38 photos/dish) aa gaye; `LOW_CONFIDENCE_THRESHOLD`
       hat gaya. Baaki: cut-offs weighed Pakistani photos se check karne hain,
       `PLATE_IN_KATORI = 2` andaza hai, frontend `minConfidenceForResult` (40%)
@@ -4244,7 +4244,7 @@ xlsx kabhi edit nahi hote.
   phir mask NEAREST se **256×256** (analyze.py / plate_detection.py yehi expect karte hain).
 - `metrics.json` (test): food IoU **0.944** normal, 0.919 gray, 0.939 dark.
 
-### analyze.py rules (Part C) — dono naye models saath, 2,594 photos
+### analyze.py rules (Part C) — dono naye models saath, 2,558 photos
 
 | Photo set | Photos | Result |
 |---|---|---|

@@ -22,7 +22,7 @@ from services.plate_detection import detect_plate, plate_mask
 # classifier has an "others" class for out-of-scope *food*, but no "not
 # food at all" class, so the mask decides that case.
 # Measured with the v2 U-Net and the 47-class classifier together, exact
-# runtime preprocessing, on 2,594 photos:
+# runtime preprocessing, on 2,558 photos:
 #   - v2 test split: 1,434 food + 15 not-food. Gate rejected 10 food; all 15
 #     not-food rejected.
 #   - eval_only: 551 food look-alikes. Gate rejected 1.
