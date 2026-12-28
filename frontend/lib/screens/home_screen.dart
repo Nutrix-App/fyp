@@ -341,29 +341,36 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             ),
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: _GoalStat(
-                        label: 'Goal',
-                        value: '${data.calorieGoal}\nkcal',
-                      ),
-                    ),
-                    CalorieRing(
-                      goal: data.calorieGoal,
-                      consumed: data.caloriesConsumed,
-                      size: 160,
-                    ),
-                    Expanded(
-                      child: _GoalStat(
-                        label: 'Consumed',
-                        value: '${data.caloriesConsumed}\nkcal',
-                        alignEnd: true,
-                      ),
-                    ),
-                  ],
+                // The ring gets smaller on narrow phones (320-360px) so
+                // "Goal" / "Consumed" always keep room for one line each.
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final ringSize = (box.maxWidth - 2 * _goalStatMinWidth).clamp(110.0, 160.0);
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: _GoalStat(
+                            label: 'Goal',
+                            value: '${data.calorieGoal}\nkcal',
+                          ),
+                        ),
+                        CalorieRing(
+                          goal: data.calorieGoal,
+                          consumed: data.caloriesConsumed,
+                          size: ringSize,
+                        ),
+                        Expanded(
+                          child: _GoalStat(
+                            label: 'Consumed',
+                            value: '${data.caloriesConsumed}\nkcal',
+                            alignEnd: true,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 28),
                 MacroProgressBar(
@@ -623,6 +630,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 }
 
+/// Room each side of the calorie ring needs for "Consumed" on one line.
+const double _goalStatMinWidth = 72;
+
 class _GoalStat extends StatelessWidget {
   const _GoalStat({
     required this.label,
@@ -641,22 +651,32 @@ class _GoalStat extends StatelessWidget {
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            color: AppColors.textSecondaryOf(context),
+        // Never break a word in the middle ("Consume/d"): shrink instead.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondaryOf(context),
+            ),
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          textAlign: alignEnd ? TextAlign.end : TextAlign.start,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: AppColors.primary,
-            height: 1.2,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+          child: Text(
+            value,
+            textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+              height: 1.2,
+            ),
           ),
         ),
       ],

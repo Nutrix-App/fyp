@@ -857,6 +857,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           if (!_useImperialHeight)
             AppTextField(
               hint: 'e.g. 175',
+              suffixText: 'cm',
               controller: _heightCmController,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
@@ -872,6 +873,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
                 Expanded(
                   child: AppTextField(
                     hint: 'Feet',
+                    suffixText: 'ft',
                     controller: _feetController,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -884,6 +886,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
                 Expanded(
                   child: AppTextField(
                     hint: 'Inches',
+                    suffixText: 'in',
                     controller: _inchesController,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -918,6 +921,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           const SizedBox(height: 10),
           AppTextField(
             hint: _useImperialWeight ? 'e.g. 154' : 'e.g. 70',
+            suffixText: _useImperialWeight ? 'lb' : 'kg',
             controller: _weightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
@@ -1084,6 +1088,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
           AppTextField(
             key: const Key('target-weight-field'),
             hint: _useImperialWeight ? 'e.g. 154' : 'e.g. 70',
+            suffixText: _useImperialWeight ? 'lb' : 'kg',
             controller: _targetWeightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,

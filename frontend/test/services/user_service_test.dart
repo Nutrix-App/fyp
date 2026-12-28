@@ -312,8 +312,12 @@ void main() {
       );
       expect(await serviceWith(withPhoto).getProfilePhoto(token: 't'), jpeg);
 
-      final none = MockClient((_) async => http.Response(jsonEncode({'message': 'No profile photo'}), 404));
+      final none = MockClient((_) async => http.Response('', 204));
       expect(await serviceWith(none).getProfilePhoto(token: 't'), isNull);
+
+      // An older backend answered 404 for "no photo"; still means none.
+      final oldNone = MockClient((_) async => http.Response(jsonEncode({'message': 'No profile photo'}), 404));
+      expect(await serviceWith(oldNone).getProfilePhoto(token: 't'), isNull);
     });
 
     test('a non-image 200 is treated as an error, not a photo', () async {

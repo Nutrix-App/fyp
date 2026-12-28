@@ -250,7 +250,8 @@ class UserService {
     final response = await _sendRaw(
       () => _client.get(Uri.parse('$_baseUrl/api/users/me/photo'), headers: {'Authorization': 'Bearer $token'}),
     );
-    if (response.statusCode == 404) return null;
+    // 204 = no photo (current backend); 404 = no photo (older backend).
+    if (response.statusCode == 204 || response.statusCode == 404) return null;
     final isImage = (response.headers['content-type'] ?? '').startsWith('image/');
     if (response.statusCode == 200 && isImage) return response.bodyBytes;
     throw AuthException(

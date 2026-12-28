@@ -77,10 +77,22 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   /// the user's current setup state in the same call:
   ///   - 401 (definitely invalid/expired) -> wipe it, Onboarding.
   ///   - any other failure (network down, server error, timeout) -> leave
-  ///     the token alone (it might still be fine) and fall back to
-  ///     Onboarding rather than guessing where to route.
+  ///     the token alone (it might still be fine) and stay here with a
+  ///     "couldn't reach NutriX" message and a Try again button. Sending a
+  ///     logged-in user to Onboarding made it look like they had been
+  ///     logged out whenever the server was slow to wake up.
   ///   - success, isSetupComplete false -> resume at User Setup.
   ///   - success, isSetupComplete true -> Home.
+  /// Set when the backend couldn't be reached with a saved token.
+  String? _connectionError;
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    await _decideNextScreen();
+    if (mounted) setState(() => _retrying = false);
+  }
+
   Future<void> _decideNextScreen() async {
     final token = await _tokenStorage.readToken();
     if (!mounted) return;
@@ -109,10 +121,13 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     } on AuthException catch (e) {
       if (e.statusCode == 401) {
         await _tokenStorage.deleteToken();
+        if (!mounted) return;
+        chatBubbleVisible.value = false;
+        _goTo(const OnboardingScreen());
+        return;
       }
       if (!mounted) return;
-      chatBubbleVisible.value = false;
-      _goTo(const OnboardingScreen());
+      setState(() => _connectionError = "We couldn't reach NutriX. Check your internet connection and try again.");
     }
   }
 
@@ -252,20 +267,23 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                         ),
                       ),
                     ),
-                    Opacity(
-                      opacity: footerIn,
-                      child: Column(
-                        children: [
-                          _LoadingBar(progress: (t / 3) % 1, color: accent),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Made for Pakistani food',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.bodyOf(context),
-                          ),
-                        ],
+                    if (_connectionError != null)
+                      _ConnectionError(message: _connectionError!, retrying: _retrying, onRetry: _retry)
+                    else
+                      Opacity(
+                        opacity: footerIn,
+                        child: Column(
+                          children: [
+                            _LoadingBar(progress: (t / 3) % 1, color: accent),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Made for Pakistani food',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.bodyOf(context),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 48),
                   ],
                 ),
@@ -276,6 +294,39 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
       ),
     );
   }
+}
+
+/// Shown instead of the loading bar when a logged-in user's session
+/// couldn't be checked (no internet, or the server didn't answer).
+class _ConnectionError extends StatelessWidget {
+  const _ConnectionError({required this.message, required this.retrying, required this.onRetry});
+  final String message;
+  final bool retrying;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const Key('splash-connection-error'),
+    padding: const EdgeInsets.symmetric(horizontal: 32),
+    child: Column(
+      children: [
+        Icon(Icons.wifi_off_rounded, color: AppColors.textMutedOf(context), size: 28),
+        const SizedBox(height: 10),
+        Text(message, textAlign: TextAlign.center, style: AppTextStyles.bodyOf(context)),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: 200,
+          child: ElevatedButton(
+            key: const Key('splash-retry'),
+            onPressed: retrying ? null : onRetry,
+            child: retrying
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                : const Text('Try again'),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Fades in while moving up a little ([progress] 0..1).

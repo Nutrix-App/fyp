@@ -33,10 +33,11 @@ describe('profile photo', () => {
     expect((await request(app).put('/api/users/me/photo')).status).toBe(401);
   });
 
-  test('404 when the user has no photo', async () => {
+  test('204 (no body) when the user has no photo', async () => {
     const { token } = await createUser();
     const res = await auth(request(app).get('/api/users/me/photo'), token);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(204);
+    expect(res.body).toEqual({});
   });
 
   test('upload then fetch returns the same bytes and type', async () => {
@@ -94,7 +95,7 @@ describe('profile photo', () => {
     const a = await createUser();
     const b = await createUser();
     await upload(a.token, JPEG);
-    expect((await auth(request(app).get('/api/users/me/photo'), b.token)).status).toBe(404);
+    expect((await auth(request(app).get('/api/users/me/photo'), b.token)).status).toBe(204);
   });
 
   test('DELETE removes it', async () => {
@@ -102,7 +103,7 @@ describe('profile photo', () => {
     await upload(token, JPEG);
     const del = await auth(request(app).delete('/api/users/me/photo'), token);
     expect(del.status).toBe(200);
-    expect((await auth(request(app).get('/api/users/me/photo'), token)).status).toBe(404);
+    expect((await auth(request(app).get('/api/users/me/photo'), token)).status).toBe(204);
   });
 
   test('deleting the account deletes the photo', async () => {

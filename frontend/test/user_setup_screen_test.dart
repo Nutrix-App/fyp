@@ -394,6 +394,9 @@ void main() {
     expect(find.text('CM'), findsOneWidget); // toggle still shows both segments
     expect(find.text('5'), findsOneWidget); // 175cm -> 5 ft
     expect(find.text('8.9'), findsOneWidget); // remaining inches
+    // Filled boxes still say which is feet and which is inches.
+    expect(find.text('ft'), findsOneWidget);
+    expect(find.text('in'), findsOneWidget);
   });
 
   testWidgets('weight unit toggle switches to lb and converts the value', (tester) async {
@@ -405,6 +408,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('154.3'), findsOneWidget); // 70kg -> ~154.3 lb
+    expect(find.text('lb'), findsOneWidget); // unit after the number
   });
 
   testWidgets('valid stats advances to goal step', (tester) async {

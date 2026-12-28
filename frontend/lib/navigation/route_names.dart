@@ -23,6 +23,13 @@ final appNavigatorKey = GlobalKey<NavigatorState>();
 /// shows on Splash / Onboarding / auth / User-Setup.
 final chatBubbleVisible = ValueNotifier<bool>(false);
 
+/// True while the screen on top has the bottom nav bar (Home, History,
+/// Exercise, Profile, Reminders...). The chat bubble only shows then:
+/// screens without the bar (Manual Log, Scan, Confirm & Log, Export, the
+/// workout timer...) have their own button at the bottom, which the bubble
+/// would cover. [AppBottomNav] keeps this up to date.
+final bottomNavOnScreen = ValueNotifier<bool>(false);
+
 /// Goes up each time meals are logged outside a pushed screen (NutriBot's
 /// chat overlay pops no route), so Home and History can fetch again.
 final mealsChanged = ValueNotifier<int>(0);

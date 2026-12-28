@@ -187,8 +187,26 @@ void main() {
   testWidgets('an empty week shows no recent logs and no chart data crash', (tester) async {
     await pumpTallAndOpen(tester, mealService: fakeMealService(meals: const []));
 
-    expect(find.text('No logs match this filter.'), findsOneWidget);
+    expect(find.text('No meals logged in the last 7 days.'), findsOneWidget);
+    expect(find.text('No logs match this filter.'), findsNothing);
     expect(find.text('Weekly Average: 0 kcal/day'), findsOneWidget);
+
+    // The button opens the same "Add a meal" choice as the + button.
+    await tester.tap(find.byKey(const Key('history-log-meal')));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan Food (Photo)'), findsOneWidget);
+    expect(find.text('Log Manually'), findsOneWidget);
+  });
+
+  testWidgets('a filter with no matches still says so', (tester) async {
+    await pumpTallAndOpen(tester);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Healthy streaks'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No logs match this filter.'), findsOneWidget);
+    expect(find.byKey(const Key('history-empty')), findsNothing);
   });
 
   testWidgets('withholds the Nutrient Insight card with too few logged days', (tester) async {

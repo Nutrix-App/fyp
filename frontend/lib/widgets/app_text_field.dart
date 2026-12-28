@@ -16,6 +16,7 @@ class AppTextField extends StatefulWidget {
     this.inputFormatters,
     this.validator,
     this.suffixIcon,
+    this.suffixText,
     this.textInputAction = TextInputAction.next,
     this.autovalidateMode = AutovalidateMode.onUnfocus,
     this.onChanged,
@@ -34,6 +35,10 @@ class AppTextField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
   final Widget? suffixIcon;
+
+  /// A unit shown after the typed value ("cm", "ft", "kg"), so a filled
+  /// box still says what the number means once the hint is gone.
+  final String? suffixText;
   final TextInputAction textInputAction;
   final ValueChanged<String>? onChanged;
   final bool autofocus;
@@ -115,6 +120,8 @@ class _AppTextFieldState extends State<AppTextField> {
                 : AppColors.surface,
             prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 19, color: AppColors.textMutedOf(context)),
             suffixIcon: widget.suffixIcon,
+            suffixText: widget.suffixText,
+            suffixStyle: TextStyle(color: AppColors.textSecondaryOf(context), fontSize: 14),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),

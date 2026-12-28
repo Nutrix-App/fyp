@@ -135,7 +135,7 @@ void main() {
   });
 
   testWidgets(
-    'a network failure falls back to Onboarding without touching the token',
+    'a network failure stays on the splash with Try again, without touching the token',
     (tester) async {
       final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
       final userService = UserService(
@@ -148,11 +148,14 @@ void main() {
       await pumpAndWaitForSplash(tester, userService: userService, tokenStorage: tokenStorage);
 
       expect(tokenStorage.savedToken, 'test-token'); // untouched — might still be valid
-      expect(find.text('Skip'), findsOneWidget); // Onboarding-screen content
+      // Not Onboarding: a logged-in user must not look logged out.
+      expect(find.text('Skip'), findsNothing);
+      expect(find.byKey(const Key('splash-connection-error')), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
     },
   );
 
-  testWidgets('a 500 server error falls back to Onboarding without touching the token', (
+  testWidgets('a 500 server error stays on the splash with Try again, without touching the token', (
     tester,
   ) async {
     final tokenStorage = FakeTokenStorage()..savedToken = 'test-token';
@@ -166,6 +169,45 @@ void main() {
     await pumpAndWaitForSplash(tester, userService: userService, tokenStorage: tokenStorage);
 
     expect(tokenStorage.savedToken, 'test-token'); // untouched
-    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('Skip'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('Try again goes to Home once the server answers', (tester) async {
+    var calls = 0;
+    final userService = UserService(
+      baseUrl: 'http://localhost:5000',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/api/users/me')) {
+          calls += 1;
+          if (calls == 1) throw http.ClientException('Connection refused');
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'id': '1',
+                'name': 'Scheeza',
+                'email': 'scheeza.wellness@email.com',
+                'isSetupComplete': true,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'message': 'Not found'}), 404);
+      }),
+    );
+
+    await pumpAndWaitForSplash(
+      tester,
+      userService: userService,
+      tokenStorage: FakeTokenStorage()..savedToken = 'test-token',
+    );
+    expect(find.text('Try again'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('splash-retry')));
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+
+    expect(calls, greaterThanOrEqualTo(2));
+    expect(find.text("Today's Meals"), findsOneWidget); // Home
   });
 }

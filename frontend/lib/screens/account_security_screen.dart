@@ -157,7 +157,7 @@ class AccountSecurityScreen extends StatelessWidget {
                   SettingsRow(
                     icon: Icons.lock_outline_rounded,
                     title: 'Change Password',
-                    subtitle: 'Last updated 3 months ago',
+                    subtitle: 'Set a new password for your account',
                     trailing: const SettingsChevron(),
                     onTap: () => _push(
                       context,

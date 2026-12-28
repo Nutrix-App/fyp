@@ -32,9 +32,10 @@ class _FloatingChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: chatBubbleVisible,
-      builder: (context, visible, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([chatBubbleVisible, bottomNavOnScreen]),
+      builder: (context, _) {
+        final visible = chatBubbleVisible.value && bottomNavOnScreen.value;
         final overlayOpen = context.select<ChatProvider, bool>((p) => p.overlayOpen);
         if (!visible || overlayOpen) return const SizedBox.shrink();
 
@@ -78,7 +79,11 @@ class _BubbleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // container: true keeps this label on the bubble itself. Without it the
+    // label merged up into the app's root node, so with a screen reader on,
+    // a tap on any empty part of the screen opened the chat.
     return Semantics(
+      container: true,
       button: true,
       label: 'Open NutriBot chat',
       child: Material(

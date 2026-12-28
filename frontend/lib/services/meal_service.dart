@@ -284,7 +284,9 @@ class MealService {
 
     http.Response response;
     try {
-      final streamed = await _client.send(request).timeout(const Duration(seconds: 25));
+      // 60s: after the photo server has been idle, its first analysis can
+      // take 25-30s (the models load again); later ones take a few seconds.
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 60));
       response = await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw const AuthException('The analysis is taking too long. Please try again.');

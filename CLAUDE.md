@@ -2752,6 +2752,9 @@ khud ab **ek real, Gemini-backed RAG chatbot** hai, jo poori app mein ek
   poora Log→Analyzing→Confirm&Log capture-flow) — Splash/Onboarding/Signup/
   Login/Forgot-Password/User-Setup par **nahi** dikhti (login se pehle
   `/api/chat` beykar hai, JWT-protected hai).
+  **UPDATE (2026-12-28):** ab bubble sirf un screens pe hai jin pe bottom nav ho (Home, History,
+  Exercise, Profile, Reminders...). Log/Scan, Analyzing, Confirm & Log, Manual Log, Export, timer pe nahi —
+  dekho "UX Audit Fixes" section.
 - **Overlay mechanism**: `showModalBottomSheet(isScrollControlled: true)`,
   `FractionallySizedBox(heightFactor: 0.8)` — upar 20% dim scrim tap-to-close
   (default modal-barrier behavior). Conversation-history list isi sheet ke
@@ -5858,6 +5861,42 @@ sakta hai: agar pehla message tha to us ki conversation id rakh li jati hai (agl
 agar us ne meal save kiya to Home/History refresh. New Chat / purani chat kholna / sign-out bhi purana jawab
 nahi dikhate (pehle New Chat ke baad purana jawab naye chat mein aa jata tha). Tests: provider +6, sheet +1;
 Flutter 959.
+
+## UX Audit Fixes — 10 Masle (2026-12-28)
+
+**Ho gaya.** ux-audit skill (jezweb/claude-skills) ke tareeqe se live web build ka audit kiya (headless
+Chrome, Playwright, semantics tree), phir user ne 10 masle theek karwaye (#8 chhoda):
+
+1. **Screen reader mode mein khaali jagah tap = chat khulti thi:** bubble ka label root node mein merge
+   ho raha tha. `_BubbleButton` ab `Semantics(container: true, button: true, label: 'Open NutriBot chat')`.
+2. **Web crash** "Cannot read properties of null (reading 'e')" (History -> Filter -> Esc -> Home -> chat ->
+   send -> History): chat overlay hatate waqt message box ka focus reh jata tha. `chat_sheet.dart`
+   `close()` pehle `FocusManager.instance.primaryFocus?.unfocus()`.
+3. **Pehli photo scan 25 s pe timeout** (server so kar uthta hai, jawab baad mein aata tha):
+   `MealService.analyzePhoto` timeout 60 s.
+4. **Server slow/band ho to logged-in user Onboarding pe:** Splash ab sirf 401 pe token mita kar Onboarding;
+   baaki har error pe "We couldn't reach NutriX. Check your internet connection and try again." + "Try
+   again" (Keys `splash-connection-error`, `splash-retry`), token rehta hai.
+5. **"Consumed" 320/360 px pe toot-ta tha:** Home calorie ring ka size `LayoutBuilder` se (`_goalStatMinWidth`
+   72), labels/values `FittedBox(scaleDown)`; ring ke andar bhi FittedBox.
+6. **Photo na ho to console 404:** `GET /api/users/me/photo` ab **204** (khaali) deta hai; app 204 aur 404
+   dono ko "photo nahi" samajhti hai.
+7. **Chat bubble neeche ke buttons chhupata tha (user ka faisla):** bubble sirf bottom nav wali screens pe.
+   `bottomNavOnScreen` (`route_names.dart`) — `AppBottomNav` ka `_NavPresence` batata hai ke nav wali route
+   abhi current hai (`ModalRoute.isCurrentOf`); bubble = `chatBubbleVisible && bottomNavOnScreen`.
+9. Change Password ka jhoota "Last updated 3 months ago" -> "Set a new password for your account".
+10. **History khaali:** naye user ko "No meals logged in the last 7 days." + "Log a meal" button (choice
+    sheet); filter ke baad khaali ho to "No logs match this filter.".
+11. **Units:** `AppTextField.suffixText`; Setup ke cm / ft / in / kg / lb dabbon mein unit likhi dikhti hai.
+
+**Check:** Flutter 965 pass, backend 487 pass. Web build 320/360/375/390/412/768/1024/1440 px (do dark) pe
+script se: crash wala raasta (koi pageerror nahi), bubble (Home haan, Manual Log nahi), History khaali,
+Consumed ek line, Change Password, khaali-jagah tap, splash retry (`/api/users/me` band), 30 s der wala
+analyze (42.8 s mein jawab). Pixel 7 emulator (release APK, Azure) pe bhi: crash raasta, Manual Log, Change
+Password, internet band -> "Try again" -> Home. Asli phone pe nahi.
+
+**Audit ke baaki (theek nahi kiye):** #8 aur Low list (jaise "+" FAB ka screen-reader label nahi). 320 px pe
+Home ka bubble "Protein" line ke upar aata hai (faisle ke mutabiq).
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

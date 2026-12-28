@@ -34,11 +34,13 @@ const uploadPhoto = async (req, res) => {
   });
 };
 
-// @route GET /api/users/me/photo — the image itself, or 404 if none.
+// @route GET /api/users/me/photo — the image itself, or 204 (no body) if none.
+// 204, not 404: "no photo yet" is a normal answer, and a 404 shows up as an
+// error in the browser console on every Home load of the web app.
 const getPhoto = async (req, res) => {
   const photo = await ProfilePhoto.findOne({ userId: req.user._id });
   if (!photo) {
-    return res.status(404).json({ message: 'No profile photo' });
+    return res.status(204).end();
   }
   res.set({
     'Content-Type': photo.contentType,

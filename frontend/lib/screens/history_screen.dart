@@ -379,9 +379,35 @@ class _HistoryScreenState extends State<HistoryScreen> with RouteAware {
                 ],
               ),
               const SizedBox(height: 12),
-              if (logs.isEmpty)
+              if (logs.isEmpty && data.recentLogs.isEmpty)
+                // Nothing logged this week at all: say so, and offer the
+                // way in (a new user used to see "No logs match this filter."
+                // with no filter set).
                 Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
+                  key: const Key('history-empty'),
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Text(
+                          'No meals logged in the last 7 days.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodyOf(context),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          key: const Key('history-log-meal'),
+                          onPressed: () => showLogChoiceSheet(context, tokenStorage: widget.tokenStorage),
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Log a meal'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (logs.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Center(
                     child: Text('No logs match this filter.', style: AppTextStyles.bodyOf(context)),
                   ),

@@ -13,7 +13,7 @@ import 'package:nutrix/utils/birthday.dart';
 /// stay consistent in tests without hardcoding response content that has
 /// to be kept in sync with what each test happens to type in.
 /// The in-memory profile photo for [fakeUserService]. [bytes] null = no photo
-/// (GET answers 404). An upload stores the whole multipart body as [bytes],
+/// (GET answers 204). An upload stores the whole multipart body as [bytes],
 /// so tests check it `contains` what they sent.
 class FakePhotoStore {
   FakePhotoStore({this.bytes});
@@ -56,7 +56,7 @@ UserService fakeUserService({
           case 'GET':
             photoStore.fetches += 1;
             final bytes = photoStore.bytes;
-            if (bytes == null) return http.Response(jsonEncode({'message': 'No profile photo'}), 404);
+            if (bytes == null) return http.Response('', 204);
             return http.Response.bytes(bytes, 200, headers: {'content-type': 'image/jpeg'});
           case 'PUT':
             photoStore.uploads += 1;

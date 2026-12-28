@@ -78,6 +78,10 @@ void showChatSheet(BuildContext context, {OverlayState? overlay, VoiceInput? voi
   void close() {
     if (closed) return; // guards a double-fire (e.g. scrim + X in one frame)
     closed = true;
+    // Let go of the message box's focus first: removing the overlay while
+    // the box still had focus left a focus node with no layout behind, and
+    // the web build then crashed asking for its position.
+    FocusManager.instance.primaryFocus?.unfocus();
     entry.remove();
     chatProvider.setOverlayOpen(false);
   }

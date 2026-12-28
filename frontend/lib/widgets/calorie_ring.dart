@@ -2,12 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 class CalorieRing extends StatelessWidget {
-  const CalorieRing({
-    super.key,
-    required this.goal,
-    required this.consumed,
-    this.size = 190,
-  });
+  const CalorieRing({super.key, required this.goal, required this.consumed, this.size = 190});
 
   final int goal;
   final int consumed;
@@ -37,25 +32,32 @@ class CalorieRing extends StatelessWidget {
               strokeCap: StrokeCap.round,
             ),
           ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${remaining.abs()}',
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: isOver ? AppColors.error : AppColors.textPrimaryOf(context),
-                ),
+          // Shrinks to fit inside a smaller ring (narrow phones).
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${remaining.abs()}',
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      color: isOver ? AppColors.error : AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  Text(
+                    isOver ? 'kcal Over' : 'Remaining',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isOver ? AppColors.error : AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                isOver ? 'kcal Over' : 'Remaining',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: isOver ? AppColors.error : AppColors.textSecondaryOf(context),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),

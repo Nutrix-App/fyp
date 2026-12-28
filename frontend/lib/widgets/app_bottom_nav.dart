@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/route_names.dart';
 import '../theme/app_colors.dart';
 
 enum AppTab { home, history, exercise, profile }
@@ -24,6 +25,10 @@ class AppBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _NavPresence(child: _bar(context));
+  }
+
+  Widget _bar(BuildContext context) {
     return BottomAppBar(
       shape: const CircularNotchedRectangle(),
       notchMargin: 8,
@@ -122,4 +127,44 @@ class _NavItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tells [bottomNavOnScreen] whether this bar's screen is the one on top.
+/// A screen pushed over it (Manual Log, a dialog, a sheet) makes its route
+/// no longer current, so the flag goes false until the user comes back.
+class _NavPresence extends StatefulWidget {
+  const _NavPresence({required this.child});
+  final Widget child;
+
+  @override
+  State<_NavPresence> createState() => _NavPresenceState();
+}
+
+class _NavPresenceState extends State<_NavPresence> {
+  static final Set<_NavPresenceState> _current = {};
+
+  static void _publish() {
+    // After the frame: the flag rebuilds the bubble, which must not happen
+    // in the middle of this build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      bottomNavOnScreen.value = _current.isNotEmpty;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final changed = isCurrent ? _current.add(this) : _current.remove(this);
+    if (changed) _publish();
+  }
+
+  @override
+  void dispose() {
+    if (_current.remove(this)) _publish();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
