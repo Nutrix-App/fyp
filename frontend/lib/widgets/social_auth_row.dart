@@ -74,7 +74,7 @@ class _SocialButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton(
       onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
+      style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
         backgroundColor: AppColors.surfaceOf(context),
         foregroundColor: AppColors.textPrimaryOf(context),
         side: BorderSide(color: AppColors.borderOf(context)),

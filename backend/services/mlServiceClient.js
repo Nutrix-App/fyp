@@ -8,7 +8,10 @@
 //
 // Uses Node's built-in fetch/FormData/Blob (Node 18+ ships all three via
 // undici) — no axios/node-fetch/form-data package needed.
-const ANALYZE_TIMEOUT_MS = 20000;
+// The app waits 60 s for this route (frontend MealService.analyzePhoto), so
+// wait a little less here: a slow first photo (cold server) still gets its
+// real answer instead of "Could not reach the analysis service".
+const ANALYZE_TIMEOUT_MS = 50000;
 
 /// [buffer] is the raw image bytes (from multer's memory storage —
 /// req.file.buffer), [mimetype]/[filename] describe it to ml_service.

@@ -130,7 +130,8 @@ honi chahiye FYP report mein.
 
 ## Design Source
 
-Figma design `/design` folder mein screenshots ke tor par hai. Isi ko base bana kar
+**(2027-01-01: `/design` folder hata diya, app ban chuki hai; screenshots git history mein hain.)**
+Figma design `/design` folder mein screenshots ke tor par tha. Isi ko base bana kar
 Flutter widgets banane hain — improve karna hai (spacing/hierarchy/consistency),
 lekin overall structure/flow same rakhna hai jo Figma mein hai.
 
@@ -4073,6 +4074,11 @@ Backend **201/201 pass**.
       2026-12-16 ko 429 se pata chala). Har NutriBot message 1-2 requests. Demo/deploy se
       pehle: billing enable karo ya kam limit wala plan socho. Quota khatam ho to chat
       "couldn't respond" dikhati hai.
+- [x] **Folder ki safai (2027-01-01, user ke kehne pe).** Hata diya (sab git history mein hai, commit `81a6806`
+      tak): `master_prompt.md`, `phases.md`, `NutriX_App_47_Classes_Prompt.md`, root ki 3 mp3, `exercise_animations/`
+      (app `frontend/assets/exercise_motion/` use karti hai), `design/`, `frontend/tool/`, aur `frontend/macos|linux|windows`
+      (app sirf Android / iOS / web hai). Phase 3/4 report files Recycle Bin mein. Purane `.pth` backups
+      (`ml_service/models/`) nahi chhede, woh git mein nahi hain.
 - [ ] **Testing phase** — Status Tracker ka aakhri item; end-to-end manual
       QA + FYP report ke liye final evaluation numbers.
       - Help & Support se ek test message bhejo aur check karo ke
@@ -5897,6 +5903,31 @@ Password, internet band -> "Try again" -> Home. Asli phone pe nahi.
 
 **Audit ke baaki (theek nahi kiye):** #8 aur Low list (jaise "+" FAB ka screen-reader label nahi). 320 px pe
 Home ka bubble "Protein" line ke upar aata hai (faisle ke mutabiq).
+
+## Scan Error Fix, Keyboard Band, Touch Effect Hataya (2027-01-01)
+
+**Ho gaya; commit, push aur deploy 2027-01-01.** User ki testing ke 3 masle:
+
+- **"Could not reach the analysis service":** ML service kharab nahi hui thi (Azure log mein teeno photos
+  ka jawab 200, koi restart nahi). Wajah: dono models **pehli photo pe** load hote the (`model_loader.py`
+  lazy), aur service kai din se chal rahi thi lekin aaj pehli photo thi; load + analysis 20 s se zyada, jab
+  ke backend (`mlServiceClient.js`) sirf 20 s rukta tha. Garam service pe ek photo ~5 s (12 MP ~7 s).
+  Fix: (1) `ml_service/main.py` mein `lifespan` -> `warm_up()` start pe dono models load kar ke ek grey
+  tasveer pe chalata hai (server tab tak request nahi leta; `ML_WARMUP=0` se band; local ~8 s);
+  (2) `/analyze` ab `run_in_threadpool` mein, taake analysis ke dauran health check ruke nahi;
+  (3) backend `ANALYZE_TIMEOUT_MS` 20 s -> **50 s** (app khud 60 s rukti hai).
+  Note: is computer pe purana starlette 0.37 install hai, is liye `test_main_access.py` ke 3 tests (TestClient
+  `client=`) local pe fail hote hain; `requirements.txt` ke versions (starlette 1.6.0) ke saath sab 128 pass.
+- **Keyboard band nahi hota tha:** Flutter phone pe text box ke bahar tap se keyboard band nahi karta.
+  `widgets/keyboard_dismisser.dart` (`KeyboardDismisser`, main.dart builder mein): khaali jagah tap = band
+  (buttons apna tap jeette hain, is liye chat ka Send keyboard khula rakhta hai), list/page drag = band
+  (`ScrollViewKeyboardDismissBehavior.onDrag`, ScrollConfiguration se). Test: `widgets/keyboard_dismisser_test.dart`.
+- **Touch effect hataya (user ka faisla):** button/row dabane pe phailta ripple aur dabate waqt ka rang poori
+  app se band. `app_theme.dart` (light + dark): `splashFactory: NoSplash`, splash/highlight transparent,
+  Text/Outlined/Filled/Icon button themes + Elevated style `overlayColor` transparent; jin 24 buttons ka apna
+  `styleFrom` hai un mein `overlayColor: Colors.transparent`. Test: `theme_no_touch_effect_test.dart`
+  (purane theme pe fail hota hai). Phone ki "Show taps" setting ka is se talluq nahi.
+- Tests: Flutter 972, ml_service 128 (sahi versions), backend ML tests pass.
 
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 

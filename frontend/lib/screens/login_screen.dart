@@ -295,7 +295,7 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: _goToForgotPassword,
-              style: TextButton.styleFrom(
+              style: TextButton.styleFrom(overlayColor: Colors.transparent, 
                 padding: EdgeInsets.zero,
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,

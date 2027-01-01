@@ -302,7 +302,7 @@ class _PhotoAdjustScreenState extends State<PhotoAdjustScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  style: OutlinedButton.styleFrom(
+                  style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white38),
                     minimumSize: const Size(64, 50),
@@ -316,7 +316,7 @@ class _PhotoAdjustScreenState extends State<PhotoAdjustScreen> {
                 child: ElevatedButton(
                   key: const Key('photo-adjust-use'),
                   onPressed: _saving ? null : _usePhoto,
-                  style: ElevatedButton.styleFrom(
+                  style: ElevatedButton.styleFrom(overlayColor: Colors.transparent, 
                     backgroundColor: AppColors.primaryOnDark,
                     foregroundColor: const Color(0xFF0B1210),
                     minimumSize: const Size(64, 50),

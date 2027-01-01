@@ -1,13 +1,45 @@
 import hmac
 import io
+import logging
 import os
+import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from PIL import Image
 
 from services.analyze import analyze_image
 
-app = FastAPI(title="NutriX ML Inference Service")
+logger = logging.getLogger("uvicorn.error")
+
+
+def warm_up() -> None:
+    """Load both models and run them once on a plain grey picture.
+
+    The models used to load on the first photo, which then took longer than
+    the backend waits (it gave up with "Could not reach the analysis
+    service"). Doing it here, before the server accepts requests, makes the
+    first real photo as fast as the rest. ML_WARMUP=0 skips it.
+    """
+    if os.environ.get("ML_WARMUP", "1") == "0":
+        return
+    from services.inference import predict_dish_with_top3, predict_mask
+
+    started = time.monotonic()
+    image = Image.new("RGB", (256, 256), (128, 128, 128))
+    predict_dish_with_top3(image)
+    predict_mask(image)
+    logger.info("Models loaded and warmed up in %.1fs", time.monotonic() - started)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await run_in_threadpool(warm_up)
+    yield
+
+
+app = FastAPI(title="NutriX ML Inference Service", lifespan=lifespan)
 
 # Only the Node backend calls this service (POST /api/meals/analyze proxies
 # the app's photo here); the app never calls it directly. So there is no
@@ -55,4 +87,6 @@ async def analyze(
     except Exception:
         raise HTTPException(status_code=400, detail="Could not read image file")
 
-    return analyze_image(image)
+    # The models are CPU heavy: run them on a worker thread so the server
+    # still answers Azure's health checks while a photo is analysed.
+    return await run_in_threadpool(analyze_image, image)

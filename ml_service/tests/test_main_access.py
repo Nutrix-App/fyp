@@ -58,3 +58,26 @@ def test_no_cors_for_browsers():
 
 def test_health_check_is_open():
     assert TestClient(main.app).get("/").json()["status"] == "ok"
+
+
+def test_warm_up_runs_both_models_once(monkeypatch):
+    import services.inference as inference
+
+    calls = []
+    monkeypatch.setattr(inference, "predict_dish_with_top3", lambda image: calls.append("dish"))
+    monkeypatch.setattr(inference, "predict_mask", lambda image: calls.append("mask"))
+    monkeypatch.delenv("ML_WARMUP", raising=False)
+    with TestClient(main.app) as client:
+        assert client.get("/").status_code == 200
+    assert calls == ["dish", "mask"]
+
+
+def test_warm_up_can_be_skipped(monkeypatch):
+    import services.inference as inference
+
+    calls = []
+    monkeypatch.setattr(inference, "predict_dish_with_top3", lambda image: calls.append("dish"))
+    monkeypatch.setenv("ML_WARMUP", "0")
+    with TestClient(main.app):
+        pass
+    assert calls == []

@@ -584,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                               tokenStorage: _tokenStorage,
                             ),
                           ),
-                          style: TextButton.styleFrom(
+                          style: TextButton.styleFrom(overlayColor: Colors.transparent, 
                             padding: EdgeInsets.zero,
                             minimumSize: const Size(0, 0),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,

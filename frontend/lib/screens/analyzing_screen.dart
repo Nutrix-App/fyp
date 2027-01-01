@@ -313,7 +313,7 @@ class _OverlayActions extends StatelessWidget {
       children: [
         OutlinedButton(
           onPressed: onLogManually,
-          style: OutlinedButton.styleFrom(
+          style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
             foregroundColor: Colors.white,
             side: const BorderSide(color: Colors.white38),
           ),
@@ -326,7 +326,7 @@ class _OverlayActions extends StatelessWidget {
           // `minimumSize: Size.fromHeight(52)`, i.e. an infinite minimum
           // width — that crashes layout when the button sits side-by-side
           // in a Row. Override with a finite minimum here.
-          style: ElevatedButton.styleFrom(minimumSize: const Size(64, 44)),
+          style: ElevatedButton.styleFrom(overlayColor: Colors.transparent, minimumSize: const Size(64, 44)),
           child: Text(onRetry != null ? 'Retry' : 'Cancel'),
         ),
       ],
@@ -429,7 +429,7 @@ class _SuggestionButton extends StatelessWidget {
         width: double.infinity,
         child: OutlinedButton(
           onPressed: onTap,
-          style: OutlinedButton.styleFrom(
+          style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
             foregroundColor: Colors.white,
             side: const BorderSide(color: Colors.white38),
             minimumSize: const Size(64, 44),

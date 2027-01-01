@@ -356,7 +356,7 @@ class _PlanHero extends StatelessWidget {
                   child: ElevatedButton(
                     key: const Key('monthlyPlanPrimaryButton'),
                     onPressed: onPrimary,
-                    style: ElevatedButton.styleFrom(
+                    style: ElevatedButton.styleFrom(overlayColor: Colors.transparent, 
                       backgroundColor: Colors.white,
                       foregroundColor: AppColors.primaryDark,
                     ),

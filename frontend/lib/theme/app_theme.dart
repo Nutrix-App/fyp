@@ -4,6 +4,15 @@ import 'app_colors.dart';
 class AppTheme {
   AppTheme._();
 
+  // No touch effect: the ripple that spread over a button or row when it was
+  // tapped, and the tint while it was held, felt distracting (user's choice,
+  // 2027-01-01). The tap still works; it just isn't painted.
+  static const _noOverlay = WidgetStatePropertyAll<Color>(Colors.transparent);
+  static const _noTouchStyle = ButtonStyle(
+    overlayColor: _noOverlay,
+    splashFactory: NoSplash.splashFactory,
+  );
+
   static ThemeData get light {
     return ThemeData(
       useMaterial3: true,
@@ -14,6 +23,13 @@ class AppTheme {
         surface: AppColors.background,
       ),
       fontFamily: 'Roboto',
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      textButtonTheme: const TextButtonThemeData(style: _noTouchStyle),
+      outlinedButtonTheme: const OutlinedButtonThemeData(style: _noTouchStyle),
+      filledButtonTheme: const FilledButtonThemeData(style: _noTouchStyle),
+      iconButtonTheme: const IconButtonThemeData(style: _noTouchStyle),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
@@ -22,6 +38,8 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
           backgroundColor: AppColors.primaryDark,
           foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(52),
@@ -48,6 +66,13 @@ class AppTheme {
         surface: AppColors.darkSurface,
       ),
       fontFamily: 'Roboto',
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      textButtonTheme: const TextButtonThemeData(style: _noTouchStyle),
+      outlinedButtonTheme: const OutlinedButtonThemeData(style: _noTouchStyle),
+      filledButtonTheme: const FilledButtonThemeData(style: _noTouchStyle),
+      iconButtonTheme: const IconButtonThemeData(style: _noTouchStyle),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.darkBackground,
         foregroundColor: AppColors.darkTextPrimary,
@@ -76,6 +101,8 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
           backgroundColor: AppColors.primaryOnDark,
           foregroundColor: const Color(0xFF0B1210), // dark text on the brighter dark-mode green
           minimumSize: const Size.fromHeight(52),
