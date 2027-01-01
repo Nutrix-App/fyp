@@ -5943,6 +5943,14 @@ is liye safed protein / carbs / fats numbers nazar nahi aate the. Ab `AppColors.
 `darkCardElevated`) aur kcal `accentOf`. Light mode waisa hi. Test: `test/totals_card_dark_test.dart`. Flutter 969 pass.
 Site pe nayi APK + web daal di.
 
+## Google Sign-In (Web) — Chup Chaap Rukna Theek (2027-01-02)
+
+User ne bataya Google sign-in/up nahi ho raha (screenshot iPhone Safari ka). Live site pe Google ka popup sahi khulta hai;
+kamzori yeh mili ke web pe `requestScopes` ka true/false scope ke naam text mein milata hai ("email" vs ".../userinfo.email"),
+false pe app bina message ruk jati thi. Ab woh jawab ignore hota hai (token server check karta hai), aur popup block / ijazat
+mana hone ke alag messages hain. Sirf web; Android ka raasta aur APK nahi badle. Test: `services/google_auth_service_web_test.dart`.
+**Asli Google account se abhi confirm nahi hua** ke user ka masla isi se tha.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

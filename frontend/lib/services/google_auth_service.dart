@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
@@ -31,8 +31,9 @@ abstract class GoogleAuthService {
 }
 
 class RealGoogleAuthService implements GoogleAuthService {
-  RealGoogleAuthService({GoogleSignIn? googleSignIn})
-    : _googleSignIn =
+  RealGoogleAuthService({GoogleSignIn? googleSignIn, @visibleForTesting bool onWeb = kIsWeb})
+    : _onWeb = onWeb,
+      _googleSignIn =
           googleSignIn ??
           GoogleSignIn(
             scopes: const ['email'],
@@ -46,13 +47,14 @@ class RealGoogleAuthService implements GoogleAuthService {
           );
 
   final GoogleSignIn _googleSignIn;
+  final bool _onWeb;
 
   /// What a browser asks Google for. `email` puts the address (and whether it
   /// is verified) in the token, which the backend reads.
   static const _webScopes = ['openid', 'email', 'profile'];
 
   @override
-  Future<GoogleCredential?> signIn() => kIsWeb ? _signInOnWeb() : _signInOnPhone();
+  Future<GoogleCredential?> signIn() => _onWeb ? _signInOnWeb() : _signInOnPhone();
 
   /// Web: only the Google popup and its access token. The plugin's own
   /// `signIn()` also calls Google's People API afterwards to build a profile;
@@ -61,8 +63,11 @@ class RealGoogleAuthService implements GoogleAuthService {
   /// profile itself, so that call isn't needed.
   Future<GoogleCredential?> _signInOnWeb() async {
     try {
-      final granted = await _googleSignIn.requestScopes(_webScopes);
-      if (!granted) return null;
+      // The true/false answer is not used: it compares scope names as text,
+      // and Google may send them in another form ("email" or ".../userinfo.email"),
+      // which ended the sign-in with no message. The backend checks the token
+      // and its verified email anyway.
+      await _googleSignIn.requestScopes(_webScopes);
       final tokens = await GoogleSignInPlatform.instance.getTokens(email: '');
       final accessToken = tokens.accessToken;
       if (accessToken == null) {
@@ -75,6 +80,12 @@ class RealGoogleAuthService implements GoogleAuthService {
       // The popup was closed: the user cancelled, not an error.
       if ('$e'.contains('popup_closed')) return null;
       debugPrint('Google sign-in (web) failed: $e');
+      if ('$e'.contains('popup_failed_to_open')) {
+        throw const AuthException('Your browser blocked the Google window. Allow pop-ups for this site and try again.');
+      }
+      if ('$e'.contains('access_denied')) {
+        throw const AuthException('Google sign-in was not allowed. Please try again and choose Continue.');
+      }
       throw const AuthException('Google sign-in failed. Please try again.');
     }
   }
