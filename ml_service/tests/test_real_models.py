@@ -18,7 +18,7 @@ needs_models = pytest.mark.skipif(
     not (CLASSIFIER.exists() and SEGMENTER.exists()), reason="model .pth file missing"
 )
 
-# Section 3 of NutriX_App_47_Classes_Prompt.md, in checkpoint order:
+# The 47 class names, in checkpoint order:
 # (raw class name, app key). Written out here, not imported, so the test
 # checks the code against the spec.
 SECTION_3 = [
