@@ -5936,6 +5936,13 @@ Home ka bubble "Protein" line ke upar aata hai (faisle ke mutabiq).
   (purane theme pe fail hota hai). Phone ki "Show taps" setting ka is se talluq nahi.
 - Tests: Flutter 972, ml_service 128 (sahi versions), backend ML tests pass.
 
+## Dark Mode Mein Calories Ka Dabba (2027-01-02)
+
+Confirm & Log ("Total Nutrients Estimated") aur Log Manually ("Meal Total") ka dabba dark mode mein bhi halka sabz tha,
+is liye safed protein / carbs / fats numbers nazar nahi aate the. Ab `AppColors.totalsCardOf(context)` (dark mein
+`darkCardElevated`) aur kcal `accentOf`. Light mode waisa hi. Test: `test/totals_card_dark_test.dart`. Flutter 969 pass.
+Site pe nayi APK + web daal di.
+
 ## FYP Report Mein Kya Likhna Hai (Limitations / Disclosures)
 
 **Shuru (2026-12-14).** Report ki file repo mein nahi hai — isliye jo baatein report

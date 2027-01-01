@@ -868,7 +868,7 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
+                          color: AppColors.totalsCardOf(context),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Column(
@@ -884,10 +884,10 @@ class _ConfirmLogScreenState extends State<ConfirmLogScreen> {
                             // drift out of sync with the weight/macros.
                             Text(
                               '${_result.calories.round()} kcal',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 28,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.primary,
+                                color: AppColors.accentOf(context),
                               ),
                             ),
                             const SizedBox(height: 12),

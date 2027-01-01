@@ -260,7 +260,7 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.primaryLight,
+              color: AppColors.totalsCardOf(context),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Column(
@@ -272,10 +272,10 @@ class _ManualLogScreenState extends State<ManualLogScreen> {
                 const SizedBox(height: 4),
                 Text(
                   '${totals.calories.round()} kcal',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
+                    color: AppColors.accentOf(context),
                   ),
                 ),
                 const SizedBox(height: 12),

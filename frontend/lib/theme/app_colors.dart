@@ -51,6 +51,8 @@ class AppColors {
   static Color scaffoldBg(BuildContext context) => _isDark(context) ? darkBackground : background;
   static Color surfaceOf(BuildContext context) => _isDark(context) ? darkSurface : surface;
   static Color cardOf(BuildContext context) => _isDark(context) ? darkCard : Colors.white;
+  /// The calories + macros box on Confirm & Log and Log Manually.
+  static Color totalsCardOf(BuildContext context) => _isDark(context) ? darkCardElevated : primaryLight;
   static Color accentOf(BuildContext context) => _isDark(context) ? primaryOnDark : primary;
   static Color textPrimaryOf(BuildContext context) => _isDark(context) ? darkTextPrimary : textPrimary;
   static Color textSecondaryOf(BuildContext context) => _isDark(context) ? darkTextSecondary : textSecondary;
