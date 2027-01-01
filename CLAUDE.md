@@ -5836,6 +5836,8 @@ haan/nahi ke lafzon se parha jata tha ("nahi" dekh kar sab cancel).
   `torch==2.13.0+cpu`, `torchvision==0.28.0+cpu`, pytest nahi). Backend zip: git-tracked files, tests/scripts nahi.
   Build ~10 min; CLI 504 de sakta hai lekin build chalta rehta hai. Pehli dafa ML build khatam hone se pehle start hui
   aur gir gayi -> restart theek. ML start ~55 s. Container logs filesystem pe on.
+- **2027-01-01:** ML app pe `WEBSITES_CONTAINER_START_TIME_LIMIT=600` (models ab start pe load hote hain, pehla start 192 s laga;
+  default limit 230 s hai). Is ke baghair start limit paar ho kar ruk sakta hai.
 - Atlas Network Access mein 0.0.0.0/0 pehle se (baad mein Azure ranges 172.198.1/2/224/93.0/24 tak tang kar sakte hain).
 - Live e2e (2026-12-26): 16/16 PASS (photo gulab jamun 99.2%, pehli call 13 s). ML `/analyze` bina key 401.
 - **Google:** release key ka naya Android OAuth client "NutriX release" (SHA-1 DE:A0:...:50; purana debug client
@@ -5905,6 +5907,11 @@ Password, internet band -> "Try again" -> Home. Asli phone pe nahi.
 Home ka bubble "Protein" line ke upar aata hai (faisle ke mutabiq).
 
 ## Scan Error Fix, Keyboard Band, Touch Effect Hataya (2027-01-01)
+
+> **⚠️ APP WALA HISSA WAPIS (2027-01-02, user ka faisla):** keyboard band hona aur touch effect hatana dono app se
+> nikal diye (`frontend/lib` + `frontend/test` = commit `81a6806`, 965 tests). Site pe 28 Dec wali APK aur web wapis.
+> Server ka fix (models start pe load, 50 s intezar) abhi code aur Azure dono pe laga hai. Dobara app mein user ke
+> kehne pe hi daalo; code commit `665539e` mein hai.
 
 **Ho gaya; commit, push aur deploy 2027-01-01.** User ki testing ke 3 masle:
 

@@ -21,7 +21,7 @@ Future<bool> showConfirmDialog(
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          style: TextButton.styleFrom(overlayColor: Colors.transparent, 
+          style: TextButton.styleFrom(
             foregroundColor: destructive ? AppColors.error : AppColors.primary,
           ),
           child: Text(confirmLabel),

@@ -525,7 +525,7 @@ class _CameraProblemCard extends StatelessWidget {
               Expanded(
                 child: OutlinedButton(
                   onPressed: onRetry,
-                  style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
+                  style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white38),
                     minimumSize: const Size(0, 46),
@@ -537,7 +537,7 @@ class _CameraProblemCard extends StatelessWidget {
               Expanded(
                 child: ElevatedButton(
                   onPressed: onGallery,
-                  style: ElevatedButton.styleFrom(overlayColor: Colors.transparent, minimumSize: const Size(0, 46)),
+                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 46)),
                   child: const Text('Gallery'),
                 ),
               ),

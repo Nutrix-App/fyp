@@ -676,7 +676,7 @@ class ProfileScreen extends StatelessWidget {
                 width: double.infinity,
                 child: OutlinedButton(
                   onPressed: () => _confirmSignOut(context),
-                  style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
+                  style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.error,
                     backgroundColor: AppColors.surfaceOf(context),
                     side: BorderSide.none,

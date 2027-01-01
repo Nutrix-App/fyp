@@ -205,7 +205,7 @@ class _ExportReportScreenState extends State<ExportReportScreen> {
                 child: OutlinedButton(
                   key: const Key('email-report'),
                   onPressed: busy ? null : () => _run(_Action.email),
-                  style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
                     foregroundColor: AppColors.accentOf(context),
                     side: BorderSide(color: AppColors.accentOf(context)),

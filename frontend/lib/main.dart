@@ -19,7 +19,6 @@ import 'services/token_storage.dart';
 import 'theme/app_theme.dart';
 import 'utils/today_workout.dart';
 import 'widgets/floating_chat_bubble.dart';
-import 'widgets/keyboard_dismisser.dart';
 import 'widgets/safe_insets_floor.dart';
 import 'widgets/theme_ink_transition.dart';
 
@@ -86,10 +85,7 @@ class NutriXApp extends StatelessWidget {
             builder: (context, child) => ThemeInkHost(
               key: themeInkHostKey,
               // Keeps every screen clear of the notch and gesture bar, also in Chrome.
-              // KeyboardDismisser: tapping empty space or dragging a list closes the keyboard.
-              child: KeyboardDismisser(
-                child: SafeInsetsFloor(child: ChatBubbleHost(child: child ?? const SizedBox.shrink())),
-              ),
+              child: SafeInsetsFloor(child: ChatBubbleHost(child: child ?? const SizedBox.shrink())),
             ),
             home: const SplashScreen(),
           );

@@ -410,7 +410,7 @@ class _ChatSheetState extends State<_ChatSheet> {
         onPressed: onPressed,
         icon: Icon(icon, size: 20),
         color: AppColors.textSecondaryOf(context),
-        style: IconButton.styleFrom(overlayColor: Colors.transparent, 
+        style: IconButton.styleFrom(
           fixedSize: const Size(38, 38),
           minimumSize: const Size(38, 38),
           backgroundColor: _isDark(context)
@@ -713,7 +713,7 @@ class _ChatSheetState extends State<_ChatSheet> {
                     TextButton(
                       key: const Key('voice-language'),
                       onPressed: _switchLanguage,
-                      style: TextButton.styleFrom(overlayColor: Colors.transparent, 
+                      style: TextButton.styleFrom(
                         minimumSize: const Size(34, 28),
                         padding: const EdgeInsets.symmetric(horizontal: 7),
                         backgroundColor: _pillOf(context),
@@ -1066,7 +1066,7 @@ class _ChatSheetState extends State<_ChatSheet> {
             onPressed: _newChatFromHistory,
             icon: const Icon(Icons.add_rounded, size: 19),
             label: const Text('New chat'),
-            style: FilledButton.styleFrom(overlayColor: Colors.transparent, 
+            style: FilledButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 46),
@@ -1530,7 +1530,7 @@ class _AnswerButtons extends StatelessWidget {
   Widget _noButton(BuildContext context) => TextButton(
     key: const Key('chat-confirm-no'),
     onPressed: () => onAnswer(choices.no),
-    style: TextButton.styleFrom(overlayColor: Colors.transparent, 
+    style: TextButton.styleFrom(
       foregroundColor: AppColors.textSecondaryOf(context),
       minimumSize: const Size(64, 40),
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1543,7 +1543,7 @@ class _AnswerButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     if (choices.options.isNotEmpty) {
       // Which meal: one button each, two to a row, then "Nahi".
-      final optionStyle = FilledButton.styleFrom(overlayColor: Colors.transparent, 
+      final optionStyle = FilledButton.styleFrom(
         backgroundColor: _isDark(context) ? AppColors.darkCardElevated : Colors.white,
         foregroundColor: AppColors.textPrimaryOf(context),
         minimumSize: const Size(0, 42),
@@ -1589,7 +1589,7 @@ class _AnswerButtons extends StatelessWidget {
         FilledButton(
           key: const Key('chat-confirm-yes'),
           onPressed: () => onAnswer(choices.yes!),
-          style: FilledButton.styleFrom(overlayColor: Colors.transparent, 
+          style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
             minimumSize: const Size(0, 42),

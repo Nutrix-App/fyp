@@ -209,7 +209,7 @@ class ExerciseScreen extends StatelessWidget {
               onPressed: () => _open(context, const ExerciseLibraryScreen()),
               icon: const Icon(Icons.menu_book_rounded),
               label: const Text('Exercise Library'),
-              style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
+              style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
                 foregroundColor: AppColors.accentOf(context),
                 side: BorderSide(color: AppColors.accentOf(context)),

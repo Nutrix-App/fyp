@@ -416,7 +416,7 @@ class _ActiveTimer extends StatelessWidget {
     if (isResting) {
       return ElevatedButton(
         onPressed: session.skipRest,
-        style: ElevatedButton.styleFrom(overlayColor: Colors.transparent, 
+        style: ElevatedButton.styleFrom(
           minimumSize: const Size.fromHeight(60),
           shape: shape,
           backgroundColor: kSaffron,
@@ -431,7 +431,7 @@ class _ActiveTimer extends StatelessWidget {
       // Locked for the first half of the set: a tap two seconds in must not
       // count as a whole set. Nothing to finish while getting ready.
       onPressed: isWorking && session.canFinishSet ? session.finishSet : null,
-      style: ElevatedButton.styleFrom(overlayColor: Colors.transparent, 
+      style: ElevatedButton.styleFrom(
         minimumSize: const Size.fromHeight(60),
         shape: shape,
         disabledBackgroundColor: accent.withValues(alpha: 0.18),
@@ -545,7 +545,7 @@ class _CompleteScreenState extends State<_CompleteScreen> {
                               setState(() => _answer = feedback);
                               widget.onFeedback!(feedback);
                             },
-                            style: OutlinedButton.styleFrom(overlayColor: Colors.transparent, 
+                            style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
                               minimumSize: const Size(64, 44),
                             ),
